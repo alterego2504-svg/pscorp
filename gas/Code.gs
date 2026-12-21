@@ -1,0 +1,191 @@
+/**
+ * Code.gs — GAS sebagai API JSON untuk UI lokal (APK/EXE) dan PWA.
+ *
+ * POST  body (text/plain JSON): {action, token, payload, meta}  atau  {token, meta, batch:[{action, payload}]}
+ * GET   ?api=v                       → versi data (cek perubahan ringan, tanpa membuka Spreadsheet)
+ * GET   ?api=poll&device=..&since=.. → notifikasi baru untuk tray Windows
+ */
+const R_ALL = '*';
+const R_SUPER = ['superadmin'];
+const R_REQ = ['marketing', 'admin_uu'];
+const R_OWNER = ['superadmin', 'dir_uk', 'admin_uk'];
+const R_BUILDER = ['superadmin', 'dir_uk'];
+
+function routes_() {
+  return {
+    'auth.login': { roles: 'public', fn: hLogin_ },
+    'app.config': { roles: 'public', fn: function () { return publicSettings_(); } },
+    'auth.logout': { roles: R_ALL, fn: hLogout_ },
+    'auth.changePassword': { roles: R_ALL, fn: hChangePassword_ },
+    'sync': { roles: R_ALL, fn: hSync_ },
+
+    'fav.toggle': { roles: R_ALL, fn: hFavoriteToggle_ },
+    'cart.save': { roles: R_REQ, fn: hCartSave_ },
+    'cart.docs': { roles: R_REQ, fn: hCartDocs_ },
+    'checkout': { roles: R_REQ, fn: hCheckout_ },
+    'req.get': { roles: R_ALL, fn: hRequestGet_ },
+    'req.act': { roles: R_ALL, fn: hRequestAct_ },
+
+    'upload.start': { roles: R_ALL, fn: hUploadStart_ },
+    'upload.chunk': { roles: R_ALL, fn: hUploadChunk_ },
+    'upload.commit': { roles: R_ALL, fn: hUploadCommit_ },
+    'doc.delete': { roles: R_REQ, fn: hDocDelete_ },
+    'file.read': { roles: R_ALL, fn: hFileRead_ },
+
+    'so.create': { roles: R_ALL, fn: hSupportCreate_ },
+    'so.get': { roles: R_ALL, fn: hSupportGet_ },
+    'so.act': { roles: R_ALL, fn: hSupportAct_ },
+    'vehicle.save': { roles: ['superadmin', 'admin_us'], fn: hVehicleSave_ },
+
+    'dash.get': { roles: R_ALL, fn: hDashboard_ },
+    'dash.export': { roles: R_ALL, fn: hExport_ },
+    'notif.read': { roles: R_ALL, fn: hNotifRead_ },
+    'notif.test': { roles: R_ALL, fn: hNotifTest_ },
+
+    'service.save': { roles: R_BUILDER, fn: hServiceSave_ },
+    'service.delete': { roles: R_BUILDER, fn: hServiceDelete_ },
+    'category.save': { roles: R_SUPER, fn: hCategorySave_ },
+    'category.delete': { roles: R_SUPER, fn: hCategoryDelete_ },
+    'company.list': { roles: R_SUPER, fn: hCompanyList_ },
+    'company.save': { roles: R_SUPER, fn: hCompanySave_ },
+    'user.list': { roles: R_SUPER, fn: hUserList_ },
+    'user.save': { roles: R_SUPER, fn: hUserSave_ },
+    'user.resetPassword': { roles: R_SUPER, fn: hUserResetPassword_ },
+    'session.list': { roles: R_SUPER, fn: hSessionList_ },
+    'session.revoke': { roles: R_SUPER, fn: hSessionRevoke_ },
+    'settings.get': { roles: R_SUPER, fn: hSettingsGet_ },
+    'settings.save': { roles: R_SUPER, fn: hSettingsSave_ },
+    'logs.list': { roles: R_SUPER, fn: hLogs_ },
+    'cron.run': { roles: R_SUPER, fn: function () { return { expired: expireCycles_(true) }; } }
+  };
+}
+
+function err_(msg, code) { const e = new Error(msg); e.code = code || 'ERR'; return e; }
+
+function runOne_(routes, action, payload, base) {
+  try {
+    const route = routes[action];
+    if (!route) throw err_('Aksi tidak dikenal: ' + action);
+    const ctx = Object.assign({}, base);
+    if (route.roles !== 'public') {
+      if (!base.auth) base.auth = authenticate_(base.token);
+      if (route.roles !== R_ALL && route.roles.indexOf(base.auth.user.role) < 0) throw err_('Akses ditolak', 'FORBIDDEN');
+      ctx.user = base.auth.user; ctx.session = base.auth.session;
+    }
+    const data = route.fn(payload || {}, ctx);
+    return { ok: true, data: data === undefined ? null : data };
+  } catch (e) {
+    if (!e.code) console.error(e && e.stack ? e.stack : e);
+    return { ok: false, error: (e && e.message) || String(e), code: (e && e.code) || 'ERR', data: (e && e.data) || null };
+  }
+}
+
+/** Satu pintu untuk semua permintaan (juga bisa dipanggil google.script.run.api untuk pengujian). */
+function api(req) {
+  req = req || {};
+  const routes = routes_();
+  const base = { token: req.token || '', meta: req.meta || {} };
+  if (Array.isArray(req.batch)) {
+    return { ok: true, results: req.batch.slice(0, 20).map(function (b) { return runOne_(routes, b.action, b.payload, base); }) };
+  }
+  return runOne_(routes, req.action, req.payload, base);
+}
+
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+
+function doPost(e) {
+  let req;
+  try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Format permintaan salah' }); }
+  return json_(api(req));
+}
+
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  try {
+    if (p.api === 'v') return json_({ ok: true, v: dataVersion_() });
+    if (p.api === 'poll') return json_(pollDevice_(String(p.device || '').slice(0, 80), Number(p.since) || 0));
+  } catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
+  return HtmlService.createHtmlOutput('<h3>PSCorp API aktif</h3><p>Buka aplikasi PSCorp (APK/EXE) atau versi web (PWA).</p>').setTitle('PSCorp API');
+}
+
+/* ---------- Sinkron delta ---------- */
+function publicSettings_() {
+  const s = getSettings_();
+  return { appName: s.appName, appLogo: s.appLogo, pollSeconds: Number(s.pollSeconds) || 60, uploadMaxMB: Number(s.uploadMaxMB) || 200, dueSoonDays: Number(s.dueSoonDays) || 30 };
+}
+
+/**
+ * payload: {since} — waktu server dari sinkron sebelumnya (0 = penuh).
+ * Mengembalikan hanya data yang berubah + MyTask & badge terbaru.
+ */
+function hSync_(p, ctx) {
+  const u = ctx.user;
+  const since = Number(p.since) || 0;
+  const now = Date.now();
+  const v = dataVersion_();
+  const meta = ctx.meta || {};
+  if (meta.device && (meta.fcm || since === 0)) withLock_(function () { bindDevice_(meta.device, u.id, meta.platform, meta.fcm); });
+  try { expireCycles_(false); } catch (e) { console.warn(e); }
+  const changed = function (t) { return !since || tableVersion_(t) >= since; };
+  const out = { now: now, v: v, full: !since, me: pubUser_(u), cfg: publicSettings_() };
+  if (changed('Companies')) out.companies = publicCompanies_();
+  if (changed('Categories')) out.categories = categories_();
+  if (changed('Services')) out.services = servicesFor_(u);
+  out.favorites = favoritesOf_(u.id);
+  if (R_REQ.indexOf(u.role) >= 0) {
+    out.cart = cartOf_(u.id);
+    if (changed('Documents')) out.cartDocs = hCartDocs_({}, ctx);
+    if (changed('Clients')) out.clients = clientsOf_(u.companyId);
+  }
+  if (u.role === 'admin_us' || (u.role === 'superadmin' && changed('Users'))) {
+    const sup = u.role === 'admin_us' ? [u.companyId] : readAll_('Companies').filter(function (c) { return c.type === 'support'; }).map(function (c) { return c.id; });
+    out.staff = [].concat.apply([], sup.map(staffOf_));
+    out.vehicles = [].concat.apply([], sup.map(vehiclesOf_));
+  }
+  if (u.role === 'team_us') out.staff = staffOf_(u.companyId);
+  if (changed('Requests') || changed('History')) {
+    out.requests = readAll_('Requests').filter(function (r) { return Number(r.updatedAt) >= since && canSeeRequest_(u, r); }).map(requestOut_);
+  }
+  if (changed('SupportOrders')) {
+    out.orders = readAll_('SupportOrders').filter(function (o) { return Number(o.updatedAt) >= since && canSeeOrder_(u, o); }).map(orderOut_);
+  }
+  if (changed('Cycles') || changed('Requests')) out.cycles = monitoringFor_(u);
+  out.notifs = notifsOf_(u.id, since ? since - 60000 : 0);
+  out.unread = readAll_('Notifications').filter(function (n) { return n.userId === u.id && !isTrue_(n.read); }).length;
+  out.tasks = myTasks_(u);
+  return out;
+}
+
+/* ---------- Pengaturan (Superadmin) ---------- */
+function hSettingsGet_() {
+  return Object.assign(getSettings_(), { fcmConfigured: !!fcmConfig_(), dbUrl: ss_().getUrl() });
+}
+
+function hSettingsSave_(p, ctx) {
+  const obj = {};
+  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined) obj[k] = String(p[k]).slice(0, 45000); });
+  ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
+  if (obj.pollSeconds !== undefined) obj.pollSeconds = Math.max(20, obj.pollSeconds);
+  if (obj.uploadMaxMB !== undefined) obj.uploadMaxMB = Math.min(Math.max(obj.uploadMaxMB, 1), 500);
+  if (obj.sessionDays !== undefined) obj.sessionDays = Math.min(Math.max(obj.sessionDays, 1), 365);
+  if (obj.appLogo && !/^data:image\/(png|jpeg|webp);base64,/.test(obj.appLogo)) delete obj.appLogo;
+  withLock_(function () { saveSettings_(obj); });
+  log_(ctx.user.id, 'settings_save', Object.keys(obj).join(','));
+  return publicSettings_();
+}
+
+function hLogs_() {
+  const users = {};
+  readAll_('Users').forEach(function (u) { users[u.id] = u.username; });
+  return readAll_('Logs').slice(-300).reverse().map(function (l) { return { ts: l.ts, user: users[l.userId] || l.userId, action: l.action, detail: l.detail }; });
+}
+
+/** Pemicu harian: siklus kedaluwarsa → Tidak Aktif, bersihkan sesi lama & notifikasi > 90 hari. */
+function daily() {
+  expireCycles_(true);
+  withLock_(function () {
+    const now = Date.now();
+    deleteRows_('Sessions', readAll_('Sessions').filter(function (s) { return isTrue_(s.revoked) || Number(s.expiresAt) < now - 864e5; }));
+    deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return Number(n.createdAt) < now - 90 * 864e5; }));
+  });
+}

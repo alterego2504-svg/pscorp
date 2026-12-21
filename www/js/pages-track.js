@@ -1,0 +1,444 @@
+/* PSCorp — Tracking (pengajuan & pesanan support), detail, Dashboard, MyTask, Notifikasi, Akun, Login. */
+'use strict';
+var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai', 'Tidak Aktif', 'Ditolak', 'Dibatalkan'];
+var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
+
+function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
+function reqBadge(r) {
+  var extra = '';
+  if (r.needsApproval) extra = ' <span class="st st-Menunggu">' + (r.emergency ? 'Darurat · menunggu izin' : 'Menunggu izin Direktur') + '</span>';
+  else if (r.emergency && !r.dirApproved) extra = ' <span class="st st-Menunggu">Menunggu izin Direktur</span>';
+  return stChip(r.status) + extra;
+}
+
+/* ================= Tracking ================= */
+var PageTrack = {
+  keep: true,
+  render: function (v, params) {
+    var st = v._st = v._st || { tab: params[0] === 'support' ? 'so' : 'req', status: '', q: '' };
+    if (params[0] === 'support') st.tab = 'so';
+    var isSo = st.tab === 'so';
+    var all = isSo ? orderList() : reqList();
+    var q = st.q.toLowerCase();
+    var list = all.filter(function (x) {
+      return (!st.status || x.status === st.status) &&
+        (!q || [x.code, x.clientName, x.serviceName, x.createdByName, x.requesterName, x.fromArea, x.toArea].join(' ').toLowerCase().indexOf(q) >= 0);
+    });
+    var statuses = isSo ? SO_STATUSES : REQ_STATUSES;
+    v.innerHTML = '<div class="head"><h2>Tracking</h2></div>' +
+      (canSeeSupportTab() ? '<div class="chips"><button class="chip' + (!isSo ? ' on' : '') + '" data-t="req" type="button">' + ic('clipboard', 'sm') + ' Layanan</button><button class="chip' + (isSo ? ' on' : '') + '" data-t="so" type="button">' + ic('truck', 'sm') + ' Support</button></div>' : '') +
+      '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari kode, klien, layanan…" value="' + esc(st.q) + '"></div>' +
+      '<div class="chips"><button class="chip' + (!st.status ? ' on' : '') + '" data-s="" type="button">Semua (' + all.length + ')</button>' +
+      statuses.map(function (s) { var n = all.filter(function (x) { return x.status === s; }).length; return n ? '<button class="chip' + (st.status === s ? ' on' : '') + '" data-s="' + s + '" type="button">' + s + ' (' + n + ')</button>' : ''; }).join('') + '</div>' +
+      '<div class="card">' + (list.length ? '<div class="list">' + list.map(function (x) {
+        var c = comp(isSo ? x.supportId : x.ownerId) || {};
+        return '<div class="li' + (x.pending ? ' pending' : '') + '" data-go="' + (isSo ? 'so/' : 'req/') + esc(x.id) + '"><div class="ic">' + ic(isSo ? 'truck' : 'clipboard') + '</div>' +
+          '<div class="grow"><div class="t">' + esc(isSo ? x.serviceName + (x.clientName ? ' · ' + x.clientName : '') : x.clientName) + '</div>' +
+          '<div class="s">' + esc(c.code || '') + ' · ' + esc(isSo ? x.fromArea + ' → ' + x.toArea + ' · ' + fmtIso(x.schedDate) + ' ' + x.schedTime : x.serviceName + (x.summary ? ' · ' + x.summary : '')) + '</div>' +
+          '<div class="xs muted">' + esc(x.code) + ' · ' + fmtDate(x.createdAt) + ' · ' + esc(isSo ? x.requesterName : x.createdByName) + '</div></div>' +
+          '<div style="text-align:right">' + (isSo ? stChip(x.status) : reqBadge(x)) + '</div></div>';
+      }).join('') + '</div>' : emptyHtml('clipboard', 'Belum ada data')) + '</div>';
+    var qi = $('#q', v);
+    qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageTrack.render(v, []); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
+    v.onclick = function (e) {
+      var t = e.target.closest('[data-t],[data-s],[data-go]'); if (!t) return;
+      if (t.dataset.t) { st.tab = t.dataset.t; st.status = ''; PageTrack.render(v, []); }
+      else if (t.dataset.s !== undefined) { st.status = t.dataset.s; PageTrack.render(v, []); }
+      else if (t.dataset.go.indexOf('tmp_') < 0) Router.go(t.dataset.go);
+    };
+  }
+};
+
+/* ================= Detail pengajuan ================= */
+var PageRequest = {
+  render: function (v, params) {
+    var id = params[0], cached = LS.get('det_' + id, null), row = DB.requests[id];
+    if (cached) PageRequest.paint(v, cached); else if (row) PageRequest.paint(v, Object.assign({ loading: true }, row)); else v.innerHTML = loadingHtml();
+    return API.call('req.get', { id: id }).then(function (d) {
+      LS.set('det_' + id, d);
+      DB.requests[id] = Object.assign(DB.requests[id] || {}, d, { answers: undefined, history: undefined, documents: undefined, checklist: undefined });
+      if (Router.cur && Router.cur.el === v) PageRequest.paint(v, d);
+    }).catch(function (e) { if (!cached && !row) v.innerHTML = emptyHtml('alert', e.message); else toast(e.network ? 'Offline — menampilkan data tersimpan' : e.message, e.network ? '' : 'err'); });
+  },
+  paint: function (v, d) {
+    var c = comp(d.ownerId) || {}, can = d.can || {};
+    v.innerHTML = '';
+    var reload = function () { Router.paint(Router.cur); };
+    var act = function (act, payload, predict, okMsg) {
+      var r = DB.requests[d.id];
+      if (r && predict) { Object.assign(r, predict, { pending: true }); changed('requests'); }
+      var detail = LS.get('det_' + d.id, null);
+      if (detail && predict) { Object.assign(detail, predict, { can: {} }); LS.set('det_' + d.id, detail); PageRequest.paint(v, detail); }
+      toast(okMsg || 'Tersimpan', 'ok');
+      return Outbox.push('req.act', Object.assign({ id: d.id, act: act }, payload), okMsg || act).then(function (res) {
+        DB.requests[d.id] = Object.assign(DB.requests[d.id] || {}, res, { pending: false }); changed('requests');
+        if (Router.cur && Router.cur.el === v) reload();
+      }).catch(function (e) { toast(e.message, 'err'); if (Router.cur && Router.cur.el === v) reload(); });
+    };
+    v.append(el('div', { class: 'card' }, el('div', { class: 'between' },
+      el('div', null, el('div', { class: 'b', style: 'font-size:20px' }, d.clientName), el('div', { class: 'muted' }, (c.code || c.name || '') + ' · ' + d.serviceName)),
+      el('div', { html: reqBadge(d) })), d.loading ? el('div', { class: 'xs muted mt' }, 'Memuat detail…') : null));
+    var lay = el('div', { class: 'layout2 mt' }), A = el('div'), B = el('div');
+    lay.append(A, B); v.append(lay);
+    // data pengajuan
+    var ans = d.answers || [];
+    A.append(el('div', { class: 'card' }, el('h3', null, 'Data pengajuan'),
+      el('div', { class: 'list' },
+        el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('user') }), el('div', null, el('div', { class: 't' }, d.createdByName), el('div', { class: 's' }, d.companyName || (comp(d.companyId) || {}).name || ''))),
+        el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('calendar') }), el('div', null, el('div', { class: 't' }, fmtDate(d.createdAt)), el('div', { class: 's' }, 'Tanggal pengajuan · ' + (d.code || '')))),
+        el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('route') }), el('div', null, el('div', { class: 't' }, d.jenis || '-'), el('div', { class: 's' }, d.summary || '-')))),
+      ans.length ? el('details', { class: 'mt' }, el('summary', { class: 'b', style: 'cursor:pointer;color:var(--navy)' }, 'Lihat semua jawaban formulir'),
+        el('dl', { class: 'kv mt', html: (d.clientAddress ? '<dt>Alamat klien</dt><dd>' + esc(d.clientAddress) + '</dd>' : '') + ans.map(function (a) {
+          return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + esc(a.display != null ? a.display : a.value) + '</dd>';
+        }).join('') })) : null));
+    // aksi
+    var bar = el('div', { class: 'row' });
+    if (can.approve) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Beri izin proses', onclick: function () {
+      confirmDlg('Beri izin proses untuk ' + d.serviceName + ' · ' + d.clientName + '?', 'Beri izin').then(function (ok) {
+        if (ok) act('approve', {}, { dirApproved: true, needsApproval: false, status: d.status === 'Pemberkasan' ? 'Proses' : d.status }, 'Izin proses diberikan');
+      });
+    } }));
+    if (can.emergency) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('bolt', 'sm') + ' Proses darurat', onclick: function () {
+      formDlg('Proses tanpa izin Direktur', [{ key: 'note', label: 'Alasan mendesak', type: 'textarea', required: true, help: 'Direktur Unit Usaha tetap harus memberi izin sebelum status bisa Selesai.' }], 'Proses sekarang')
+        .then(function (r) { if (r) act('emergency', { note: r.note }, { status: 'Proses', emergency: true }, 'Diproses (darurat)'); });
+    } }));
+    if (can.hold) bar.append(el('button', { class: 'btn', type: 'button', html: ic('pause', 'sm') + ' Hold', onclick: function () {
+      formDlg('Hold pengajuan', [{ key: 'note', label: 'Masalah', type: 'textarea', required: true }], 'Hold').then(function (r) { if (r) act('hold', { note: r.note }, { status: 'Hold' }, 'Di-hold'); });
+    } }));
+    if (can.resume) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('play', 'sm') + ' Kembali proses', onclick: function () {
+      formDlg('Kembali proses', [{ key: 'note', label: 'Catatan penyelesaian masalah', type: 'textarea' }], 'Lanjutkan').then(function (r) { if (r) act('resume', { note: r.note }, { status: 'Kembali Proses' }, 'Kembali diproses'); });
+    } }));
+    if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu izin Direktur Unit Usaha' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
+    if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: Direktur Unit Usaha belum memberi izin proses.'));
+    if (can.recordCycle) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('calendar', 'sm') + ' Catat siklus berikutnya', onclick: function () { finishDlg(d, act, 'cycle.record'); } }));
+    if (can.reject) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('x', 'sm') + ' Tolak', onclick: function () {
+      formDlg('Tolak pengajuan', [{ key: 'note', label: 'Alasan penolakan', type: 'textarea', required: true }], 'Tolak').then(function (r) { if (r) act('reject', { note: r.note }, { status: 'Ditolak' }, 'Pengajuan ditolak'); });
+    } }));
+    if (can.cancel) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('trash', 'sm') + ' Batalkan', onclick: function () {
+      formDlg('Batalkan pengajuan', [{ key: 'note', label: 'Alasan pembatalan', type: 'textarea', required: true }], 'Batalkan').then(function (r) { if (r) act('cancel', { note: r.note }, { status: 'Dibatalkan' }, 'Pengajuan dibatalkan'); });
+    } }));
+    if (bar.children.length) A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Tindakan'), bar));
+    // checklist
+    var items = clone(d.checklist || []);
+    var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Checklist'),
+      el('span', { class: 'muted' }, items.filter(function (i) { return i.status === 'lengkap'; }).length + ' dari ' + items.length + ' berkas')));
+    items.forEach(function (it) {
+      var row = el('div', { class: 'check-item' }, el('div', { class: 'ic', html: ic('file'), style: 'display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--navy);flex:none' }),
+        el('div', { class: 'grow' }, el('div', { class: 'b' }, it.label), it.note && !can.check ? el('div', { class: 'sm muted' }, it.note) : null));
+      if (can.check) {
+        var seg = el('div', { class: 'seg' }, [['lengkap', 'Lengkap'], ['kurang', 'Kurang'], ['na', 'N/A']].map(function (o) {
+          return el('button', { type: 'button', class: (it.status === o[0] ? 'on ' : '') + o[0], onclick: function () { it.status = it.status === o[0] ? '' : o[0]; $$('button', seg).forEach(function (b) { b.classList.toggle('on', b.textContent === o[1] && it.status === o[0]); }); } }, o[1]);
+        }));
+        row.lastChild.append(el('input', { value: it.note || '', placeholder: 'Catatan', style: 'margin-top:6px;padding:8px 10px', oninput: function (e) { it.note = e.target.value; } }));
+        row.append(seg);
+      } else row.append(el('span', { html: it.status ? stChip(it.status === 'lengkap' ? 'lengkap' : it.status === 'kurang' ? 'Hold' : 'Dibatalkan', { lengkap: 'Lengkap', kurang: 'Kurang', na: 'N/A' }[it.status]) : '<span class="muted sm">Belum diperiksa</span>' }));
+      ck.append(row);
+    });
+    if (!items.length) ck.append(el('p', { class: 'muted' }, 'Tidak ada daftar persyaratan untuk layanan ini.'));
+    if (can.check) {
+      ck.append(el('div', { class: 'row mt' },
+        el('button', { class: 'btn soft', type: 'button', onclick: function () { act('check.save', { items: items }, null, 'Checklist disimpan'); } }, 'Simpan'),
+        el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Selesaikan pemeriksaan', onclick: function () {
+          formDlg('Selesaikan pemeriksaan', [{ key: 'result', label: 'Kesimpulan', type: 'select', options: [['layak', 'Layak diproses → minta izin Direktur'], ['kurang', 'Perlu dilengkapi']] },
+            { key: 'note', label: 'Catatan', type: 'textarea' }], 'Selesaikan & buat surat').then(function (r) {
+            if (r) act('check.finish', { items: items, result: r.result, note: r.note }, { checkDone: true, checkResult: r.result, needsApproval: r.result === 'layak' && !d.dirApproved }, 'Pemeriksaan selesai — surat Formulir Checklist dibuat');
+          });
+        } })));
+    }
+    (d.checklists || []).forEach(function (x) {
+      ck.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, 'Formulir Checklist v' + x.version), el('div', { class: 's' }, x.letterNo + ' · ' + x.checkerName + ' · ' + (x.result === 'layak' ? 'Layak' : 'Perlu dilengkapi'))),
+        el('button', { class: 'iconbtn', type: 'button', html: ic('download', 'sm'), onclick: function (e) { downloadDoc({ id: x.docId, name: x.letterNo + '.pdf', mime: 'application/pdf' }, e.currentTarget); } })));
+    });
+    B.append(ck);
+    // dokumen & permintaan susulan
+    var maxMB = Number(DB.cfg.uploadMaxMB) || 200;
+    var dc = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Dokumen'), el('span', { class: 'muted sm' }, fmtSize(d.usedBytes || 0) + ' / ' + maxMB + ' MB')));
+    var reqsOpen = (d.docRequests || []);
+    reqsOpen.forEach(function (q) {
+      dc.append(el('div', { class: 'note ' + (q.status === 'diminta' ? 'warn' : '') + ' mt' }, el('div', { class: 'between' },
+        el('div', null, el('b', null, 'Susulan: ' + q.name), q.note ? el('div', { class: 'sm' }, q.note) : null),
+        el('div', { class: 'row' }, el('span', { html: stChip(q.status === 'diterima' ? 'Selesai' : q.status === 'diunggah' ? 'Terjadwal' : 'Menunggu', q.status) }),
+          can.upload && q.status !== 'diterima' ? el('button', { class: 'btn sm primary', type: 'button', onclick: function () { uploadSusulan(d, q.id); } }, 'Unggah') : null,
+          can.requestDoc && q.status === 'diunggah' ? el('button', { class: 'btn sm', type: 'button', onclick: function () { act('docreq.accept', { docReqId: q.id }, null, 'Dokumen diterima'); } }, 'Terima') : null))));
+    });
+    var dl = el('div', { class: 'list mt' });
+    (d.documents || []).filter(function (x) { return x.kind !== 'checklist'; }).forEach(function (x) {
+      dl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, x.name), el('div', { class: 's' }, (x.kind === 'susulan' ? 'Susulan · ' : '') + fmtSize(x.size) + ' · ' + x.uploadedByName + ' · ' + fmtDate(x.createdAt))),
+        el('button', { class: 'iconbtn', type: 'button', html: ic('download', 'sm'), onclick: function (e) { downloadDoc(x, e.currentTarget); } })));
+    });
+    if (!dl.children.length) dl.append(el('p', { class: 'muted' }, 'Belum ada dokumen.'));
+    dc.append(dl);
+    var dr = el('div', { class: 'row mt' });
+    if (can.upload) dr.append(el('button', { class: 'btn soft', type: 'button', html: ic('upload', 'sm') + ' Unggah dokumen susulan', onclick: function () { uploadSusulan(d, ''); } }));
+    if (can.requestDoc) dr.append(el('button', { class: 'btn soft', type: 'button', html: ic('plus', 'sm') + ' Minta dokumen', onclick: function () {
+      formDlg('Minta dokumen tambahan', [{ key: 'name', label: 'Nama dokumen', required: true }, { key: 'note', label: 'Catatan', type: 'textarea' }], 'Kirim permintaan')
+        .then(function (r) { if (r) act('docreq.create', r, null, 'Permintaan dokumen dikirim'); });
+    } }));
+    if (dr.children.length) dc.append(dr);
+    B.append(dc);
+    // riwayat
+    var hist = el('div', { class: 'card' }, el('h3', null, 'Riwayat'));
+    var hl = el('div', { class: 'list' });
+    (d.history || []).forEach(function (h) {
+      hl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(/izin|Selesai|diterima/.test(h.action) ? 'check' : /dikirim/.test(h.action) ? 'send' : /Hold|tolak|batal/i.test(h.action) ? 'alert' : 'clock') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, h.action), el('div', { class: 's' }, fmtDate(h.at, true) + ' · ' + h.byName), h.note ? el('div', { class: 'sm' }, h.note) : null)));
+    });
+    if (!hl.children.length) hl.append(el('p', { class: 'muted' }, d.loading ? 'Memuat…' : 'Belum ada riwayat.'));
+    hist.append(hl);
+    A.append(hist);
+    if (d.cycle) A.append(el('div', { class: 'card' }, el('h3', null, 'Siklus berikutnya'), el('dl', { class: 'kv', html: '<dt>Siklus</dt><dd>' + esc(d.cycle.name) + '</dd><dt>Jatuh tempo</dt><dd>' + fmtIso(d.cycle.dueDate) +
+      '</dd><dt>Berlaku hingga</dt><dd>' + fmtIso(d.cycle.validUntil) + '</dd><dt>Status</dt><dd>' + stChip(d.cycle.status, cycleBadge(d.cycle)[1]) + '</dd>' })));
+    if (d.prevCycle) A.append(el('div', { class: 'note mt' }, 'Pengajuan ini adalah siklus "' + d.prevCycle.name + '" dari ', el('a', { href: '#/req/' + d.prevCycle.requestId }, 'pengajuan sebelumnya'), '.'));
+  }
+};
+
+function finishDlg(d, act, kind) {
+  var none = false, f = { name: 'Surveillance 1', dueDate: '', validUntil: '' };
+  var body = el('div', null,
+    el('p', { class: 'muted sm', style: 'margin-top:0' }, 'Catat satu siklus berikutnya (mis. surveilan). Pengajuan otomatis Tidak Aktif bila siklus tidak diajukan sampai 1 hari setelah jatuh tempo.'),
+    el('label', { class: 'opt' }, el('input', { type: 'checkbox', onchange: function (e) { none = e.target.checked; box.style.opacity = none ? .4 : 1; } }), 'Tidak ada siklus berikutnya'));
+  var box = el('div', null,
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama siklus berikutnya'), el('input', { value: f.name, oninput: function (e) { f.name = e.target.value; } })),
+    el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jatuh tempo'), el('input', { type: 'date', oninput: function (e) { f.dueDate = e.target.value; } })),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku hingga'), el('input', { type: 'date', oninput: function (e) { f.validUntil = e.target.value; } }))));
+  var note = el('textarea', { placeholder: 'Catatan (opsional)', style: 'min-height:70px' });
+  body.append(box, kind === 'finish' ? note : null);
+  modal({ title: kind === 'finish' ? 'Selesaikan pengajuan' : 'Catat siklus berikutnya', body: body, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (c) {
+    if (!none && (!f.name || !f.dueDate)) return toast('Isi nama siklus & jatuh tempo, atau centang "Tidak ada siklus"', 'err');
+    c();
+    act(kind, { note: note.value, noCycle: none, cycle: none ? null : f }, kind === 'finish' ? { status: 'Selesai', cycleState: none ? 'none' : 'recorded' } : { cycleState: 'recorded' }, kind === 'finish' ? 'Pengajuan selesai' : 'Siklus dicatat');
+  } }] });
+}
+
+function uploadSusulan(d, docRequestId) {
+  pickFiles(true).then(function (list) {
+    list.forEach(function (f) {
+      toast('Mengunggah ' + f.name + '…');
+      uploadFile(f, { type: 'request', requestId: d.id, docRequestId: docRequestId || '' }, function () {}).then(function () {
+        toast(f.name + ' terunggah', 'ok');
+        if (Router.cur && Router.cur.key === 'req/' + d.id) Router.paint(Router.cur);
+      }).catch(function (e) { toast('Unggah ' + f.name + ' gagal: ' + e.message, 'err'); });
+    });
+  }).catch(function (e) { toast(e.message, 'err'); });
+}
+
+/* ================= Detail pesanan support ================= */
+var PageOrder = {
+  render: function (v, params) {
+    var id = params[0], cached = LS.get('so_' + id, null), row = DB.orders[id];
+    if (cached) PageOrder.paint(v, cached); else if (row) PageOrder.paint(v, Object.assign({ loading: true, logs: [], can: {} }, row)); else v.innerHTML = loadingHtml();
+    return API.call('so.get', { id: id }).then(function (d) {
+      LS.set('so_' + id, d);
+      if (Router.cur && Router.cur.el === v) PageOrder.paint(v, d);
+    }).catch(function (e) { if (!cached && !row) v.innerHTML = emptyHtml('alert', e.message); });
+  },
+  paint: function (v, d) {
+    var can = d.can || {};
+    var act = function (a, payload, predict, msg) {
+      var r = DB.orders[d.id]; if (r && predict) { Object.assign(r, predict, { pending: true }); changed('orders'); }
+      var det = LS.get('so_' + d.id, null); if (det && predict) { Object.assign(det, predict, { can: {} }); LS.set('so_' + d.id, det); PageOrder.paint(v, det); }
+      toast(msg, 'ok');
+      return Outbox.push('so.act', Object.assign({ id: d.id, act: a }, payload), msg).then(function (res) {
+        DB.orders[d.id] = Object.assign(DB.orders[d.id] || {}, res, { pending: false }); changed('orders');
+        if (Router.cur && Router.cur.el === v) Router.paint(Router.cur);
+      }).catch(function (e) { toast(e.message, 'err'); if (Router.cur && Router.cur.el === v) Router.paint(Router.cur); });
+    };
+    v.innerHTML = '';
+    v.append(el('div', { class: 'card' }, el('div', { class: 'between' }, el('div', null, el('div', { class: 'b', style: 'font-size:20px' }, d.serviceName), el('div', { class: 'muted' }, (d.clientName || '') + ' · ' + d.code)), el('div', { html: stChip(d.status) }))));
+    var lay = el('div', { class: 'layout2 mt' }), A = el('div'), B = el('div'); lay.append(A, B); v.append(lay);
+    var li = function (icn, t, s) { return el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(icn) }), el('div', { class: 'grow' }, el('div', { class: 't' }, t), el('div', { class: 's' }, s || ''))); };
+    A.append(el('div', { class: 'card' }, el('h3', null, 'Rute pengantaran'), el('div', { class: 'list' },
+      li('pin', d.fromArea, d.fromAddr), li('flag', d.toArea, d.toAddr), li('user', d.requesterName, 'Pengaju · ' + ((comp(d.requesterCompanyId) || {}).name || '')),
+      d.item ? li('file', d.item, 'Barang / keterangan') : null, li('clock', fmtIso(d.schedDate) + ' · ' + d.schedTime + ' WIB', 'Jadwal'),
+      li('users', d.assigneeName || 'Belum ditugaskan', d.vehicleName || 'Petugas'))));
+    if ((d.answers || []).length) A.append(el('div', { class: 'card' }, el('h3', null, 'Rincian'), el('dl', { class: 'kv', html: d.answers.map(function (a) { return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + esc(a.display) + '</dd>'; }).join('') })));
+    if (can.assign) {
+      var f = { assigneeId: d.assigneeId || '', vehicleId: d.vehicleId || '', schedDate: d.schedDate || isoDate(), schedTime: d.schedTime || '09:00' };
+      var staff = (DB.staff || []), veh = (DB.vehicles || []).filter(function (x) { return x.status === 'aktif'; });
+      if (!f.assigneeId && staff[0]) f.assigneeId = staff[0].id;
+      A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Penugasan'),
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Petugas'), el('select', { onchange: function (e) { f.assigneeId = e.target.value; } }, staff.map(function (s) { return el('option', { value: s.id, selected: s.id === f.assigneeId }, s.name + ' · ' + s.subRole); }))),
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Kendaraan (opsional)'), el('select', { onchange: function (e) { f.vehicleId = e.target.value; } }, el('option', { value: '' }, '— Tanpa kendaraan —'), veh.map(function (x) { return el('option', { value: x.id, selected: x.id === f.vehicleId }, x.name + ' · ' + x.plate); }))),
+        el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tanggal pelaksanaan'), el('input', { type: 'date', value: f.schedDate, oninput: function (e) { f.schedDate = e.target.value; } })),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Waktu WIB'), el('input', { type: 'time', value: f.schedTime, oninput: function (e) { f.schedTime = e.target.value; } }))),
+        el('div', { class: 'row' }, el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Simpan penugasan', onclick: function () {
+          if (!f.assigneeId) return toast('Belum ada petugas. Superadmin perlu menambahkan akun Tim Support.', 'err');
+          var s = staff.find(function (x) { return x.id === f.assigneeId; }) || {};
+          act('assign', f, { status: 'Terjadwal', assigneeId: f.assigneeId, assigneeName: s.name, schedDate: f.schedDate, schedTime: f.schedTime }, 'Ditugaskan ke ' + s.name);
+        } }), can.cancel ? el('button', { class: 'btn danger', type: 'button', onclick: function () { cancelSo(); } }, 'Batalkan') : null)));
+    } else if (can.cancel) A.prepend(el('div', { class: 'row', style: 'margin-bottom:14px' }, el('button', { class: 'btn danger', type: 'button', onclick: function () { cancelSo(); } }, 'Batalkan pesanan')));
+    function cancelSo() { formDlg('Batalkan pesanan', [{ key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Batalkan').then(function (r) { if (r) act('cancel', r, { status: 'Dibatalkan' }, 'Pesanan dibatalkan'); }); }
+    var tb = el('div', { class: 'row' });
+    if (can.start) tb.append(el('button', { class: 'btn primary', type: 'button', html: ic('play', 'sm') + ' Mulai tugas', onclick: function () { act('start', {}, { status: 'Berjalan', stage: 'Mulai' }, 'Tugas dimulai'); } }));
+    if (can.progress) tb.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Catat progres', onclick: function () { progressDlg(d, act); } }));
+    if (can.transfer) tb.append(el('button', { class: 'btn soft', type: 'button', html: ic('swap', 'sm') + ' Alihkan', onclick: function () { transferDlg(d, act); } }));
+    if (tb.children.length) A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Tugas'), tb));
+    var lg = el('div', { class: 'card' }, el('h3', null, 'Riwayat'));
+    var ll = el('div', { class: 'list' });
+    (d.logs || []).forEach(function (l) {
+      ll.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(l.photoId ? 'eye' : 'clock') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, l.action), el('div', { class: 's' }, fmtDate(l.at, true) + ' · ' + l.byName), l.note ? el('div', { class: 'sm' }, l.note) : null),
+        l.photoId ? el('button', { class: 'iconbtn', type: 'button', title: 'Foto bukti', html: ic('download', 'sm'), onclick: function (e) { downloadDoc({ id: l.photoId, name: 'bukti.jpg', mime: 'image/jpeg' }, e.currentTarget); } }) : null));
+    });
+    if (!ll.children.length) ll.append(el('p', { class: 'muted' }, d.loading ? 'Memuat…' : 'Belum ada riwayat.'));
+    lg.append(ll); B.append(lg);
+  }
+};
+
+function progressDlg(d, act) {
+  var stages = d.stages || ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'];
+  var f = { stage: stages[Math.min(stages.indexOf(d.stage) + 1, stages.length - 1)] || stages[0], note: '', photo: '' };
+  var prev = el('div', { class: 'xs muted' });
+  var body = el('div', null,
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tahap'), el('select', { onchange: function (e) { f.stage = e.target.value; } }, stages.map(function (s) { return el('option', { value: s, selected: s === f.stage }, s); }))),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Catatan'), el('textarea', { style: 'min-height:70px', oninput: function (e) { f.note = e.target.value; } })),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Foto bukti (opsional)'), el('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: function (e) {
+      var fl = e.target.files[0]; if (!fl) return;
+      compressImage(fl, 1280, 0.75).then(function (url) { f.photo = url.split(',')[1]; prev.textContent = 'Foto siap (' + fmtSize(f.photo.length * 0.75) + ')'; }).catch(function (er) { toast(er.message, 'err'); });
+    } }), prev));
+  modal({ title: 'Catat progres', body: body, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (c) {
+    c(); var last = f.stage === stages[stages.length - 1];
+    act('progress', f, { stage: f.stage, status: last ? 'Selesai' : 'Berjalan' }, last ? 'Tugas selesai' : 'Progres: ' + f.stage);
+  } }] });
+}
+function transferDlg(d, act) {
+  var others = (DB.staff || []).filter(function (s) { return s.id !== d.assigneeId; });
+  if (!others.length) return toast('Tidak ada rekan lain untuk dialihkan', 'err');
+  formDlg('Alihkan tugas', [{ key: 'toUserId', label: 'Alihkan ke', type: 'select', options: others.map(function (s) { return [s.id, s.name + ' · ' + s.subRole]; }) },
+    { key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Alihkan').then(function (r) {
+    if (!r) return;
+    var s = others.find(function (x) { return x.id === r.toUserId; }) || {};
+    act('transfer', r, { assigneeId: s.id, assigneeName: s.name }, 'Dialihkan ke ' + s.name);
+    if (role() === 'team_us') Router.go('today');
+  });
+}
+
+/* ================= Dashboard (dihitung lokal dari cache, instan) ================= */
+var PageDash = {
+  keep: true,
+  render: function (v) {
+    var now = new Date();
+    var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), unit: '', q: '', cum: false };
+    var r = role(), isSo = r === 'admin_us';
+    var from = new Date(st.from + 'T00:00:00').getTime(), to = new Date(st.to + 'T23:59:59').getTime();
+    var inUnit = function (x) { return !st.unit || x.ownerId === st.unit || x.companyId === st.unit || x.supportId === st.unit || x.requesterCompanyId === st.unit; };
+    var all = (isSo ? orderList() : reqList()).filter(function (x) { return !x.pending && inUnit(x); });
+    var per = all.filter(function (x) { return x.createdAt >= from && x.createdAt <= to; });
+    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s === 'Ditolak' ? 'Dibatalkan' : s); };
+    var count = function (list) { var o = {}; list.forEach(function (x) { var k = bucket(x.status); o[k] = (o[k] || 0) + 1; }); return o; };
+    var cp = count(per), ca = count(all);
+    var cards = isSo ? [['Menunggu', 'clock'], ['Terjadwal', 'calendar'], ['Berjalan', 'truck'], ['Selesai', 'check'], ['Dibatalkan', 'x']]
+      : [['Pemberkasan', 'file'], ['Diproses', 'clock'], ['Hold', 'pause'], ['Selesai', 'check'], ['Dibatalkan', 'x'], ['Tidak Aktif', 'history']];
+    var units = DB.companies.filter(function (c) { return all.some(function (x) { return [x.ownerId, x.companyId, x.supportId, x.requesterCompanyId].indexOf(c.id) >= 0; }); });
+    var q = st.q.toLowerCase();
+    var rows = per.filter(function (x) { return !q || (x.clientName || '').toLowerCase().indexOf(q) >= 0 || (x.serviceName || '').toLowerCase().indexOf(q) >= 0; });
+    v.innerHTML = '<div class="card between"><div><div class="b" style="font-size:20px">' + fmtIso(st.from) + ' – ' + fmtIso(st.to) + '</div><div class="muted">Diperbarui ' + fmtDate(DB.since + 3000, true) + '</div></div>' +
+      '<button class="btn soft" id="flt" type="button">' + ic('filter', 'sm') + ' Filter</button></div>' +
+      '<div class="between mt mb"><h2 style="margin:0">Statistik periode terpilih</h2><span class="muted">' + esc(st.unit ? (comp(st.unit) || {}).name : 'Semua unit') + '</span></div>' +
+      '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:20px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
+      cards.map(function (c, i) { return '<div class="stat' + (i === cards.length - 1 && cards.length % 2 ? ' wide' : '') + '" data-s="' + c[0] + '">' + ic(c[1]) + '<span class="b">' + c[0] + '</span><b>' + (cp[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' +
+      '<div class="card mt"><div class="between" id="cum" style="cursor:pointer"><span class="row b">' + ic('grid') + ' Statistik kumulatif</span><span class="muted">' + all.length + ' ' + (isSo ? 'pesanan' : 'pengajuan') + ' ' + ic(st.cum ? 'up' : 'down', 'sm') + '</span></div>' +
+      (st.cum ? '<div class="stats mt">' + cards.map(function (c) { return '<div class="stat">' + ic(c[1]) + '<span>' + c[0] + '</span><b>' + (ca[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' : '') + '</div>' +
+      '<div class="card mt"><div class="between mb"><h2 style="margin:0">Rekapitulasi</h2><button class="btn soft" id="xls" type="button">' + ic('sheet', 'sm') + ' Ekspor Excel</button></div>' +
+      '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari nama perusahaan klien" value="' + esc(st.q) + '"></div>' +
+      '<div class="scroll-x"><table class="tbl"><thead><tr><th>' + (isSo ? 'Rute' : 'Nama perusahaan klien') + '</th><th>Layanan</th><th>Status</th></tr></thead><tbody>' +
+      (rows.length ? rows.slice(0, 300).map(function (x) {
+        return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? x.fromArea + ' → ' + x.toArea : x.clientName) + '</td><td>' + esc(x.serviceName) + '</td><td>' + stChip(x.status) + '</td></tr>';
+      }).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Tidak ada data pada periode ini</td></tr>') + '</tbody></table></div></div>' +
+      (r === 'superadmin' || r === 'dir_uu' ? '<p class="mt"><a class="btn soft" href="#/tasks">' + ic('task', 'sm') + ' MyTask</a></p>' : '');
+    var qi = $('#q', v);
+    qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageDash.render(v); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
+    $('#cum', v).onclick = function () { st.cum = !st.cum; PageDash.render(v); };
+    $('#flt', v).onclick = function () {
+      formDlg('Filter', [{ key: 'from', label: 'Dari tanggal', type: 'date', value: st.from }, { key: 'to', label: 'Sampai tanggal', type: 'date', value: st.to },
+        { key: 'unit', label: 'Unit', type: 'select', value: st.unit, options: [['', 'Semua unit']].concat(units.map(function (c) { return [c.id, c.name]; })) }], 'Terapkan')
+        .then(function (f) { if (f) { st.from = f.from || st.from; st.to = f.to || st.to; st.unit = f.unit; PageDash.render(v); } });
+    };
+    $('#xls', v).onclick = function (e) {
+      var b = e.currentTarget; busy(b, true);
+      API.call('dash.export', { from: st.from, to: st.to, companyId: st.unit, kind: isSo ? 'so' : 'req' }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
+        .catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });
+    };
+    v.onclick = function (e) { var t = e.target.closest('[data-go]'); if (t) Router.go(t.dataset.go); };
+  }
+};
+
+/* ================= MyTask ================= */
+var TASK_IC = { izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
+var PageTasks = {
+  keep: true,
+  render: function (v) {
+    var t = DB.tasks || [];
+    v.innerHTML = '<div class="head"><h2>MyTask</h2><span class="muted">' + t.length + ' menunggu tindakan</span><div class="grow"></div><button class="iconbtn" id="rf" type="button">' + ic('refresh', 'sm') + '</button></div>' +
+      '<div class="card">' + (t.length ? '<div class="list">' + t.map(function (x) {
+        return '<div class="li" data-go="' + esc(x.link) + '"><div class="ic">' + ic(TASK_IC[x.type] || 'task') + '</div><div class="grow"><div class="t">' + esc(x.title) + '</div><div class="s">' + esc(x.sub) + '</div></div>' + ic('right', 'sm') + '</div>';
+      }).join('') + '</div>' : emptyHtml('check', 'Tidak ada yang menunggu tindakan Anda')) + '</div>';
+    $('#rf', v).onclick = function () { Sync.run().catch(function (e) { toast(e.message, 'err'); }); };
+    v.onclick = function (e) { var x = e.target.closest('[data-go]'); if (x) Router.go(x.dataset.go); };
+  }
+};
+
+/* ================= Notifikasi ================= */
+var PageNotif = {
+  render: function (v) {
+    var list = DB.notifs || [];
+    v.innerHTML = '<div class="head"><h2>Notifikasi</h2><div class="grow"></div>' + (DB.unread ? '<button class="btn soft sm" id="ra" type="button">Tandai semua dibaca</button>' : '') + '</div>' +
+      '<div class="card">' + (list.length ? '<div class="list">' + list.map(function (n) {
+        return '<div class="li' + (n.read ? '' : ' unread') + '" data-id="' + esc(n.id) + '" data-l="' + esc(n.link || '') + '"><div class="ic">' + ic('bell') + '</div><div class="grow"><div class="t">' + esc(n.title) + '</div><div class="s">' + esc(n.body) + '</div><div class="xs muted">' + ago(n.createdAt) + '</div></div></div>';
+      }).join('') + '</div>' : emptyHtml('bell', 'Belum ada notifikasi')) + '</div>';
+    var ra = $('#ra', v);
+    if (ra) ra.onclick = function () { DB.notifs.forEach(function (n) { n.read = true; }); DB.unread = 0; changed('notif'); Outbox.push('notif.read', { all: true }, 'Tandai dibaca'); };
+    v.onclick = function (e) {
+      var x = e.target.closest('[data-id]'); if (!x) return;
+      var n = DB.notifs.find(function (k) { return k.id === x.dataset.id; });
+      if (n && !n.read) { n.read = true; DB.unread = Math.max(0, DB.unread - 1); changed('notif'); Outbox.push('notif.read', { ids: [n.id] }, 'Tandai dibaca'); }
+      var l = x.dataset.l; if (l && l !== 'notif') Router.go(l);
+    };
+  }
+};
+
+/* ================= Akun ================= */
+var PageAccount = {
+  render: function (v) {
+    var u = DB.me || {};
+    var plat = { android: 'Aplikasi Android', windows: 'Aplikasi Windows', web: 'Browser / PWA' }[S.platform] || S.platform;
+    v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;display:grid;place-items:center">' + esc(initials(u.name)) + '</div>' +
+      '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
+      '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi UI</dt><dd>' + esc(CFG.UI_VERSION || '-') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
+      '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' perintah</dd></dl>' +
+      '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
+      (u.role === 'dir_uk' || u.role === 'superadmin' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Builder layanan</a>' : '') +
+      '<button class="btn danger" id="lo" type="button">' + ic('logout', 'sm') + ' Keluar</button></div></div>' +
+      '<form class="card" id="pf"><h3>Ganti password</h3><div class="fld"><label class="lbl">Password lama</label><input name="o" type="password" required></div>' +
+      '<div class="fld"><label class="lbl">Password baru (min. 6)</label><input name="n" type="password" minlength="6" required></div><button class="btn primary" id="pb">Simpan password</button>' +
+      '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form></div>';
+    $('#lo', v).onclick = function () { confirmDlg('Keluar dari PSCorp di perangkat ini?', 'Keluar').then(function (ok) { if (ok) App.logout(); }); };
+    $('#rs', v).onclick = function () { Sync.run(true).then(function () { toast('Data disinkronkan', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); };
+    $('#tn', v).onclick = function () { API.call('notif.test').then(function () { toast('Notifikasi tes dikirim', 'ok'); setTimeout(Sync.check, 1500); }).catch(function (e) { toast(e.message, 'err'); }); };
+    $('#pf', v).onsubmit = function (e) {
+      e.preventDefault(); var b = $('#pb', v); busy(b, true);
+      API.call('auth.changePassword', { oldPassword: e.target.o.value, newPassword: e.target.n.value }).then(function () { toast('Password diganti', 'ok'); e.target.reset(); })
+        .catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });
+    };
+  }
+};
+
+/* ================= Login ================= */
+var PageLogin = {
+  pub: true,
+  render: function (v) {
+    var cfg = DB.cfg || {};
+    v.innerHTML = '<div class="login-wrap"><form class="card login" id="lf"><div class="logo">' + (cfg.appLogo ? '<img src="' + esc(cfg.appLogo) + '" alt="">' : 'PS') + '</div>' +
+      '<h2 style="text-align:center;margin:0 0 4px">' + esc(cfg.appName || 'PSCorp') + '</h2><p class="muted" style="text-align:center;margin:0 0 20px">E-commerce layanan internal</p>' +
+      '<div class="fld"><label class="lbl">Username</label><input name="u" autocomplete="username" autocapitalize="none" required></div>' +
+      '<div class="fld"><label class="lbl">Password</label><input name="p" type="password" autocomplete="current-password" required></div>' +
+      '<button class="btn primary block" id="lb">Masuk</button><p class="muted sm" style="text-align:center;margin:16px 0 0">Akun dibuat & dikelola Superadmin. Login tersimpan di perangkat ini.</p></form></div>';
+    $('#lf', v).onsubmit = function (e) {
+      e.preventDefault(); var b = $('#lb', v); busy(b, true);
+      API.call('auth.login', { username: e.target.u.value, password: e.target.p.value }).then(function (r) { return App.loggedIn(r); })
+        .catch(function (er) { busy(b, false); toast(er.message, 'err'); });
+    };
+  }
+};

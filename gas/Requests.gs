@@ -1,0 +1,453 @@
+/**
+ * Requests.gs — keranjang, checkout, alur status pengajuan Unit Kerja, checklist, dokumen susulan, siklus/monitoring.
+ *
+ * Status: Pemberkasan → Proses ⇄ Hold → Kembali Proses → Selesai → (Tidak Aktif)
+ *         Pemberkasan → Ditolak / Dibatalkan
+ * Satu persetujuan: izin proses Direktur Unit Usaha (Direktur induk untuk anak perusahaan).
+ * Proses darurat: Admin Unit Kerja boleh memproses tanpa izin, tetapi Selesai menunggu izin.
+ */
+const ST = { BERKAS: 'Pemberkasan', PROSES: 'Proses', HOLD: 'Hold', KEMBALI: 'Kembali Proses', SELESAI: 'Selesai', NONAKTIF: 'Tidak Aktif', TOLAK: 'Ditolak', BATAL: 'Dibatalkan' };
+const RUNNING = [ST.PROSES, ST.HOLD, ST.KEMBALI];
+
+/* ---------- Hak akses ---------- */
+function canSeeRequest_(u, r) {
+  switch (u.role) {
+    case 'superadmin': return true;
+    case 'marketing': return r.createdBy === u.id;
+    case 'admin_uu': return r.companyId === u.companyId;
+    case 'dir_uu': return r.companyId === u.companyId || r.approverId === u.companyId;
+    case 'dir_uk': case 'admin_uk': return r.ownerId === u.companyId;
+    default: return false;
+  }
+}
+function isOwnerAdmin_(u, r) { return (u.role === 'admin_uk' || u.role === 'dir_uk') && r.ownerId === u.companyId; }
+function isApprover_(u, r) { return u.role === 'dir_uu' && r.approverId === u.companyId; }
+function isRequesterSide_(u, r) { return (u.role === 'marketing' && r.createdBy === u.id) || (u.role === 'admin_uu' && r.companyId === u.companyId); }
+
+function needsApproval_(r) {
+  if (isTrue_(r.dirApproved)) return false;
+  if (r.status === ST.BERKAS) return isTrue_(r.checkDone) && r.checkResult === 'layak';
+  return isTrue_(r.emergency) && RUNNING.indexOf(r.status) >= 0;
+}
+
+function requestOut_(r) {
+  return {
+    id: r.id, code: r.code, serviceId: r.serviceId, serviceName: r.serviceName, ownerId: r.ownerId, companyId: r.companyId, approverId: r.approverId,
+    clientName: r.clientName, createdBy: r.createdBy, createdByName: r.createdByName, jenis: r.jenis,
+    summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: r.checkResult, dirApproved: isTrue_(r.dirApproved),
+    emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
+    createdAt: r.createdAt, updatedAt: r.updatedAt
+  };
+}
+
+function getVisibleRequest_(u, id) {
+  const r = findBy_('Requests', 'id', id);
+  if (!r || !canSeeRequest_(u, r)) throw err_('Pengajuan tidak ditemukan');
+  return r;
+}
+
+function addHistory_(r, user, action, note) {
+  uInsert_(r.ownerId, 'Riwayat', { id: uid_('h'), requestId: r.id, at: Date.now(), by: user ? user.id : '', byName: user ? user.name : 'Sistem', action: action, status: r.status, note: str_(note, 500) });
+}
+
+/** Detail lengkap pengajuan di Spreadsheet unit. */
+function detailOf_(r) {
+  const d = uRead_(r.ownerId, 'Pengajuan').find(function (x) { return x.id === r.id; });
+  if (!d) throw err_('Detail pengajuan tidak ditemukan di Spreadsheet unit');
+  return d;
+}
+
+/** Simpan perubahan: indeks pusat + baris lengkap di Spreadsheet unit. */
+function saveRequest_(r, detailPatch) {
+  update_('Requests', r);
+  const common = {};
+  ['status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleState', 'updatedAt'].forEach(function (k) { common[k] = r[k]; });
+  uPatch_(r.ownerId, 'Pengajuan', r.id, Object.assign(common, detailPatch || {}));
+}
+
+function usersWhere_(fn) { return readAll_('Users').filter(function (u) { return u.status === 'active' && fn(u); }).map(function (u) { return u.id; }); }
+function ownerAdmins_(r) { return usersWhere_(function (u) { return (u.role === 'admin_uk' || u.role === 'dir_uk') && u.companyId === r.ownerId; }); }
+function approvers_(r) { return usersWhere_(function (u) { return u.role === 'dir_uu' && u.companyId === r.approverId; }); }
+function requesterSide_(r) { return usersWhere_(function (u) { return u.id === r.createdBy || (u.role === 'admin_uu' && u.companyId === r.companyId); }); }
+
+/* ---------- Idempotensi (antrean offline bisa mengirim ulang) ---------- */
+function once_(opId, fn) {
+  if (!opId) return fn();
+  const c = CacheService.getScriptCache();
+  const k = 'op_' + String(opId).slice(0, 80);
+  const done = c.get(k);
+  if (done) return JSON.parse(done);
+  const res = fn();
+  try { c.put(k, JSON.stringify(res === undefined ? null : res), 21600); } catch (e) { /* hasil terlalu besar */ }
+  return res;
+}
+
+/* ---------- Keranjang ---------- */
+function cartOf_(uid) {
+  const row = findBy_('Carts', 'userId', uid);
+  return row ? parseJson_(row.data, null) : null;
+}
+
+function hCartSave_(p, ctx) {
+  const data = p.cart || { client: {}, items: [], docs: [] };
+  const json = JSON.stringify(data);
+  if (json.length > 49000) throw err_('Keranjang terlalu besar');
+  withLock_(function () {
+    const row = findBy_('Carts', 'userId', ctx.user.id);
+    if (row) { row.data = json; row.updatedAt = Date.now(); update_('Carts', row); } else insert_('Carts', { userId: ctx.user.id, data: json, updatedAt: Date.now() });
+  });
+  return true;
+}
+
+function summaryOf_(fields, answers) {
+  const r = lgResolve_(fields, answers);
+  let pick = fields.filter(function (f) { return f.summary && r.visible[f.id]; });
+  if (!pick.length) pick = fields.filter(function (f) { return f.options && f.type !== 'checkbox' && r.visible[f.id]; }).slice(0, 2);
+  return pick.map(function (f) { return displayValue_(f, r.values[f.id]); }).filter(String).join(' · ');
+}
+
+function displayValue_(f, v) {
+  if (lgEmpty_(v)) return '';
+  if (f.options) {
+    const m = {};
+    f.options.forEach(function (o) { m[o.value] = o.label; });
+    return Array.isArray(v) ? v.map(function (x) { return m[x] || x; }).join(', ') : (m[v] || String(v));
+  }
+  if (typeof v === 'object') return v.name || '';
+  return String(v);
+}
+
+function answersOut_(fields, v) {
+  const out = [];
+  fields.forEach(function (f) {
+    if (f.type === 'section') { if (v.visible[f.id]) out.push({ id: f.id, type: 'section', label: f.label }); return; }
+    if (!v.visible[f.id] || f.type === 'info') return;
+    const val = v.values[f.id];
+    if (lgEmpty_(val)) return;
+    out.push({ id: f.id, label: f.label, type: f.type, value: val, display: displayValue_(f, val) });
+  });
+  return out;
+}
+
+function nextCode_(prefix) {
+  return prefix + '-' + Utilities.formatDate(new Date(), tz_(), 'yyMMdd') + '-' + Math.random().toString(36).slice(2, 6).toUpperCase();
+}
+
+/**
+ * Checkout: satu klien, satu atau beberapa layanan Unit Kerja → satu pengajuan per layanan.
+ * payload: {opId, client:{name,address}, items:[{key, serviceId, jenis, answers}], docs:[{docId, keys:[itemKey]}], cycleId?}
+ */
+function hCheckout_(p, ctx) {
+  const u = ctx.user;
+  if (u.role !== 'marketing' && u.role !== 'admin_uu') throw err_('Hanya Marketing dan Admin Unit Usaha yang dapat mengajukan', 'FORBIDDEN');
+  return once_(p.opId, function () {
+    const clientName = str_(p.client && p.client.name, 150);
+    if (!clientName) throw err_('Nama perusahaan klien wajib diisi', 'VALIDATION');
+    const items = (p.items || []).slice(0, 20);
+    if (!items.length) throw err_('Keranjang kosong');
+    let cycle = null;
+    if (p.cycleId) {
+      cycle = findBy_('Cycles', 'id', p.cycleId);
+      if (!cycle || cycle.status !== 'aktif') throw err_('Siklus tidak tersedia untuk diajukan');
+      const prev = getVisibleRequest_(u, cycle.requestId);
+      if (!isRequesterSide_(u, prev)) throw err_('Siklus ini bukan milik Anda', 'FORBIDDEN');
+      if (items.length !== 1 || items[0].serviceId !== prev.serviceId) throw err_('Siklus hanya untuk layanan yang sama');
+    }
+    const prepared = items.map(function (it) {
+      const s = findBy_('Services', 'id', it.serviceId);
+      if (!s || !isTrue_(s.active)) throw err_('Layanan tidak tersedia');
+      const owner = company_(s.ownerId);
+      if (!owner || owner.type !== 'kerja') throw err_('Layanan ' + s.name + ' bukan layanan Unit Kerja');
+      const fields = parseJson_(s.fields, []);
+      const v = lgValidate_(fields, it.answers || {});
+      if (!v.ok) { const e = err_('Periksa isian layanan ' + s.name, 'VALIDATION'); e.data = { key: it.key, errors: v.errors }; throw e; }
+      return { it: it, s: s, fields: fields, v: v };
+    });
+    const maxBytes = Number(getSettings_().uploadMaxMB || 200) * 1048576;
+    return withLock_(function () {
+      const now = Date.now();
+      const client = upsertClient_(u.companyId, clientName, str_(p.client.address, 300));
+      const created = prepared.map(function (x, idx) {
+        const checklist = lgRequirements_(parseJson_(x.s.requirements, []), x.fields, x.v.values)
+          .map(function (q) { return { id: q.id, label: q.label, status: '', note: '' }; });
+        const r = {
+          id: uid_('r'), code: nextCode_('PS'), serviceId: x.s.id, serviceName: x.s.name, ownerId: x.s.ownerId, companyId: u.companyId,
+          approverId: approverCompanyId_(u.companyId), clientId: client.id, clientName: client.name, clientAddress: client.address,
+          createdBy: u.id, createdByName: u.name, jenis: cycle ? cycle.name : str_(x.it.jenis || x.s.jenisDefault || 'Pengajuan baru', 60),
+          answers: JSON.stringify(answersOut_(x.fields, x.v)), summary: summaryOf_(x.fields, x.v.values), status: ST.BERKAS,
+          checklist: JSON.stringify(checklist), checkDone: false, checkResult: '', dirApproved: false, dirApprovedBy: '', dirApprovedAt: '',
+          emergency: false, cycleOf: cycle ? cycle.id : '', cycleState: '', createdAt: now, updatedAt: now, _key: x.it.key || ('i' + idx)
+        };
+        return r;
+      });
+      // validasi dokumen keranjang sebelum menulis apa pun
+      const keys = created.map(function (r) { return r._key; });
+      const myDocs = readAll_('Documents').filter(function (d) { return d.cartUserId === u.id; });
+      const plan = [], totals = {};
+      (p.docs || []).forEach(function (cd) {
+        const d = myDocs.find(function (x) { return x.id === cd.docId; });
+        if (!d) return;
+        const ks = (cd.keys && cd.keys.length ? cd.keys : keys).filter(function (k) { return keys.indexOf(k) >= 0; });
+        if (!ks.length) return;
+        ks.forEach(function (k) { totals[k] = (totals[k] || 0) + Number(d.size || 0); });
+        plan.push({ d: d, ks: ks });
+      });
+      Object.keys(totals).forEach(function (k) { if (totals[k] > maxBytes) throw err_('Total dokumen satu pengajuan melebihi ' + getSettings_().uploadMaxMB + ' MB', 'VALIDATION'); });
+      insertMany_('Requests', created);
+      const companyName = (company_(u.companyId) || {}).name || '';
+      const byOwner = {};
+      created.forEach(function (r) { (byOwner[r.ownerId] = byOwner[r.ownerId] || []).push(r); });
+      Object.keys(byOwner).forEach(function (oid) {
+        uInsert_(oid, 'Pengajuan', byOwner[oid].map(function (r) { return Object.assign({}, r, { companyName: companyName }); }));
+        uInsert_(oid, 'Riwayat', byOwner[oid].map(function (r) {
+          return { id: uid_('h'), requestId: r.id, at: now, by: u.id, byName: u.name, action: 'Pengajuan dikirim', status: r.status, note: '' };
+        }));
+      });
+      // dokumen keranjang: salin (di server Google) dari folder pusat ke folder tiap unit tujuan
+      const keyToReq = {};
+      created.forEach(function (r) { keyToReq[r._key] = r; });
+      plan.forEach(function (x) {
+        const groups = {};
+        x.ks.forEach(function (k) { const r = keyToReq[k]; (groups[r.ownerId] = groups[r.ownerId] || []).push(r.id); });
+        const src = DriveApp.getFileById(x.d.fileId);
+        Object.keys(groups).forEach(function (oid) {
+          const copy = src.makeCopy(x.d.name, unitFolder_(oid));
+          const doc = { id: uid_('d'), ownerId: oid, requestIds: groups[oid].join(','), cartUserId: '', name: x.d.name, mime: x.d.mime, size: x.d.size,
+            fileId: copy.getId(), kind: 'awal', docRequestId: '', uploadedBy: x.d.uploadedBy, uploadedByName: x.d.uploadedByName, createdAt: x.d.createdAt };
+          insert_('Documents', doc);
+          uInsert_(oid, 'Dokumen', doc);
+        });
+        src.setTrashed(true);
+      });
+      deleteRows_('Documents', plan.map(function (x) { return x.d; }));
+      if (cycle) {
+        cycle.status = 'terjadwal'; cycle.nextRequestId = created[0].id; update_('Cycles', cycle);
+        uPatch_(cycle.ownerId, 'Siklus', cycle.id, { status: cycle.status, nextRequestId: cycle.nextRequestId });
+      }
+      const cart = findBy_('Carts', 'userId', u.id);
+      if (cart && !p.direct) { cart.data = JSON.stringify({ client: {}, items: [], docs: [] }); cart.updatedAt = now; update_('Carts', cart); }
+      created.forEach(function (r) {
+        notifyUsers_(ownerAdmins_(r), 'Pengajuan baru: ' + r.serviceName, r.clientName + ' · ' + r.code + ' dari ' + u.name, 'req/' + r.id);
+      });
+      log_(u.id, 'checkout', created.map(function (r) { return r.code; }).join(','));
+      return { requests: created.map(requestOut_) };
+    });
+  });
+}
+
+/* ---------- Detail tracking ---------- */
+function hRequestGet_(p, ctx) {
+  const u = ctx.user;
+  const r = getVisibleRequest_(u, p.id);
+  const d = detailOf_(r);
+  const docs = readAll_('Documents').filter(function (x) { return String(x.requestIds).split(',').indexOf(r.id) >= 0; })
+    .map(docOut_).sort(function (a, b) { return a.createdAt - b.createdAt; });
+  const cycle = readAll_('Cycles').find(function (c) { return c.requestId === r.id; });
+  const prevCycle = r.cycleOf ? findBy_('Cycles', 'id', r.cycleOf) : null;
+  const closed = [ST.TOLAK, ST.BATAL, ST.NONAKTIF].indexOf(r.status) >= 0;
+  return Object.assign(requestOut_(r), {
+    clientAddress: d.clientAddress, companyName: d.companyName, dirApprovedBy: d.dirApprovedBy, dirApprovedAt: d.dirApprovedAt,
+    answers: parseJson_(d.answers, []), checklist: parseJson_(d.checklist, []),
+    history: uRead_(r.ownerId, 'Riwayat').filter(function (h) { return h.requestId === r.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); })
+      .map(function (h) { return { at: h.at, byName: h.byName, action: h.action, status: h.status, note: h.note }; }),
+    documents: docs,
+    usedBytes: docs.filter(function (x) { return x.kind !== 'checklist'; }).reduce(function (a, x) { return a + Number(x.size || 0); }, 0),
+    docRequests: readAll_('DocRequests').filter(function (q) { return q.requestId === r.id; })
+      .map(function (q) { return { id: q.id, name: q.name, note: q.note, status: q.status, createdAt: q.createdAt }; }),
+    checklists: uRead_(r.ownerId, 'Checklist').filter(function (c) { return c.requestId === r.id; }).sort(function (a, b) { return b.version - a.version; })
+      .map(function (c) { return { version: c.version, result: c.result, checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, createdAt: c.createdAt }; }),
+    cycle: cycle ? cycleOut_(cycle, r) : null,
+    prevCycle: prevCycle ? { name: prevCycle.name, requestId: prevCycle.requestId } : null,
+    can: {
+      check: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
+      approve: isApprover_(u, r) && needsApproval_(r),
+      emergency: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
+      reject: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
+      cancel: (isOwnerAdmin_(u, r) || isApprover_(u, r)) && r.status === ST.BERKAS,
+      hold: isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI),
+      resume: isOwnerAdmin_(u, r) && r.status === ST.HOLD,
+      finish: isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI),
+      finishBlocked: !isTrue_(r.dirApproved),
+      recordCycle: isOwnerAdmin_(u, r) && r.status === ST.SELESAI && !r.cycleState,
+      requestDoc: isOwnerAdmin_(u, r) && !closed,
+      upload: isRequesterSide_(u, r) && !closed
+    }
+  });
+}
+
+/* ---------- Aksi status ---------- */
+function hRequestAct_(p, ctx) {
+  const u = ctx.user;
+  return once_(p.opId, function () {
+    let notice = null;
+    const out = withLock_(function () {
+      const r = getVisibleRequest_(u, p.id);
+      const note = str_(p.note, 500);
+      const now = Date.now();
+      const patch = {};
+      const need = function (ok, msg) { if (!ok) throw err_(msg || 'Aksi tidak diizinkan pada status ini', 'FORBIDDEN'); };
+      switch (p.act) {
+        case 'check.save':
+          need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
+          patch.checklist = JSON.stringify(cleanChecklist_(p.items, detailOf_(r)));
+          break;
+        case 'check.finish': {
+          need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
+          const d = detailOf_(r);
+          const items = cleanChecklist_(p.items, d);
+          const result = p.result === 'layak' ? 'layak' : 'kurang';
+          patch.checklist = JSON.stringify(items);
+          r.checkDone = true; r.checkResult = result;
+          const letter = createChecklistLetter_(r, d, items, result, note, u);
+          addHistory_(r, u, result === 'layak' ? 'Pemeriksaan selesai: layak diproses' : 'Pemeriksaan selesai: perlu dilengkapi', (note ? note + ' · ' : '') + letter.letterNo);
+          if (result === 'layak' && !isTrue_(r.dirApproved)) notice = [approvers_(r), 'Izin proses diperlukan', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
+          else if (result !== 'layak') notice = [requesterSide_(r), 'Berkas perlu dilengkapi', r.serviceName + ' · ' + r.clientName + (note ? ' — ' + note : ''), 'req/' + r.id];
+          break;
+        }
+        case 'approve':
+          need(isApprover_(u, r) && needsApproval_(r), 'Pengajuan ini tidak menunggu izin Anda');
+          r.dirApproved = true; patch.dirApprovedBy = u.name; patch.dirApprovedAt = now;
+          if (r.status === ST.BERKAS) r.status = ST.PROSES;
+          addHistory_(r, u, 'Izin proses diberikan Direktur', note);
+          notice = [ownerAdmins_(r).concat(requesterSide_(r)), 'Izin proses diberikan', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
+          break;
+        case 'emergency':
+          need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
+          if (!note) throw err_('Alasan proses darurat wajib diisi', 'VALIDATION');
+          r.status = ST.PROSES; r.emergency = true;
+          addHistory_(r, u, 'Diproses darurat tanpa izin Direktur', note);
+          notice = [approvers_(r), 'Proses darurat menunggu izin Anda', r.serviceName + ' · ' + r.clientName + ' — ' + note, 'req/' + r.id];
+          break;
+        case 'reject':
+          need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
+          if (!note) throw err_('Alasan penolakan wajib diisi', 'VALIDATION');
+          r.status = ST.TOLAK;
+          addHistory_(r, u, 'Pengajuan ditolak', note);
+          notice = [requesterSide_(r).concat(approvers_(r)), 'Pengajuan ditolak', r.serviceName + ' · ' + r.clientName + ' — ' + note, 'req/' + r.id];
+          break;
+        case 'cancel':
+          need((isOwnerAdmin_(u, r) || isApprover_(u, r)) && r.status === ST.BERKAS);
+          if (!note) throw err_('Alasan pembatalan wajib diisi', 'VALIDATION');
+          r.status = ST.BATAL;
+          addHistory_(r, u, 'Pengajuan dibatalkan', note);
+          notice = [requesterSide_(r).concat(approvers_(r), ownerAdmins_(r)).filter(function (x) { return x !== u.id; }), 'Pengajuan dibatalkan', r.serviceName + ' · ' + r.clientName + ' — ' + note, 'req/' + r.id];
+          break;
+        case 'hold':
+          need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
+          if (!note) throw err_('Jelaskan masalahnya', 'VALIDATION');
+          r.status = ST.HOLD;
+          addHistory_(r, u, 'Hold', note);
+          notice = [requesterSide_(r), 'Pengajuan di-hold', r.serviceName + ' · ' + r.clientName + ' — ' + note, 'req/' + r.id];
+          break;
+        case 'resume':
+          need(isOwnerAdmin_(u, r) && r.status === ST.HOLD);
+          r.status = ST.KEMBALI;
+          addHistory_(r, u, 'Kembali diproses', note);
+          notice = [requesterSide_(r), 'Pengajuan kembali diproses', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
+          break;
+        case 'finish':
+          need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
+          need(isTrue_(r.dirApproved), 'Belum bisa Selesai: Direktur Unit Usaha belum memberi izin proses');
+          r.status = ST.SELESAI;
+          addHistory_(r, u, 'Selesai', note);
+          recordCycle_(r, p, u);
+          notice = [requesterSide_(r), 'Pengajuan selesai', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
+          break;
+        case 'cycle.record':
+          need(isOwnerAdmin_(u, r) && r.status === ST.SELESAI && !r.cycleState);
+          recordCycle_(r, p, u);
+          break;
+        case 'docreq.create': {
+          need(isOwnerAdmin_(u, r) && [ST.TOLAK, ST.BATAL, ST.NONAKTIF].indexOf(r.status) < 0);
+          const name = str_(p.name, 150);
+          if (!name) throw err_('Nama dokumen wajib diisi', 'VALIDATION');
+          const q = { id: uid_('q'), requestId: r.id, ownerId: r.ownerId, name: name, note: note, status: 'diminta', createdBy: u.id, createdAt: now, updatedAt: now };
+          insert_('DocRequests', q);
+          uInsert_(r.ownerId, 'PermintaanDokumen', q);
+          addHistory_(r, u, 'Meminta dokumen susulan: ' + name, note);
+          notice = [requesterSide_(r), 'Dokumen susulan diminta', name + ' · ' + r.clientName, 'req/' + r.id];
+          break;
+        }
+        case 'docreq.accept': {
+          need(isOwnerAdmin_(u, r));
+          const q = findBy_('DocRequests', 'id', p.docReqId);
+          if (!q || q.requestId !== r.id) throw err_('Permintaan dokumen tidak ditemukan');
+          q.status = 'diterima'; q.updatedAt = now; update_('DocRequests', q);
+          uPatch_(r.ownerId, 'PermintaanDokumen', q.id, { status: q.status, updatedAt: now });
+          addHistory_(r, u, 'Dokumen susulan diterima: ' + q.name, '');
+          break;
+        }
+        default: throw err_('Aksi tidak dikenal');
+      }
+      r.updatedAt = now;
+      saveRequest_(r, patch);
+      return requestOut_(r);
+    });
+    if (notice) notifyUsers_(notice[0], notice[1], notice[2], notice[3]);
+    log_(u.id, 'req_' + p.act, p.id);
+    return out;
+  });
+}
+
+function cleanChecklist_(items, d) {
+  const base = parseJson_(d.checklist, []);
+  const byId = {};
+  (items || []).forEach(function (i) { byId[i.id] = i; });
+  const extra = (items || []).filter(function (i) { return i.label && !base.some(function (b) { return b.id === i.id; }); }).slice(0, 30);
+  return base.concat(extra.map(function (i) { return { id: String(i.id).replace(/[^\w]/g, '').slice(0, 40) || uid_('x'), label: str_(i.label, 200) }; }))
+    .map(function (b) {
+      const i = byId[b.id] || b;
+      return { id: b.id, label: b.label, status: ['lengkap', 'kurang', 'na'].indexOf(i.status) >= 0 ? i.status : '', note: str_(i.note, 300) };
+    });
+}
+
+function recordCycle_(r, p, u) {
+  if (p.noCycle || !p.cycle) { r.cycleState = 'none'; return; }
+  const name = str_(p.cycle.name, 60), due = str_(p.cycle.dueDate, 10);
+  if (!name || !/^\d{4}-\d{2}-\d{2}$/.test(due)) throw err_('Isi nama siklus dan tanggal jatuh tempo, atau pilih "Tidak ada siklus"', 'VALIDATION');
+  const valid = /^\d{4}-\d{2}-\d{2}$/.test(p.cycle.validUntil || '') ? p.cycle.validUntil : due;
+  const y = { id: uid_('y'), requestId: r.id, ownerId: r.ownerId, name: name, dueDate: due, validUntil: valid, status: 'aktif', nextRequestId: '', createdBy: u.id, createdAt: Date.now() };
+  insert_('Cycles', y);
+  uInsert_(r.ownerId, 'Siklus', y);
+  r.cycleState = 'recorded';
+  addHistory_(r, u, 'Siklus berikutnya dicatat: ' + name, 'Jatuh tempo ' + due + ' · berlaku hingga ' + valid);
+}
+
+/* ---------- Monitoring & siklus ---------- */
+function dueMs_(isoDate) { return Date.parse(isoDate + 'T23:59:59+07:00'); }
+
+function cycleOut_(c, r) {
+  return { id: c.id, requestId: c.requestId, name: c.name, dueDate: c.dueDate, validUntil: c.validUntil, status: c.status, nextRequestId: c.nextRequestId,
+    serviceId: r ? r.serviceId : '', serviceName: r ? r.serviceName : '', clientName: r ? r.clientName : '', ownerId: r ? r.ownerId : '',
+    createdByName: r ? r.createdByName : '', createdBy: r ? r.createdBy : '', companyId: r ? r.companyId : '' };
+}
+
+/** Siklus lewat 1 hari dari jatuh tempo tanpa pengajuan → Tidak Aktif. Pemicu harian + saat sinkron (dibatasi 10 menit). */
+function expireCycles_(force) {
+  const c = CacheService.getScriptCache();
+  if (!force && c.get('expire_checked')) return 0;
+  c.put('expire_checked', '1', 600);
+  const now = Date.now();
+  const late = readAll_('Cycles').filter(function (y) { return y.status === 'aktif' && now > dueMs_(y.dueDate) + 86400000; });
+  if (!late.length) return 0;
+  withLock_(function () {
+    late.forEach(function (y) {
+      y.status = 'tidak_aktif'; update_('Cycles', y);
+      try { uPatch_(y.ownerId, 'Siklus', y.id, { status: y.status }); } catch (e) { console.warn(e); }
+      const r = findBy_('Requests', 'id', y.requestId);
+      if (r && r.status === ST.SELESAI) {
+        r.status = ST.NONAKTIF; r.updatedAt = now;
+        saveRequest_(r, {});
+        addHistory_(r, null, 'Tidak Aktif: siklus ' + y.name + ' tidak diajukan', 'Jatuh tempo ' + y.dueDate);
+      }
+    });
+  });
+  return late.length;
+}
+
+function monitoringFor_(u) {
+  const reqs = {};
+  readAll_('Requests').forEach(function (r) { reqs[r.id] = r; });
+  return readAll_('Cycles').filter(function (y) { const r = reqs[y.requestId]; return r && canSeeRequest_(u, r); })
+    .map(function (y) { return cycleOut_(y, reqs[y.requestId]); });
+}

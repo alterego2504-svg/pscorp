@@ -1,0 +1,141 @@
+/* PSCorp — navigasi per peran, rute, boot. */
+'use strict';
+var NAVS = {
+  marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task']],
+  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['home', 'Beranda', 'home'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task']],
+  dir_uk: [['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['layanan', 'Layanan', 'store'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
+  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
+  team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task']],
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['builder', 'Layanan', 'store'], ['settings', 'Pengaturan', 'settings']]
+};
+NAVS.admin_uu = NAVS.marketing;
+NAVS.admin_uk = NAVS.dir_uk;
+
+var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v, ['support']); } };
+var ALL = null;
+var R = {
+  req: ['marketing', 'admin_uu'], uu: ['marketing', 'admin_uu', 'dir_uu'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'superadmin'],
+  uk: ['dir_uk', 'admin_uk'], us: ['admin_us', 'superadmin'], team: ['team_us'], builder: ['superadmin', 'dir_uk'], sup: ['superadmin']
+};
+function guard(page, roles) { page.roles = roles; return page; }
+Router.add(/^login$/, PageLogin);
+Router.add(/^home$/, guard(PageHome, R.uu));
+Router.add(/^layanan$/, guard(PageLayanan, R.uk));
+Router.add(/^svc\/([^/]+)(?:\/(edit|cycle)\/([^/]+))?$/, PageService);
+Router.add(/^cart$/, guard(PageCart, R.req));
+Router.add(/^checkout$/, guard(PageCheckout, R.req));
+Router.add(/^track(?:\/(support))?$/, guard(PageTrack, R.track));
+Router.add(/^req\/(.+)$/, PageRequest);
+Router.add(/^so\/(.+)$/, PageOrder);
+Router.add(/^mon$/, guard(PageMonitoring, R.track));
+Router.add(/^dash$/, guard(PageDash, R.track.concat(['admin_us'])));
+Router.add(/^tasks$/, PageTasks);
+Router.add(/^notif$/, PageNotif);
+Router.add(/^account$/, PageAccount);
+Router.add(/^ops$/, guard(PageOps, R.us));
+Router.add(/^res$/, guard(PageResources, R.us));
+Router.add(/^today$/, guard(PageToday, R.team));
+Router.add(/^hist$/, guard(PageTeamHistory, R.team));
+Router.add(/^builder$/, guard(PageBuilderList, R.builder));
+Router.add(/^builder\/(.+)$/, guard(PageBuilder, R.builder));
+Router.add(/^org$/, guard(PageOrg, R.sup));
+Router.add(/^settings$/, guard(PageSettings, R.sup));
+
+var App = {
+  home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
+  nav: function (path) {
+    var u = DB.me;
+    if (!u) return;
+    var top = path.split('/')[0], items = NAVS[u.role] || [];
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track' };
+    var cur = alias[top] || top;
+    if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
+    var html = items.map(function (n) {
+      return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
+    }).join('');
+    $('#bottomnav').innerHTML = html; $('#topnav').innerHTML = html;
+    $('#topbar').hidden = false; $('#bottomnav').hidden = false;
+    $('#greet').textContent = greeting();
+    $('#uname').textContent = u.name;
+    $('#urole').innerHTML = '<b style="font-size:15px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
+    $('#btnAvatar').textContent = initials(u.name);
+    $('#appLogo').innerHTML = DB.cfg.appLogo ? '<img src="' + esc(DB.cfg.appLogo) + '" alt="">' : 'PS';
+    $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
+    App.badges();
+  },
+  badges: function () {
+    var set = function (sel, n) { $$(sel).forEach(function (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }); };
+    $('#btnBell').innerHTML = ic('bell') + '<span class="badge" id="bb" hidden></span>';
+    $('#btnCart').innerHTML = ic('cart') + '<span class="badge navy" id="cb" hidden></span>';
+    set('#bb', DB.unread || 0); set('#cb', Cart.count()); set('[data-badge="tasks"]', (DB.tasks || []).length);
+    $('#btnTheme').innerHTML = ic(document.documentElement.classList.contains('dark') ? 'sun' : 'moon');
+  },
+  loggedIn: function (r) {
+    S.token = r.token; LS.set('token', r.token);
+    if (Native.available) Native.call('token.set', { token: r.token }).catch(function () {});
+    LS.del('outbox'); Outbox.q = [];
+    DB = emptyDb(); DB.uid = r.user.id; DB.me = r.user; LS.set('db', DB);
+    Router.reset();
+    $('#views').innerHTML = '';
+    var w = el('section', { class: 'view', html: loadingHtml() }); $('#views').append(w); document.body.classList.remove('auth');
+    return Sync.run(true).then(function () { w.remove(); toast('Selamat datang, ' + r.user.name, 'ok'); Router.go(App.pending || App.home()); App.pending = null; });
+  },
+  logout: function () {
+    API.call('auth.logout').catch(function () {}).then(function () { App.logoutLocal(false); });
+  },
+  logoutLocal: function (expired) {
+    if (!S.token) return;
+    S.token = null; LS.del('token'); LS.del('db'); LS.del('outbox'); Outbox.q = [];
+    Object.keys(localStorage).forEach(function (k) { if (/^ps_(det|so)_/.test(k)) localStorage.removeItem(k); });
+    if (Native.available) Native.call('token.clear').catch(function () {});
+    var cfg = DB.cfg; DB = emptyDb(); DB.cfg = cfg;
+    Router.reset(); $('#topbar').hidden = true; $('#bottomnav').hidden = true;
+    Router.go('login');
+    if (expired) toast('Sesi berakhir. Silakan login kembali.', 'err');
+  }
+};
+
+/* ---------- interaksi header ---------- */
+$('#btnTheme').onclick = function () {
+  var dark = document.documentElement.classList.toggle('dark');
+  try { localStorage.setItem('ps_theme', dark ? 'dark' : 'light'); } catch (e) { /* */ }
+  App.badges();
+};
+$('#btnBell').onclick = function () { Router.go('notif'); };
+$('#btnCart').onclick = function () { Router.go('cart'); };
+$('#btnAvatar').onclick = function () { Router.go('account'); };
+
+/* ---------- boot ---------- */
+(function boot() {
+  var startPath = Router.path();
+  var go = function () {
+    if (S.token && DB.me) {
+      if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render();
+      Sync.run(!DB.since).catch(function (e) { if (!e.network) console.warn(e); });
+      Outbox.flush();
+    } else if (S.token) {
+      // token ada tapi cache kosong (mis. dipulihkan dari penyimpanan native)
+      var w = el('section', { class: 'view', html: loadingHtml() }); $('#views').append(w);
+      Sync.run(true).then(function () { w.remove(); if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render(); })
+        .catch(function (e) { w.remove(); if (S.token) { toast(e.message, 'err'); Router.go('account'); } });
+    } else {
+      if (startPath && startPath !== 'login') App.pending = startPath;
+      API.call('app.config').then(function (c) { DB.cfg = c; saveDb(); if (Router.cur && Router.cur.page === PageLogin) Router.paint(Router.cur); }).catch(function () {});
+      Router.go('login');
+    }
+  };
+  var tasks = [];
+  if (Native.available) {
+    tasks.push(Native.call('info').then(function (i) { if (i && i.fcm) S.fcm = i.fcm; if (i && i.deviceId) { S.device = i.deviceId; LS.set('device', i.deviceId); } }).catch(function () {}));
+    if (!S.token) tasks.push(Native.call('token.get').then(function (t) { if (t && t.token) { S.token = t.token; LS.set('token', t.token); } }).catch(function () {}));
+  }
+  Promise.all(tasks).then(go);
+  setInterval(Sync.check, Math.max(20, Number(DB.cfg.pollSeconds) || 60) * 1000);
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { Sync.check(); Outbox.flush(); } });
+  Bus.on('native', function (m) {
+    if (m.event === 'push' || m.event === 'resume') Sync.run().catch(function () {});
+    if (m.event === 'go' && m.link) Router.go(m.link);
+    if (m.event === 'fcm' && m.token) { S.fcm = m.token; Sync.run().catch(function () {}); }
+  });
+  if (!Native.available && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+})();

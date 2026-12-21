@@ -1,0 +1,200 @@
+/**
+ * Support.gs — layanan Unit Support (antar dokumen, driver & kendaraan). Tanpa persetujuan.
+ * Status: Menunggu → Terjadwal → Berjalan → Selesai (atau Dibatalkan).
+ */
+const SO = { WAIT: 'Menunggu', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
+const SO_STAGES = ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'];
+const SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk'];
+
+function canSeeOrder_(u, o) {
+  switch (u.role) {
+    case 'superadmin': return true;
+    case 'admin_us': return o.supportId === u.companyId;
+    case 'team_us': return o.assigneeId === u.id;
+    case 'marketing': return o.requesterId === u.id;
+    case 'dir_uu': { const c = company_(o.requesterCompanyId); return o.requesterCompanyId === u.companyId || (c && c.parentId === u.companyId); }
+    case 'admin_uu': case 'admin_uk': case 'dir_uk': return o.requesterCompanyId === u.companyId;
+    default: return false;
+  }
+}
+
+function orderOut_(o) {
+  const v = o.vehicleId ? findBy_('Vehicles', 'id', o.vehicleId) : null;
+  return {
+    id: o.id, code: o.code, serviceId: o.serviceId, serviceName: o.serviceName, supportId: o.supportId, requesterId: o.requesterId,
+    requesterName: o.requesterName, requesterCompanyId: o.requesterCompanyId, clientName: o.clientName, fromArea: o.fromArea,
+    toArea: o.toArea, needDate: o.needDate, needTime: o.needTime, status: o.status, assigneeId: o.assigneeId,
+    assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
+    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt
+  };
+}
+
+function getVisibleOrder_(u, id) {
+  const o = findBy_('SupportOrders', 'id', id);
+  if (!o || !canSeeOrder_(u, o)) throw err_('Pesanan tidak ditemukan');
+  return o;
+}
+
+function supportAdmins_(supportId) { return usersWhere_(function (u) { return u.role === 'admin_us' && u.companyId === supportId; }); }
+
+function addSoLog_(o, u, action, note, photoId) {
+  uInsert_(o.supportId, 'LogProgres', { id: uid_('l'), orderId: o.id, at: Date.now(), by: u.id, byName: u.name, action: action, stage: o.stage, note: str_(note, 500), photoId: photoId || '' });
+}
+
+/** payload: {opId, serviceId, clientName, fromArea, fromAddr, toArea, toAddr, item, needDate, needTime, answers} */
+function hSupportCreate_(p, ctx) {
+  const u = ctx.user;
+  if (SO_REQUESTERS.indexOf(u.role) < 0) throw err_('Peran Anda tidak dapat memesan layanan support', 'FORBIDDEN');
+  return once_(p.opId, function () {
+    const s = findBy_('Services', 'id', p.serviceId);
+    const owner = s ? company_(s.ownerId) : null;
+    if (!s || !isTrue_(s.active) || !owner || owner.type !== 'support') throw err_('Layanan support tidak tersedia');
+    const req = { fromArea: 'Area jemput', toArea: 'Area tujuan', needDate: 'Tanggal', needTime: 'Jam' };
+    const errors = {};
+    Object.keys(req).forEach(function (k) { if (!str_(p[k])) errors[k] = 'Wajib diisi'; });
+    if (p.needDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.needDate)) errors.needDate = 'Format tanggal salah';
+    const fields = parseJson_(s.fields, []);
+    const v = lgValidate_(fields, p.answers || {});
+    Object.assign(errors, v.errors);
+    if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }
+    const now = Date.now();
+    const o = {
+      id: uid_('o'), code: nextCode_(owner.code || 'SO'), serviceId: s.id, serviceName: s.name, supportId: owner.id, requesterId: u.id, requesterName: u.name,
+      requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: str_(p.fromArea, 80), fromAddr: str_(p.fromAddr, 300),
+      toArea: str_(p.toArea, 80), toAddr: str_(p.toAddr, 300), item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
+      answers: JSON.stringify(answersOut_(fields, v)), status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate,
+      schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now
+    };
+    withLock_(function () {
+      insert_('SupportOrders', o);
+      uInsert_(owner.id, 'Pesanan', o);
+      addSoLog_(o, u, 'Pesanan dibuat', '');
+    });
+    notifyUsers_(supportAdmins_(owner.id), 'Pesanan baru: ' + s.name, o.fromArea + ' → ' + o.toArea + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id);
+    return orderOut_(o);
+  });
+}
+
+function hSupportGet_(p, ctx) {
+  const o = getVisibleOrder_(ctx.user, p.id);
+  const u = ctx.user;
+  const adm = u.role === 'admin_us' && o.supportId === u.companyId;
+  const mine = u.role === 'team_us' && o.assigneeId === u.id;
+  const det = uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {};
+  return Object.assign(orderOut_(o), {
+    fromAddr: det.fromAddr || '', toAddr: det.toAddr || '', item: det.item || '',
+    answers: parseJson_(det.answers, []),
+    logs: uRead_(o.supportId, 'LogProgres').filter(function (l) { return l.orderId === o.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); })
+      .map(function (l) { return { at: l.at, byName: l.byName, action: l.action, stage: l.stage, note: l.note, photoId: l.photoId }; }),
+    stages: SO_STAGES,
+    can: {
+      assign: adm && (o.status === SO.WAIT || o.status === SO.SCHED),
+      cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),
+      start: mine && o.status === SO.SCHED,
+      progress: mine && o.status === SO.RUN,
+      transfer: (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN)
+    }
+  });
+}
+
+function hSupportAct_(p, ctx) {
+  const u = ctx.user;
+  return once_(p.opId, function () {
+    let notice = [];
+    const out = withLock_(function () {
+      const o = getVisibleOrder_(u, p.id);
+      const adm = u.role === 'admin_us' && o.supportId === u.companyId;
+      const mine = u.role === 'team_us' && o.assigneeId === u.id;
+      const note = str_(p.note, 500);
+      const need = function (ok, msg) { if (!ok) throw err_(msg || 'Aksi tidak diizinkan', 'FORBIDDEN'); };
+      const staff = function (id) {
+        const t = getUser_(id);
+        if (!t || t.role !== 'team_us' || t.companyId !== o.supportId || t.status !== 'active') throw err_('Petugas tidak valid', 'VALIDATION');
+        return t;
+      };
+      switch (p.act) {
+        case 'assign': {
+          need(adm && (o.status === SO.WAIT || o.status === SO.SCHED));
+          const t = staff(p.assigneeId);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(p.schedDate || '') || !/^\d{2}:\d{2}$/.test(p.schedTime || '')) throw err_('Isi tanggal dan waktu pelaksanaan', 'VALIDATION');
+          if (p.vehicleId) { const v = findBy_('Vehicles', 'id', p.vehicleId); if (!v || v.companyId !== o.supportId) throw err_('Kendaraan tidak valid', 'VALIDATION'); }
+          const prevAssignee = o.assigneeId;
+          Object.assign(o, { assigneeId: t.id, assigneeName: t.name, vehicleId: str_(p.vehicleId, 40), schedDate: p.schedDate, schedTime: p.schedTime, status: SO.SCHED });
+          addSoLog_(o, u, 'Ditugaskan ke ' + t.name, p.schedDate + ' ' + p.schedTime + (note ? ' — ' + note : ''));
+          notice.push([[t.id], 'Tugas baru: ' + o.serviceName, o.fromArea + ' → ' + o.toArea + ' · ' + p.schedDate + ' ' + p.schedTime, 'so/' + o.id]);
+          if (prevAssignee && prevAssignee !== t.id) notice.push([[prevAssignee], 'Tugas dialihkan', o.code + ' kini ditangani ' + t.name, 'tasks']);
+          notice.push([[o.requesterId], 'Pesanan dijadwalkan', o.serviceName + ' · ' + p.schedDate + ' ' + p.schedTime + ' oleh ' + t.name, 'so/' + o.id]);
+          break;
+        }
+        case 'cancel':
+          need((adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED));
+          o.status = SO.CANCEL;
+          addSoLog_(o, u, 'Dibatalkan', note);
+          notice.push([[o.requesterId, o.assigneeId].concat(supportAdmins_(o.supportId)).filter(function (x) { return x && x !== u.id; }), 'Pesanan dibatalkan', o.serviceName + ' · ' + o.code, 'so/' + o.id]);
+          break;
+        case 'start':
+          need(mine && o.status === SO.SCHED);
+          o.status = SO.RUN; o.stage = 'Mulai';
+          addSoLog_(o, u, 'Tugas dimulai', note);
+          notice.push([[o.requesterId], 'Petugas berangkat', o.serviceName + ' · ' + o.assigneeName, 'so/' + o.id]);
+          break;
+        case 'progress': {
+          need(mine && o.status === SO.RUN);
+          if (SO_STAGES.indexOf(p.stage) < 0) throw err_('Tahap tidak valid', 'VALIDATION');
+          const photoId = p.photo ? savePhoto_(p.photo, 'bukti_' + o.code + '_' + Date.now() + '.jpg', o.id, o.supportId) : '';
+          o.stage = p.stage;
+          if (p.stage === SO_STAGES[SO_STAGES.length - 1]) o.status = SO.DONE;
+          addSoLog_(o, u, p.stage, note, photoId);
+          notice.push([[o.requesterId].concat(o.status === SO.DONE ? supportAdmins_(o.supportId) : []), o.status === SO.DONE ? 'Pesanan selesai' : 'Progres: ' + p.stage, o.serviceName + ' · ' + o.code, 'so/' + o.id]);
+          break;
+        }
+        case 'transfer': {
+          need((mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN));
+          if (!note) throw err_('Alasan pengalihan wajib diisi', 'VALIDATION');
+          const t = staff(p.toUserId);
+          if (t.id === o.assigneeId) throw err_('Pilih petugas lain', 'VALIDATION');
+          const from = o.assigneeName;
+          o.assigneeId = t.id; o.assigneeName = t.name;
+          addSoLog_(o, u, 'Dialihkan dari ' + from + ' ke ' + t.name, note);
+          notice.push([[t.id], 'Tugas dialihkan kepada Anda', o.serviceName + ' · ' + o.fromArea + ' → ' + o.toArea + ' — ' + note, 'so/' + o.id]);
+          notice.push([supportAdmins_(o.supportId).filter(function (x) { return x !== u.id; }), 'Tugas dialihkan', o.code + ': ' + from + ' → ' + t.name + ' — ' + note, 'so/' + o.id]);
+          break;
+        }
+        default: throw err_('Aksi tidak dikenal');
+      }
+      o.updatedAt = Date.now();
+      update_('SupportOrders', o);
+      const sync = {};
+      ['status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'updatedAt'].forEach(function (k) { sync[k] = o[k]; });
+      uPatch_(o.supportId, 'Pesanan', o.id, sync);
+      return orderOut_(o);
+    });
+    notice.forEach(function (n) { notifyUsers_(n[0], n[1], n[2], n[3]); });
+    return out;
+  });
+}
+
+/* ---------- Sumber daya ---------- */
+function staffOf_(companyId) {
+  return readAll_('Users').filter(function (u) { return u.role === 'team_us' && u.companyId === companyId && u.status === 'active'; })
+    .map(function (u) { return { id: u.id, name: u.name, subRole: u.subRole || 'Messenger' }; });
+}
+
+function vehiclesOf_(companyId) {
+  return readAll_('Vehicles').filter(function (v) { return v.companyId === companyId; })
+    .map(function (v) { return { id: v.id, name: v.name, plate: v.plate, status: v.status }; });
+}
+
+function hVehicleSave_(p, ctx) {
+  const u = ctx.user;
+  const companyId = u.role === 'superadmin' ? p.companyId : u.companyId;
+  const name = str_(p.name, 60), plate = str_(p.plate, 15).toUpperCase();
+  if (!name) throw err_('Nama kendaraan wajib', 'VALIDATION');
+  return withLock_(function () {
+    const ex = p.id ? findBy_('Vehicles', 'id', p.id) : null;
+    if (ex && ex.companyId !== companyId) throw err_('Kendaraan tidak ditemukan');
+    const obj = { id: ex ? ex.id : uid_('v'), companyId: companyId, name: name, plate: plate, status: p.status === 'nonaktif' ? 'nonaktif' : 'aktif', createdAt: ex ? ex.createdAt : Date.now() };
+    if (ex) { Object.assign(ex, obj); update_('Vehicles', ex); } else insert_('Vehicles', obj);
+    return vehiclesOf_(companyId);
+  });
+}

@@ -1,0 +1,115 @@
+package id.pscorp.app
+
+import android.Manifest
+import android.annotation.SuppressLint
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Color
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.webkit.ValueCallback
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
+import android.webkit.WebSettings
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.webkit.WebViewAssetLoader
+import com.google.firebase.messaging.FirebaseMessaging
+import java.lang.ref.WeakReference
+
+/**
+ * PSCorp Android: UI (HTML/CSS/JS) dimuat LOKAL dari APK atau dari salinan OTA terbaru,
+ * lewat https://appassets.androidplatform.net agar fetch ke GAS berjalan normal.
+ * GAS hanya dipanggil sebagai API JSON oleh UI.
+ */
+class MainActivity : AppCompatActivity() {
+
+    lateinit var web: WebView
+    lateinit var bridge: Bridge
+    private var fileCallback: ValueCallback<Array<Uri>>? = null
+    private lateinit var loader: WebViewAssetLoader
+
+    val pickDocs = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> bridge.onPicked(res.resultCode, res.data) }
+    private val pickForInput = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data))
+        fileCallback = null
+    }
+    private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+
+    @SuppressLint("SetJavaScriptEnabled")
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        instance = WeakReference(this)
+        Push.createChannel(this)
+        web = WebView(this)
+        web.setBackgroundColor(Color.parseColor("#EEF3F8"))
+        setContentView(web)
+
+        loader = WebViewAssetLoader.Builder()
+            .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
+            .addPathHandler("/ota/", WebViewAssetLoader.InternalStoragePathHandler(this, Ota.root(this)))
+            .build()
+
+        with(web.settings) {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            cacheMode = WebSettings.LOAD_DEFAULT
+            allowFileAccess = false
+            allowContentAccess = false
+            userAgentString = "$userAgentString PSCorpAndroid/${BuildConfig.VERSION_NAME}"
+        }
+        bridge = Bridge(this)
+        web.addJavascriptInterface(bridge, "PSAndroid")
+
+        web.webViewClient = object : WebViewClient() {
+            override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(req.url)
+            override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+                if (req.url.host == "appassets.androidplatform.net") return false
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, req.url)) }
+                return true
+            }
+        }
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
+                fileCallback?.onReceiveValue(null)
+                fileCallback = cb
+                return try { pickForInput.launch(params.createIntent()); true } catch (e: Exception) { fileCallback = null; false }
+            }
+        }
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
+        })
+
+        FirebaseMessaging.getInstance().token.addOnCompleteListener { t ->
+            if (t.isSuccessful && !t.result.isNullOrBlank()) { Prefs.setFcm(this, t.result); bridge.emit("fcm", "\"token\":" + org.json.JSONObject.quote(t.result)) }
+        }
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+        val go = intent?.getStringExtra("go")
+        web.loadUrl(Ota.entryUrl(this) + (if (!go.isNullOrBlank()) "#/$go" else ""))
+        Ota.checkInBackground(this)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val go = intent.getStringExtra("go")
+        if (!go.isNullOrBlank()) bridge.emit("go", "\"link\":" + org.json.JSONObject.quote(go))
+    }
+
+    override fun onResume() { super.onResume(); if (::bridge.isInitialized) bridge.emit("resume", "") }
+
+    override fun onDestroy() { super.onDestroy(); instance = null }
+
+    companion object {
+        var instance: WeakReference<MainActivity>? = null
+        fun current(): MainActivity? = instance?.get()
+    }
+}

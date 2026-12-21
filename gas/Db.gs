@@ -1,0 +1,298 @@
+/**
+ * Db.gs — Google Sheets sebagai database (gratis).
+ * Waktu disimpan sebagai angka epoch (ms); objek/array disimpan sebagai JSON.
+ */
+/** Database PUSAT: master data + indeks ringkas lintas unit (cepat untuk daftar, dashboard, sinkron). */
+const SHEETS = {
+  Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt'],
+  Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt'],
+  Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked'],
+  Devices: ['deviceId', 'userId', 'platform', 'fcmToken', 'updatedAt'],
+  Categories: ['id', 'name', 'sort'],
+  Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt'],
+  Favorites: ['userId', 'serviceId'],
+  Clients: ['id', 'companyId', 'name', 'address', 'createdAt'],
+  Carts: ['userId', 'data', 'updatedAt'],
+  Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
+    'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt'],
+  Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt'],
+  DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
+  Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt'],
+  SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
+    'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt'],
+  Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
+  Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
+  Settings: ['key', 'value'],
+  Logs: ['ts', 'userId', 'action', 'detail']
+};
+
+/** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
+const UNIT_SHEETS = {
+  kerja: {
+    Pengajuan: ['id', 'code', 'serviceId', 'serviceName', 'companyId', 'companyName', 'clientName', 'clientAddress', 'createdBy', 'createdByName', 'jenis',
+      'summary', 'answers', 'status', 'checklist', 'checkDone', 'checkResult', 'dirApproved', 'dirApprovedBy', 'dirApprovedAt', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt'],
+    Riwayat: ['id', 'requestId', 'at', 'by', 'byName', 'action', 'status', 'note'],
+    Dokumen: ['id', 'requestIds', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt'],
+    Checklist: ['id', 'requestId', 'version', 'items', 'result', 'checkerId', 'checkerName', 'letterNo', 'docId', 'createdAt'],
+    PermintaanDokumen: ['id', 'requestId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
+    Siklus: ['id', 'requestId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt']
+  },
+  support: {
+    Pesanan: ['id', 'code', 'serviceId', 'serviceName', 'requesterId', 'requesterName', 'requesterCompanyId', 'clientName', 'fromArea', 'fromAddr', 'toArea', 'toAddr',
+      'item', 'needDate', 'needTime', 'answers', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt'],
+    LogProgres: ['id', 'orderId', 'at', 'by', 'byName', 'action', 'stage', 'note', 'photoId'],
+    Dokumen: ['id', 'requestIds', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt']
+  }
+};
+
+/** Tabel kecil yang sering dibaca → di-cache 2 menit. */
+const CACHED_TABLES = ['Users', 'Settings', 'Services', 'Categories', 'Companies', 'Vehicles', 'Devices'];
+let _ss = null;
+const _mem = {};
+
+function ss_() {
+  if (_ss) return _ss;
+  const id = PropertiesService.getScriptProperties().getProperty('DB_ID');
+  if (id) return (_ss = SpreadsheetApp.openById(id));
+  throw new Error('Database belum di-setup. Jalankan fungsi setup() dari editor Apps Script.');
+}
+
+function sheet_(name) {
+  const sh = ss_().getSheetByName(name);
+  if (!sh) throw new Error('Sheet ' + name + ' tidak ditemukan. Jalankan setup() lagi.');
+  return sh;
+}
+
+function readAll_(name) {
+  if (_mem[name]) return _mem[name];
+  const cached = CACHED_TABLES.indexOf(name) >= 0;
+  if (cached) {
+    const c = CacheService.getScriptCache().get('tbl_' + name);
+    if (c) { try { return (_mem[name] = JSON.parse(c)); } catch (e) { /* baca ulang */ } }
+  }
+  const sh = sheet_(name);
+  const cols = SHEETS[name];
+  const last = sh.getLastRow();
+  let rows = [];
+  if (last >= 2) {
+    rows = sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (r, i) {
+      const o = { _row: i + 2 };
+      cols.forEach(function (c, j) { o[c] = r[j] instanceof Date ? r[j].getTime() : r[j]; });
+      return o;
+    });
+  }
+  if (cached) { try { CacheService.getScriptCache().put('tbl_' + name, JSON.stringify(rows), 120); } catch (e) { /* >100KB */ } }
+  return (_mem[name] = rows);
+}
+
+const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
+  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients'];
+
+function bust_(name) {
+  delete _mem[name];
+  const c = CacheService.getScriptCache();
+  if (CACHED_TABLES.indexOf(name) >= 0) c.remove('tbl_' + name);
+  if (VERSIONED_TABLES.indexOf(name) >= 0) {
+    const now = String(Date.now());
+    c.putAll({ ['tv_' + name]: now, ver: now }, 21600);
+  }
+}
+
+/** Versi data global (untuk cek perubahan ringan tanpa membuka Spreadsheet). */
+function dataVersion_() {
+  const c = CacheService.getScriptCache();
+  let v = c.get('ver');
+  if (!v) { v = String(Date.now()); c.put('ver', v, 21600); }
+  return Number(v);
+}
+
+/** Versi per tabel; bila hilang dari cache dianggap baru berubah (klien akan mengambil ulang). */
+function tableVersion_(name) {
+  const v = CacheService.getScriptCache().get('tv_' + name);
+  return v ? Number(v) : Date.now();
+}
+
+function rowValues_(name, obj) {
+  return SHEETS[name].map(function (c) {
+    const v = obj[c];
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'object') return JSON.stringify(v);
+    if (typeof v === 'string' && /^[=+\-@]/.test(v) && v.length > 1 && isNaN(Number(v))) return "'" + v; // cegah formula injection
+    return v;
+  });
+}
+
+function insert_(name, obj) {
+  sheet_(name).appendRow(rowValues_(name, obj));
+  bust_(name);
+  return obj;
+}
+
+function insertMany_(name, list) {
+  if (!list.length) return;
+  const sh = sheet_(name);
+  const rows = list.map(function (o) { return rowValues_(name, o); });
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  bust_(name);
+}
+
+function update_(name, obj) {
+  if (!obj || !obj._row) throw new Error('Baris tidak valid untuk ' + name);
+  sheet_(name).getRange(obj._row, 1, 1, SHEETS[name].length).setValues([rowValues_(name, obj)]);
+  bust_(name);
+  return obj;
+}
+
+function deleteRows_(name, rows) {
+  rows.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; })
+    .forEach(function (r) { sheet_(name).deleteRow(r); });
+  bust_(name);
+}
+
+function findBy_(name, key, val) {
+  const s = String(val);
+  return readAll_(name).find(function (r) { return String(r[key]) === s; }) || null;
+}
+
+function isTrue_(v) { return v === true || String(v).toUpperCase() === 'TRUE'; }
+
+function parseJson_(s, def) {
+  if (s === '' || s === null || s === undefined) return def;
+  if (typeof s === 'object') return s;
+  try { return JSON.parse(s); } catch (e) { return def; }
+}
+
+function str_(v, n) { return String(v === null || v === undefined ? '' : v).trim().slice(0, n || 500); }
+
+function uid_(prefix) {
+  return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(25000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function log_(userId, action, detail) {
+  try { sheet_('Logs').appendRow([Date.now(), userId || '', action, String(detail || '').slice(0, 500)]); } catch (e) { /* abaikan */ }
+}
+
+function tz_() { return Session.getScriptTimeZone() || 'Asia/Jakarta'; }
+function fmtDate_(ms, pattern) { return Utilities.formatDate(new Date(Number(ms)), tz_(), pattern || 'dd MMM yyyy'); }
+
+/* ---------- Pengaturan ---------- */
+const DEFAULT_SETTINGS = {
+  appName: 'PSCorp',
+  appLogo: '',
+  sessionDays: 60,
+  maxSessions: 3,
+  pollSeconds: 60,
+  uploadMaxMB: 200,
+  dueSoonDays: 30
+};
+
+function getSettings_() {
+  const out = Object.assign({}, DEFAULT_SETTINGS);
+  try { readAll_('Settings').forEach(function (r) { if (r.key) out[r.key] = r.value; }); } catch (e) { /* belum setup */ }
+  return out;
+}
+
+function saveSettings_(obj) {
+  const rows = readAll_('Settings');
+  Object.keys(obj).forEach(function (k) {
+    const r = rows.find(function (x) { return x.key === k; });
+    if (r) { r.value = obj[k]; update_('Settings', r); } else insert_('Settings', { key: k, value: obj[k] });
+  });
+  bust_('Settings');
+}
+
+/* ---------- Spreadsheet & folder milik unit ---------- */
+const _unit = {};
+
+function unitInfo_(companyId) {
+  const c = findBy_('Companies', 'id', companyId);
+  if (!c || (c.type !== 'kerja' && c.type !== 'support')) throw new Error('Unit pemilik tidak ditemukan');
+  if (!c.sheetId || !c.driveFolderId) throw err_('Unit ' + c.name + ' belum memiliki ID Spreadsheet/folder Drive. Hubungi Superadmin.');
+  return c;
+}
+
+function unitSs_(companyId) {
+  if (_unit['ss_' + companyId]) return _unit['ss_' + companyId];
+  const c = unitInfo_(companyId);
+  return (_unit['ss_' + companyId] = SpreadsheetApp.openById(c.sheetId));
+}
+
+function unitFolder_(companyId) { return DriveApp.getFolderById(unitInfo_(companyId).driveFolderId); }
+
+function unitCols_(companyId, name) {
+  const c = unitInfo_(companyId);
+  const cols = (UNIT_SHEETS[c.type] || {})[name];
+  if (!cols) throw new Error('Tab ' + name + ' tidak ada untuk unit ' + c.type);
+  return cols;
+}
+
+function uSheet_(companyId, name) {
+  const sh = unitSs_(companyId).getSheetByName(name);
+  if (!sh) throw err_('Tab "' + name + '" hilang di Spreadsheet unit. Superadmin: simpan ulang unit untuk menyiapkan tab.');
+  return sh;
+}
+
+function uRead_(companyId, name) {
+  const k = companyId + ':' + name;
+  if (_unit[k]) return _unit[k];
+  const sh = uSheet_(companyId, name), cols = unitCols_(companyId, name), last = sh.getLastRow();
+  let rows = [];
+  if (last >= 2) {
+    rows = sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (r, i) {
+      const o = { _row: i + 2 };
+      cols.forEach(function (c, j) { o[c] = r[j] instanceof Date ? r[j].getTime() : r[j]; });
+      return o;
+    });
+  }
+  return (_unit[k] = rows);
+}
+
+function uVals_(companyId, name, obj) {
+  return unitCols_(companyId, name).map(function (c) {
+    const v = obj[c];
+    if (v === undefined || v === null) return '';
+    if (typeof v === 'object') return JSON.stringify(v);
+    if (typeof v === 'string' && /^[=+\-@]/.test(v) && v.length > 1 && isNaN(Number(v))) return "'" + v;
+    return v;
+  });
+}
+
+function uInsert_(companyId, name, list) {
+  list = Array.isArray(list) ? list : [list];
+  if (!list.length) return;
+  const sh = uSheet_(companyId, name);
+  const rows = list.map(function (o) { return uVals_(companyId, name, o); });
+  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  delete _unit[companyId + ':' + name];
+}
+
+/** Perbarui baris unit berdasarkan id (menggabungkan field yang dikirim). */
+function uPatch_(companyId, name, id, patch) {
+  const row = uRead_(companyId, name).find(function (r) { return String(r.id) === String(id); });
+  if (!row) throw new Error(name + ' ' + id + ' tidak ditemukan di Spreadsheet unit');
+  Object.assign(row, patch);
+  uSheet_(companyId, name).getRange(row._row, 1, 1, unitCols_(companyId, name).length).setValues([uVals_(companyId, name, row)]);
+  return row;
+}
+
+/** Cek akses & siapkan tab di Spreadsheet unit. Dipanggil saat Superadmin menyimpan unit. */
+function prepareUnitStorage_(type, sheetId, folderId) {
+  let ss, folder;
+  const owner = (function () { try { return Session.getEffectiveUser().getEmail(); } catch (e) { return 'akun pemilik skrip'; } })();
+  try { ss = SpreadsheetApp.openById(sheetId); } catch (e) { throw err_('Spreadsheet tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
+  try { folder = DriveApp.getFolderById(folderId); folder.getName(); } catch (e) { throw err_('Folder Drive tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
+  const tabs = UNIT_SHEETS[type];
+  Object.keys(tabs).forEach(function (name) {
+    let sh = ss.getSheetByName(name);
+    if (!sh) sh = ss.insertSheet(name);
+    sh.getRange(1, 1, 1, tabs[name].length).setValues([tabs[name]]).setFontWeight('bold').setBackground('#e8eef6');
+    sh.setFrozenRows(1);
+  });
+  return { sheetUrl: ss.getUrl(), folderName: folder.getName() };
+}
