@@ -261,3 +261,63 @@ code.k{font-size:12px;background:var(--bg);padding:2px 7px;border-radius:6px}
 .login{width:100%;max-width:400px}
 .login .logo{display:flex;justify-content:center;margin:0 auto 14px}
 .login .logo img{height:112px;width:auto;display:block}
+
+/* ---------- font tagline (Caveat, OFL) ---------- */
+@font-face{font-family:'Caveat';src:url(../fonts/caveat-bold.woff) format('woff');font-weight:700;font-display:block}
+
+/* ---------- bumper (menyambung splash native) ---------- */
+#bumper{position:fixed;inset:0;z-index:200;background:#fff;display:flex;align-items:center;justify-content:center;transition:opacity .45s ease}
+#bumper.out{opacity:0;pointer-events:none}
+#bumper.gone{display:none}
+#bumper .bx{position:relative;display:flex;justify-content:center;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+#bumper .lg{width:118px;height:auto;display:block;transition:transform .7s cubic-bezier(.2,.8,.2,1)}
+#bumper.play .bx{transform:translateY(-34px)}
+#bumper.play .lg{transform:scale(.92)}
+#bumper .tag{position:absolute;top:calc(100% + 4px);left:50%;transform:translateX(-50%);opacity:0;color:#14233a}
+#bumper.play .tag{opacity:1;transition:opacity .2s .45s}
+.tag{position:relative;display:inline-block;font-family:Caveat,cursive;font-weight:700;font-size:clamp(34px,7.4vw,52px);line-height:1;letter-spacing:.5px;white-space:nowrap}
+.tag .txt{display:inline-block;clip-path:inset(0 100% 0 0)}
+.tag svg{position:absolute;left:-4%;width:108%;height:26px;bottom:-20px;overflow:visible}
+.tag path{fill:none;stroke:var(--brand);stroke-linecap:round;stroke-linejoin:round}
+.tag .s1{stroke-width:7;stroke-dasharray:420;stroke-dashoffset:420}
+.tag .s2{stroke-width:3.2;opacity:.75;stroke-dasharray:260;stroke-dashoffset:260}
+.play .tag .txt{animation:psWrite 1.05s .5s cubic-bezier(.45,.1,.4,1) forwards}
+.play .tag .s1{animation:psDraw .75s 1.35s cubic-bezier(.6,.1,.3,1) forwards}
+.play .tag .s2{animation:psDraw .45s 1.85s ease-out forwards}
+@keyframes psWrite{to{clip-path:inset(0 0 0 0)}}
+@keyframes psDraw{to{stroke-dashoffset:0}}
+@media (prefers-reduced-motion:reduce){.tag .txt{clip-path:none!important;animation:none!important}.tag path{stroke-dashoffset:0!important;animation:none!important}}
+
+/* ---------- halaman login ---------- */
+.lgp{min-height:100vh;display:grid;grid-template-columns:1fr;background:var(--bg)}
+.lgp .hero{border-radius:0;padding:0;color:inherit;position:relative;background:#000;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;min-height:44vh}
+.lgp .hero::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 60% 38% at 50% 22%,rgba(147,69,65,.6),transparent 72%),linear-gradient(to bottom,rgba(0,0,0,0) 60%,#000 100%)}
+.lgp .team{position:relative;display:flex;align-items:flex-end;justify-content:center;width:100%;height:min(36vh,50vw)}
+.lgp .team img{height:100%;width:auto;-webkit-mask-image:linear-gradient(to bottom,transparent 0,#000 7%),linear-gradient(to right,transparent 0,#000 16%,#000 84%,transparent 100%);-webkit-mask-composite:source-in;mask-image:linear-gradient(to bottom,transparent 0,#000 7%),linear-gradient(to right,transparent 0,#000 16%,#000 84%,transparent 100%);mask-composite:intersect;opacity:0;transform:translateY(14px);transition:opacity .6s,transform .6s}
+.lgp .team img:nth-child(1){margin-right:-16%;height:95%;transition-delay:.15s}
+.lgp .team img:nth-child(2){position:relative;z-index:2;transition-delay:.05s}
+.lgp .team img:nth-child(3){margin-left:-14%;height:93%;transition-delay:.25s}
+.lgp.on .team img{opacity:1;transform:none}
+.lgp .copy{position:absolute;top:26px;left:0;right:0;text-align:center;color:#fff;z-index:3}
+.lgp .copy .tag{color:#fff;font-size:clamp(30px,6.5vw,46px)}
+.lgp .copy .tag path{stroke:#c9625d}
+.lgp .copy small{display:block;margin-top:30px;opacity:.75;letter-spacing:.12em;font-size:11.5px;text-transform:uppercase}
+.lgp .side{display:flex;align-items:flex-start;justify-content:center;padding:0 18px 24px}
+.lgp .login{width:100%;max-width:400px;border-radius:22px;padding:22px;box-shadow:0 10px 40px rgba(20,35,58,.12);margin-top:-46px;position:relative;z-index:4}
+.lgp .login .logo{margin-bottom:8px}.lgp .login .logo img{height:84px}
+.lgp .ctw{text-align:center;margin:6px 0 26px}
+.lgp .ctag{font-size:clamp(26px,6.6vw,32px);color:var(--brand)}
+html.dark .lgp .ctag{color:#e2938e}html.dark .lgp .ctag path{stroke:#c9625d}
+.lgp .ctag svg{height:18px;bottom:-14px}
+.lgp .ctag .s1{stroke-width:5.5}.lgp .ctag .s2{stroke-width:2.6}
+.lgp.on .tag .txt{animation:psWrite .95s .55s cubic-bezier(.45,.1,.4,1) forwards}
+.lgp.on .tag .s1{animation:psDraw .7s 1.35s cubic-bezier(.6,.1,.3,1) forwards}
+.lgp.on .tag .s2{animation:psDraw .4s 1.8s ease-out forwards}
+@media (min-width:980px){
+  .lgp{grid-template-columns:1.15fr .85fr}
+  .lgp .hero{min-height:100vh}
+  .lgp .team{height:min(58vh,27vw)}
+  .lgp .copy{top:9vh}
+  .lgp .side{align-items:center;padding:24px}
+  .lgp .login{margin-top:0}
+}

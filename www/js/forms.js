@@ -241,6 +241,20 @@ function saveB64Parts(parts, name, mime) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
 }
 
+/** Logo: perkecil bertahap (WebP, transparansi tetap) sampai muat di satu sel Spreadsheet. */
+function compressLogo(file, maxChars) {
+  maxChars = maxChars || 44000;
+  var sizes = [256, 200, 160, 128, 96];
+  function attempt(i) {
+    if (i >= sizes.length) return Promise.reject(new Error('Logo terlalu besar, gunakan gambar yang lebih sederhana'));
+    return compressImage(file, sizes[i], 0.9, 'image/webp').then(function (u) {
+      if (!/^data:image\/webp/.test(u)) return compressImage(file, sizes[i], 0.9, 'image/png');
+      return u;
+    }).then(function (u) { return u.length <= maxChars ? u : attempt(i + 1); });
+  }
+  return attempt(0);
+}
+
 /** Kompres gambar (foto bukti, logo) di perangkat sebelum dikirim. */
 function compressImage(file, maxSide, quality, type) {
   return new Promise(function (res, rej) {

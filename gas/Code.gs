@@ -163,12 +163,17 @@ function hSettingsGet_() {
 
 function hSettingsSave_(p, ctx) {
   const obj = {};
-  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined) obj[k] = String(p[k]).slice(0, 45000); });
+  Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined && k !== 'appLogo') obj[k] = String(p[k]).slice(0, 1000); });
   ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
   if (obj.pollSeconds !== undefined) obj.pollSeconds = Math.max(20, obj.pollSeconds);
   if (obj.uploadMaxMB !== undefined) obj.uploadMaxMB = Math.min(Math.max(obj.uploadMaxMB, 1), 500);
   if (obj.sessionDays !== undefined) obj.sessionDays = Math.min(Math.max(obj.sessionDays, 1), 365);
-  if (obj.appLogo && !/^data:image\/(png|jpeg|webp);base64,/.test(obj.appLogo)) delete obj.appLogo;
+  if (p.appLogo !== undefined) {
+    const logo = String(p.appLogo || '');
+    if (logo && !/^data:image\/(png|jpeg|webp);base64,/.test(logo)) throw err_('Format logo tidak valid', 'VALIDATION');
+    if (logo.length > 45000) throw err_('Logo terlalu besar. Gunakan gambar yang lebih kecil.', 'VALIDATION');
+    obj.appLogo = logo; // kosong = kembali ke logo bawaan aplikasi
+  }
   withLock_(function () { saveSettings_(obj); });
   log_(ctx.user.id, 'settings_save', Object.keys(obj).join(','));
   return publicSettings_();

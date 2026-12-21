@@ -19,6 +19,7 @@ import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.webkit.WebViewAssetLoader
 import com.google.firebase.messaging.FirebaseMessaging
 import java.lang.ref.WeakReference
@@ -34,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var bridge: Bridge
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var loader: WebViewAssetLoader
+    @Volatile private var webShown = false
 
     val pickDocs = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> bridge.onPicked(res.resultCode, res.data) }
     private val pickForInput = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -44,11 +46,16 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Splash native (putih + logo) ditahan sampai halaman web tergambar pertama kali,
+        // lalu bumper web melanjutkan dari bingkai yang sama → tanpa kedip putih.
+        val splash = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splash.setKeepOnScreenCondition { !webShown }
+        android.os.Handler(mainLooper).postDelayed({ webShown = true }, 4000)
         instance = WeakReference(this)
         Push.createChannel(this)
         web = WebView(this)
-        web.setBackgroundColor(Color.parseColor("#EEF3F8"))
+        web.setBackgroundColor(Color.WHITE)
         setContentView(web)
 
         loader = WebViewAssetLoader.Builder()
@@ -69,6 +76,7 @@ class MainActivity : AppCompatActivity() {
         web.addJavascriptInterface(bridge, "PSAndroid")
 
         web.webViewClient = object : WebViewClient() {
+            override fun onPageCommitVisible(view: WebView, url: String) { webShown = true }
             override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? = loader.shouldInterceptRequest(req.url)
             override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
                 if (req.url.host == "appassets.androidplatform.net") return false

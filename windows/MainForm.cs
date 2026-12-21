@@ -35,7 +35,11 @@ public class MainForm : Form
         Width = 1360; Height = 860; MinimumSize = new Size(420, 600);
         StartPosition = FormStartPosition.CenterScreen;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { Icon = SystemIcons.Application; }
+        // Splash native: putih + logo di tengah, sampai halaman web tergambar → bumper web melanjutkan (tanpa kedip putih)
+        BackColor = Color.White;
+        web.DefaultBackgroundColor = Color.White;
         Controls.Add(web);
+        AddSplash();
         BuildTray();
         pollTimer.Interval = 60_000;
         pollTimer.Tick += async (_, _) => await PollAsync();
@@ -75,10 +79,55 @@ public class MainForm : Form
         core.SetVirtualHostNameToFolderMapping(AppConfig.Host, Ui.Folder(), CoreWebView2HostResourceAccessKind.Allow);
         core.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };
         core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + AppConfig.Host + "/")) { e.Cancel = true; OpenExternal(e.Uri); } };
-        core.NavigationCompleted += (_, _) => pageReady = true;
+        core.NavigationCompleted += (_, _) => { pageReady = true; RemoveSplash(); };
         core.WebMessageReceived += OnWebMessage;
         core.Navigate("https://" + AppConfig.Host + "/index.html");
         _ = Ui.CheckOtaAsync(http);
+    }
+
+    /* ---------------- splash ---------------- */
+    private PictureBox splash;
+    private void AddSplash()
+    {
+        try
+        {
+            var asm = typeof(MainForm).Assembly;
+            var res = asm.GetManifestResourceNames().FirstOrDefault(n => n.Replace('\\', '/') == "www/img/logo.png");
+            if (res == null) return;
+            using var st = asm.GetManifestResourceStream(res);
+            if (st == null) return;
+            var img = new Bitmap(Image.FromStream(st));
+            splash = new PictureBox { Image = img, SizeMode = PictureBoxSizeMode.Zoom, BackColor = Color.White };
+            var host = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
+            host.Controls.Add(splash);
+            void place()
+            {
+                var k = host.DeviceDpi / 96f;
+                int w = (int)(118 * k), h = (int)(118 * k * img.Height / img.Width);
+                splash.SetBounds((host.ClientSize.Width - w) / 2, (host.ClientSize.Height - h) / 2, w, h);
+            }
+            host.Resize += (_, _) => place();
+            Controls.Add(host);
+            host.BringToFront();
+            place();
+            splash.Tag = host;
+            // cadangan: jangan menutupi aplikasi lebih dari 6 detik
+            var t = new System.Windows.Forms.Timer { Interval = 6000 };
+            t.Tick += (_, _) => { t.Stop(); t.Dispose(); RemoveSplash(); };
+            t.Start();
+        }
+        catch { }
+    }
+    private void RemoveSplash()
+    {
+        void rm()
+        {
+            if (splash?.Tag is not Panel host) return;
+            splash = null;
+            Controls.Remove(host);
+            host.Dispose();
+        }
+        if (InvokeRequired) BeginInvoke(new Action(rm)); else rm();
     }
 
     /* ---------------- jembatan JS ↔ native ---------------- */

@@ -15,6 +15,7 @@
 
         <activity
             android:name=".MainActivity"
+            android:theme="@style/Theme.PSCorp.Splash"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"

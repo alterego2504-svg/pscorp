@@ -334,8 +334,7 @@ var PageOrg = {
         el('div', { class: 'row mb' }, logoPrev, el('div', { class: 'grow' },
           el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
             var fl = e.target.files[0]; if (!fl) return;
-            compressImage(fl, 220, 0.9, 'image/png').then(function (url) { if (url.length > 44000) return compressImage(fl, 160, 0.8, 'image/webp'); return url; })
-              .then(function (url) { c.logo = url; logoPrev.innerHTML = unitLogo(c, 'code'); }).catch(function (er) { toast(er.message, 'err'); });
+            compressLogo(fl).then(function (url) { c.logo = url; logoPrev.innerHTML = unitLogo(c, 'code'); }).catch(function (er) { toast(er.message, 'err'); });
           } })), ' ', el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { c.logo = ''; logoPrev.innerHTML = unitLogo(c, 'code'); } }, 'Hapus logo'),
           el('div', { class: 'row mt' }, el('span', { class: 'sm muted' }, 'Warna'), el('input', { type: 'color', value: c.color || '#8b2e2e', style: 'width:60px;height:36px;padding:2px', oninput: function (e) { c.color = e.target.value; logoPrev.innerHTML = unitLogo(c, 'code'); } })))),
         storage,
@@ -368,10 +367,10 @@ var PageSettings = {
       var logo = s.appLogo || '';
       sb.innerHTML = '';
       var form = el('form', { class: 'card' }, el('div', { class: 'grid2' }, F.map(function (f) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f[1]), el('input', { name: f[0], type: f[2], value: s[f[0]] })); })),
-        el('div', { class: 'row mb' }, el('div', { class: 'brand' }, el('span', { class: 'logo', id: 'lgp', html: logo ? '<img src="' + esc(logo) + '">' : 'PS' })),
+        el('div', { class: 'row mb' }, el('div', { class: 'brand' }, el('span', { class: 'logo', id: 'lgp', html: '<img src="' + esc(logo || 'img/logo.png') + '">' })),
           el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo aplikasi', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
-            var fl = e.target.files[0]; if (fl) compressImage(fl, 256, 0.9, 'image/png').then(function (u) { logo = u; $('#lgp', sb).innerHTML = '<img src="' + u + '">'; });
-          } }))),
+            var fl = e.target.files[0]; if (fl) compressLogo(fl).then(function (u) { logo = u; $('#lgp', sb).innerHTML = '<img src="' + u + '">'; }).catch(function (er) { toast(er.message, 'err'); });
+          } })), el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { logo = ''; $('#lgp', sb).innerHTML = '<img src="img/logo.png">'; } }, 'Pakai logo bawaan')),
         el('dl', { class: 'kv', html: '<dt>Firebase (push Android)</dt><dd>' + (s.fcmConfigured ? 'Terkonfigurasi' : 'Belum — isi Script Property FCM_SERVICE_ACCOUNT') + '</dd><dt>Database pusat</dt><dd><a href="' + esc(s.dbUrl) + '" target="_blank" rel="noopener">Buka Spreadsheet</a></dd>' }),
         el('div', { class: 'row mt' }, el('button', { class: 'btn primary', type: 'submit' }, 'Simpan pengaturan'), el('button', { class: 'btn soft', type: 'button', onclick: function () { API.call('cron.run').then(function (r) { toast(r.expired + ' siklus diperbarui', 'ok'); }); } }, 'Periksa siklus jatuh tempo sekarang')));
       form.onsubmit = function (e) {

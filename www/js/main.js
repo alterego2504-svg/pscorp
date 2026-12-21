@@ -77,8 +77,11 @@ var App = {
     DB = emptyDb(); DB.uid = r.user.id; DB.me = r.user; LS.set('db', DB);
     Router.reset();
     $('#views').innerHTML = '';
-    var w = el('section', { class: 'view', html: loadingHtml() }); $('#views').append(w); document.body.classList.remove('auth');
-    return Sync.run(true).then(function () { w.remove(); toast('Selamat datang, ' + r.user.name, 'ok'); Router.go(App.pending || App.home()); App.pending = null; });
+    Bumper.start(); document.body.classList.remove('auth');
+    return Sync.run(true).then(function () {
+      Router.go(App.pending || App.home()); App.pending = null;
+      return Bumper.done().then(function () { toast('Selamat datang, ' + r.user.name, 'ok'); });
+    }, function (e) { App.logoutLocal(false); Bumper.done(); throw e; });
   },
   logout: function () {
     API.call('auth.logout').catch(function () {}).then(function () { App.logoutLocal(false); });
@@ -110,18 +113,23 @@ $('#btnAvatar').onclick = function () { Router.go('account'); };
   var startPath = Router.path();
   var go = function () {
     if (S.token && DB.me) {
+      // login tersimpan: tampilkan data cache di balik bumper, lalu bumper hilang
       if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render();
+      Bumper.done();
       Sync.run(!DB.since).catch(function (e) { if (!e.network) console.warn(e); });
       Outbox.flush();
     } else if (S.token) {
-      // token ada tapi cache kosong (mis. dipulihkan dari penyimpanan native)
-      var w = el('section', { class: 'view', html: loadingHtml() }); $('#views').append(w);
-      Sync.run(true).then(function () { w.remove(); if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render(); })
-        .catch(function (e) { w.remove(); if (S.token) { toast(e.message, 'err'); Router.go('account'); } });
+      // token ada tapi cache kosong (mis. dipulihkan dari penyimpanan native): bumper tetap tampil sampai data siap
+      Sync.run(true).then(function () { if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render(); Bumper.done(); })
+        .catch(function (e) { Bumper.done(); if (S.token) { toast(e.message, 'err'); Router.go('account'); } });
     } else {
       if (startPath && startPath !== 'login') App.pending = startPath;
-      API.call('app.config').then(function (c) { DB.cfg = c; saveDb(); if (Router.cur && Router.cur.page === PageLogin) Router.paint(Router.cur); }).catch(function () {});
+      API.call('app.config').then(function (c) {
+        DB.cfg = c; saveDb();
+        var im = document.querySelector('#lf .logo img'); if (im) im.src = c.appLogo || 'img/logo.png';
+      }).catch(function () {});
       Router.go('login');
+      Bumper.done();
     }
   };
   var tasks = [];
