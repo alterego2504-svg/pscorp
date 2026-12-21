@@ -37,7 +37,7 @@ jobs:
         shell: bash
         env:
           GAS_URL: ${{ secrets.GAS_URL }}
-        run: tools/build-www.sh dist/www
+        run: bash tools/build-www.sh dist/www
 
       - name: Publish single-file EXE
         run: |
