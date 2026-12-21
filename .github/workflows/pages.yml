@@ -27,7 +27,7 @@ jobs:
           GAS_URL: ${{ secrets.GAS_URL }}
         run: |
           if [ -z "$GAS_URL" ]; then echo "::error::Secret GAS_URL belum diisi"; exit 1; fi
-          tools/build-www.sh dist/www
+          bash tools/build-www.sh dist/www
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist/www
