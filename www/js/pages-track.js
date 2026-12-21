@@ -430,7 +430,7 @@ var PageLogin = {
   pub: true,
   render: function (v) {
     var cfg = DB.cfg || {};
-    v.innerHTML = '<div class="login-wrap"><form class="card login" id="lf"><div class="logo">' + (cfg.appLogo ? '<img src="' + esc(cfg.appLogo) + '" alt="">' : 'PS') + '</div>' +
+    v.innerHTML = '<div class="login-wrap"><form class="card login" id="lf"><div class="logo"><img src="' + esc(cfg.appLogo || 'img/logo.png') + '" alt="PSCorp"></div>' +
       '<h2 style="text-align:center;margin:0 0 4px">' + esc(cfg.appName || 'PSCorp') + '</h2><p class="muted" style="text-align:center;margin:0 0 20px">E-commerce layanan internal</p>' +
       '<div class="fld"><label class="lbl">Username</label><input name="u" autocomplete="username" autocapitalize="none" required></div>' +
       '<div class="fld"><label class="lbl">Password</label><input name="p" type="password" autocomplete="current-password" required></div>' +

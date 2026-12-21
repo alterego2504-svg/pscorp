@@ -59,7 +59,7 @@ var App = {
     $('#uname').textContent = u.name;
     $('#urole').innerHTML = '<b style="font-size:15px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
     $('#btnAvatar').textContent = initials(u.name);
-    $('#appLogo').innerHTML = DB.cfg.appLogo ? '<img src="' + esc(DB.cfg.appLogo) + '" alt="">' : 'PS';
+    $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
     App.badges();
   },
