@@ -34,7 +34,7 @@ jobs:
           GAS_URL: ${{ secrets.GAS_URL }}
         run: |
           if [ -z "$GAS_URL" ]; then echo "::error::Secret GAS_URL belum diisi"; exit 1; fi
-          tools/build-www.sh android/app/src/main/assets/www
+          bash tools/build-www.sh android/app/src/main/assets/www
 
       - name: google-services.json
         env:
