@@ -171,9 +171,9 @@ var PageService = {
         DB.orders[tmp] = Object.assign({ id: tmp, code: '…', serviceId: s.id, serviceName: s.name, supportId: s.ownerId, requesterId: DB.me.id, requesterName: DB.me.name,
           status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, route);
         changed('orders');
-        toast('Pesanan dikirim', 'ok');
+        toast(navigator.onLine ? 'Pesanan dikirim' : 'Pesanan disimpan di perangkat — terkirim otomatis saat ada sinyal', 'ok');
         Router.go('track/support');
-        Outbox.push('so.create', Object.assign({ serviceId: s.id, answers: ans }, route), 'Pesan ' + s.name, function () { delete DB.orders[tmp]; changed(); })
+        Outbox.push('so.create', Object.assign({ serviceId: s.id, answers: ans }, route), 'Pesan ' + s.name, function () { delete DB.orders[tmp]; changed(); }, { tmp: { orders: [tmp] } })
           .then(function (o) { delete DB.orders[tmp]; DB.orders[o.id] = o; changed('orders'); })
           .catch(function (e) { toast('Pesanan gagal: ' + e.message, 'err'); });
       } }));
@@ -218,7 +218,7 @@ function addToCart(s, client, ans, jenis, editItem) {
 }
 
 /* ================= Keranjang & checkout ================= */
-var Checkout = { direct: null, uploads: {} };
+var Checkout = { direct: null };
 
 var PageCart = {
   live: true,
@@ -231,7 +231,8 @@ var PageCart = {
     var docMap = direct ? (Checkout.direct.docs = Checkout.direct.docs || []) : cart.docs;
     var docs = (DB.cartDocs || []).filter(function (d) { return direct ? docMap.some(function (m) { return m.docId === d.id; }) : true; });
     var selected = items.filter(function (i) { return direct || i.checked !== false; });
-    var used = docs.reduce(function (a, d) { return a + d.size; }, 0) + Object.keys(Checkout.uploads).reduce(function (a, k) { return a + Checkout.uploads[k].size; }, 0);
+    var ups = Outbox.uploadsFor('cart').filter(function (u) { return direct ? docMap.some(function (m) { return m.docId === u.opId; }) : true; });
+    var used = docs.reduce(function (a, d) { return a + d.size; }, 0) + ups.reduce(function (a, u) { return a + u.size; }, 0);
     var maxMB = Number(DB.cfg.uploadMaxMB) || 200;
     v.innerHTML = '';
     if (!items.length) { v.innerHTML = '<div class="head"><h2>Keranjang</h2></div>' + emptyHtml('cart', 'Keranjang kosong. Pilih layanan di Beranda.') + '<p style="text-align:center"><a class="btn primary" href="#/home">Lihat layanan</a></p>'; return; }
@@ -281,25 +282,26 @@ var PageCart = {
           API.call('doc.delete', { id: d.id }).catch(function () {});
         } })));
     });
-    Object.keys(Checkout.uploads).forEach(function (k) {
-      var u = Checkout.uploads[k];
+    // unggahan di antrean (tersimpan di perangkat; terkirim otomatis saat ada sinyal)
+    ups.forEach(function (u) {
+      var m = docMap.find(function (x) { return x.docId === u.opId; });
       dlist.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('upload') }),
-        el('div', { class: 'grow' }, el('div', { class: 't' }, u.name), el('div', { class: 'progress' }, el('i', { style: 'width:' + Math.round(u.p * 100) + '%' }))),
-        el('span', { class: 'st st-Menunggu' }, u.err ? 'Gagal' : Math.round(u.p * 100) + '%')));
+        el('div', { class: 'grow' }, el('div', { class: 't' }, u.name), el('div', { class: 'progress', 'data-up': u.opId }, el('i', { style: 'width:' + Math.round((u.p || 0) * 100) + '%' })),
+          el('div', { class: 's' }, fmtSize(u.size) + ' · tersimpan di perangkat')),
+        items.length > 1 && m ? el('button', { class: 'iconbtn', type: 'button', title: 'Berlaku untuk', html: ic('layers', 'sm'), onclick: function () { pickTargets(items, m, function () { if (!direct) Cart.save(); else PageCart.render(v, params); }); } }) : null,
+        el('span', { class: 'st st-Menunggu up-st' }, Outbox.stateText(u)),
+        el('button', { class: 'iconbtn danger', type: 'button', html: ic('trash', 'sm'), onclick: function () { Outbox.cancel(u.opId); } })));
     });
     docCard.append(dlist, el('button', { class: 'btn soft block mt', type: 'button', html: ic('upload', 'sm') + ' Unggah dokumen', onclick: function () {
       pickFiles(true).then(function (list) {
         list.forEach(function (f) {
           if (used + f.size > maxMB * 1048576) return toast(f.name + ': melebihi batas ' + maxMB + ' MB', 'err');
           used += f.size;
-          var k = rid('u'); Checkout.uploads[k] = { name: f.name, size: f.size, p: 0 };
-          changed();
-          uploadFile(f, { type: 'cart' }, function (p) { Checkout.uploads[k].p = p; if (Router.cur && (Router.cur.page === PageCart || Router.cur.page === PageCheckout)) Router.paint(Router.cur); }).then(function (doc) {
-            delete Checkout.uploads[k];
-            DB.cartDocs.push(doc);
-            docMap.push({ docId: doc.id, keys: items.map(function (i) { return i.key; }) });
+          Outbox.upload(f, { type: 'cart' }).then(function (id) {
+            docMap.push({ docId: id, keys: items.map(function (i) { return i.key; }) });
             if (!direct) Cart.save(); else changed();
-          }).catch(function (e) { delete Checkout.uploads[k]; changed(); toast('Unggah ' + f.name + ' gagal: ' + e.message, 'err'); });
+            if (!navigator.onLine) toast(f.name + ' disimpan di perangkat — terunggah otomatis saat ada sinyal', 'ok');
+          }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); });
         });
       }).catch(function (e) { toast(e.message, 'err'); });
     } }));
@@ -311,16 +313,15 @@ var PageCart = {
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama perusahaan klien', el('span', { class: 'req' }, ' *')),
         el('input', { value: client.name || '', disabled: locked, oninput: function (e) { client.name = e.target.value; if (!direct) { Cart.dirty = true; saveDb(); } } })),
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('input', { value: client.address || '', oninput: function (e) { client.address = e.target.value; if (!direct) { Cart.dirty = true; saveDb(); } } })),
-      el('div', { class: 'muted sm' }, selected.length + ' layanan akan diajukan · ' + docs.length + ' dokumen'),
+      el('div', { class: 'muted sm' }, selected.length + ' layanan akan diajukan · ' + (docs.length + ups.length) + ' dokumen' + (ups.length ? ' (' + ups.length + ' masih di antrean unggah — checkout tetap bisa, dokumen menyusul otomatis)' : '')),
       el('button', { class: 'btn primary block mt', type: 'button', html: ic('check', 'sm') + ' Checkout', onclick: function () { submit(); } })));
     function submit() {
       if (!String(client.name || '').trim()) return toast('Nama perusahaan klien wajib diisi', 'err');
       if (!selected.length) return toast('Pilih minimal satu layanan', 'err');
-      if (Object.keys(Checkout.uploads).length) return toast('Tunggu unggahan selesai', 'err');
       var keys = selected.map(function (i) { return i.key; });
       var payload = { client: { name: client.name.trim(), address: client.address || '' }, direct: true, cycleId: src.cycleId || '',
         items: selected.map(function (i) { return { key: i.key, serviceId: i.serviceId, jenis: i.jenis, answers: i.answers }; }),
-        docs: docMap.filter(function (m) { return docs.some(function (d) { return d.id === m.docId; }); }).map(function (m) { return { docId: m.docId, keys: (m.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) }; }) };
+        docs: docMap.filter(function (m) { return docs.some(function (d) { return d.id === m.docId; }) || ups.some(function (u) { return u.opId === m.docId; }); }).map(function (m) { return { docId: m.docId, keys: (m.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) }; }) };
       // optimistic: tampil langsung di Tracking
       var temps = selected.map(function (it, n) {
         var s = svcById(it.serviceId) || {};
@@ -335,12 +336,12 @@ var PageCart = {
       DB.cartDocs = DB.cartDocs.filter(function (d) { return usedDocIds.indexOf(d.id) < 0; });
       if (payload.cycleId) { var y = DB.cycles.find(function (c) { return c.id === payload.cycleId; }); if (y) y.status = 'terjadwal'; }
       changed('requests');
-      toast('Pengajuan terkirim', 'ok');
+      toast(navigator.onLine ? 'Pengajuan terkirim' : 'Pengajuan disimpan di perangkat — terkirim otomatis saat ada sinyal', 'ok');
       Router.go('track');
       Outbox.push('checkout', payload, 'Checkout ' + client.name, function () {
         temps.forEach(function (t) { delete DB.requests[t.id]; });
         if (!direct) { DB.cart = backup.cart; Cart.save(); } DB.cartDocs = backup.docs; changed();
-      }).then(function (res) {
+      }, { tmp: { requests: temps.map(function (t) { return t.id; }) } }).then(function (res) {
         temps.forEach(function (t) { delete DB.requests[t.id]; });
         res.requests.forEach(function (r) { DB.requests[r.id] = r; });
         changed('requests');

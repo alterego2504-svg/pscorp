@@ -44,6 +44,14 @@ class Bridge(private val act: MainActivity) {
                 try { act.pickDocs.launch(i) } catch (e: Exception) { fail(id, e.message ?: "Tidak bisa membuka pemilih file") }
             }
             "upload" -> pool.execute { upload(id, args) }
+            "stage" -> pool.execute {
+                try { reply(id, JSONObject().put("ref", NativeQueue.stage(act, args.getString("ref"), args.getString("id")))) }
+                catch (e: Exception) { fail(id, "Gagal menyalin file: " + (e.message ?: "")) }
+            }
+            "unstage" -> pool.execute { NativeQueue.unstage(act, args.optString("id")); reply(id, true) }
+            "queue.sync" -> pool.execute { NativeQueue.save(act, args); reply(id, true) }
+            "queue.results" -> pool.execute { reply(id, NativeQueue.results(act)) }
+            "queue.ack" -> pool.execute { NativeQueue.ack(act, args.optJSONArray("ids") ?: JSONArray()); reply(id, true) }
             "saveFile" -> pool.execute { saveFile(id, args) }
             "openExternal" -> act.runOnUiThread { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.optString("url")))) }; reply(id, true) }
             else -> fail(id, "Perintah tidak dikenal")
@@ -72,47 +80,10 @@ class Bridge(private val act: MainActivity) {
 
     private fun upload(id: Int, a: JSONObject) {
         try {
-            val uri = Uri.parse(a.getString("ref"))
-            val session = a.getString("session")
-            val total = a.getLong("size")
-            val chunk = a.optInt("chunk", 4 * 1024 * 1024)
-            val mime = a.optString("mime", "application/octet-stream")
-            act.contentResolver.openInputStream(uri)!!.use { input ->
-                var offset = 0L
-                val buf = ByteArray(chunk)
-                while (offset < total) {
-                    var n = 0
-                    while (n < chunk) { val r = input.read(buf, n, chunk - n); if (r < 0) break; n += r }
-                    if (n == 0) break
-                    val end = offset + n - 1
-                    var attempt = 0
-                    while (true) {
-                        val c = URL(session).openConnection() as HttpURLConnection
-                        try {
-                            c.requestMethod = "PUT"; c.doOutput = true; c.connectTimeout = 30000; c.readTimeout = 120000
-                            c.setRequestProperty("Content-Type", mime)
-                            c.setRequestProperty("Content-Range", "bytes $offset-$end/$total")
-                            c.setFixedLengthStreamingMode(n)
-                            c.outputStream.use { it.write(buf, 0, n) }
-                            val code = c.responseCode
-                            if (code == 200 || code == 201) {
-                                val body = c.inputStream.bufferedReader().readText()
-                                progress(id, 1.0)
-                                reply(id, JSONObject().put("fileId", JSONObject(body).getString("id")))
-                                return
-                            }
-                            if (code == 308) break
-                            throw Exception("HTTP $code")
-                        } catch (e: Exception) {
-                            if (++attempt >= 4) throw e
-                            Thread.sleep(1500L * attempt)
-                        } finally { c.disconnect() }
-                    }
-                    offset = end + 1
-                    progress(id, offset.toDouble() / total)
-                }
-            }
-            fail(id, "Unggah tidak selesai")
+            val ref = a.getString("ref")
+            val fileId = Uploader.send({ NativeQueue.open(act, ref) }, a.getString("session"), a.getLong("size"),
+                a.optInt("chunk", 4 * 1024 * 1024), a.optString("mime", "application/octet-stream"), a.optBoolean("resume")) { p -> progress(id, p) }
+            reply(id, JSONObject().put("fileId", fileId))
         } catch (e: Exception) { fail(id, "Unggah gagal: " + (e.message ?: e.javaClass.simpleName)) }
     }
 

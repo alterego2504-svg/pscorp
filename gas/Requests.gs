@@ -70,15 +70,28 @@ function ownerAdmins_(r) { return usersWhere_(function (u) { return (u.role === 
 function approvers_(r) { return usersWhere_(function (u) { return u.role === 'dir_uu' && u.companyId === r.approverId; }); }
 function requesterSide_(r) { return usersWhere_(function (u) { return u.id === r.createdBy || (u.role === 'admin_uu' && u.companyId === r.companyId); }); }
 
-/* ---------- Idempotensi (antrean offline bisa mengirim ulang) ---------- */
+/* ---------- Idempotensi (antrean offline bisa mengirim ulang, bahkan berhari-hari kemudian) ---------- */
+/** Hasil perintah ber-opId disimpan di cache (cepat) dan di sheet Ops (tahan lama, 30 hari). */
+function opDone_(opId) {
+  const k = 'op_' + String(opId).slice(0, 80);
+  const c = CacheService.getScriptCache().get(k);
+  if (c) return { hit: true, res: JSON.parse(c) };
+  // opId dari antrean berformat "op" + waktu(base36) + acak: perintah yang baru (< 5 jam) cukup dicek di cache
+  const ts = /^op[0-9a-z]{8}/.test(opId) ? parseInt(String(opId).slice(2, 10), 36) : 0;
+  if (ts > 1.6e12 && Date.now() - ts < 5 * 3600 * 1000) return null;
+  const row = readAll_('Ops').find(function (r) { return r.opId === String(opId).slice(0, 80); });
+  if (row) return { hit: true, res: parseJson_(row.result, null) };
+  return null;
+}
 function once_(opId, fn) {
   if (!opId) return fn();
-  const c = CacheService.getScriptCache();
-  const k = 'op_' + String(opId).slice(0, 80);
-  const done = c.get(k);
-  if (done) return JSON.parse(done);
+  const prev = opDone_(opId);
+  if (prev) return prev.res;
   const res = fn();
-  try { c.put(k, JSON.stringify(res === undefined ? null : res), 21600); } catch (e) { /* hasil terlalu besar */ }
+  const json = JSON.stringify(res === undefined ? null : res);
+  const k = 'op_' + String(opId).slice(0, 80);
+  try { CacheService.getScriptCache().put(k, json, 21600); } catch (e) { /* hasil terlalu besar untuk cache */ }
+  try { insert_('Ops', { opId: String(opId).slice(0, 80), userId: '', result: json.length < 45000 ? json : 'null', createdAt: Date.now() }); } catch (e) { /* abaikan */ }
   return res;
 }
 

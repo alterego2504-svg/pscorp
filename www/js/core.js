@@ -250,47 +250,7 @@ var Sync = {
 };
 
 /* ================= Antrean perintah (optimistic UI + coba ulang) ================= */
-var Outbox = {
-  q: LS.get('outbox', []), waiters: {}, busy: false, timer: null,
-  save: function () { LS.set('outbox', Outbox.q); },
-  /** Masukkan perintah; UI langsung diperbarui oleh pemanggil. Promise selesai saat server mengonfirmasi. */
-  push: function (action, payload, label, rollback) {
-    var opId = 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-    payload = Object.assign({}, payload, { opId: opId });
-    Outbox.q.push({ opId: opId, action: action, payload: payload, label: label || action });
-    Outbox.save();
-    var p = new Promise(function (res, rej) { Outbox.waiters[opId] = { res: res, rej: rej, rollback: rollback }; });
-    Outbox.flush();
-    return p;
-  },
-  flush: function () {
-    if (Outbox.busy || !Outbox.q.length || !S.token) return;
-    Outbox.busy = true; Sync.setDot('busy');
-    var op = Outbox.q[0];
-    API.call(op.action, op.payload).then(function (data) {
-      Outbox.q.shift(); Outbox.save();
-      var w = Outbox.waiters[op.opId]; delete Outbox.waiters[op.opId];
-      if (w) w.res(data);
-      Outbox.busy = false;
-      if (!Outbox.q.length) { Sync.setDot(''); Sync.run().catch(function () {}); }
-      Outbox.flush();
-    }).catch(function (e) {
-      Outbox.busy = false;
-      if (e.network) {
-        $('#offline').hidden = false; Sync.setDot('err');
-        clearTimeout(Outbox.timer); Outbox.timer = setTimeout(Outbox.flush, 6000);
-        return;
-      }
-      Outbox.q.shift(); Outbox.save();
-      var w = Outbox.waiters[op.opId]; delete Outbox.waiters[op.opId];
-      if (w && w.rollback) w.rollback();
-      if (w) w.rej(e); else toast(op.label + ' gagal: ' + e.message, 'err');
-      Sync.run().catch(function () {});
-      Outbox.flush();
-    });
-  },
-  pending: function () { return Outbox.q.length; }
-};
+/* Outbox (antrean offline) ada di offline.js */
 window.addEventListener('online', function () { $('#offline').hidden = true; Outbox.flush(); Sync.check(); });
 
 /* ================= Keranjang (lokal dulu, disimpan ke server diam-diam) ================= */

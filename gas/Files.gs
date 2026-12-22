@@ -61,7 +61,7 @@ function hUploadStart_(p, ctx) {
   }
   t.folderId = folderId;
   if (used + size > max) throw err_('Melebihi batas ' + getSettings_().uploadMaxMB + ' MB per pengajuan (terpakai ' + Math.round(used / 1048576) + ' MB)', 'VALIDATION');
-  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields=id,size,name', {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,size,name', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
     payload: JSON.stringify({ name: Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd-HHmm') + '_' + u.username + '_' + name, parents: [folderId] })
@@ -69,15 +69,37 @@ function hUploadStart_(p, ctx) {
   const session = headerOf_(res, 'Location');
   if (res.getResponseCode() !== 200 || !session) throw err_('Gagal menyiapkan unggahan: ' + res.getContentText().slice(0, 200));
   const id = uid_('up');
-  CacheService.getScriptCache().put('up_' + id, JSON.stringify({ uid: u.id, name: name, mime: mime, size: size, session: session, target: t }), 21600);
+  const data = JSON.stringify({ uid: u.id, name: name, mime: mime, size: size, session: session, target: t });
+  CacheService.getScriptCache().put('up_' + id, data, 21600);
+  insert_('Uploads', { id: id, userId: u.id, data: data, createdAt: Date.now() });   // tiket tahan lama (sesi Drive berlaku ±1 minggu)
   return { uploadId: id, session: p.native ? session : '', chunk: CHUNK };
 }
 
 function ticket_(u, id) {
-  const raw = CacheService.getScriptCache().get('up_' + id);
+  let raw = CacheService.getScriptCache().get('up_' + id);
+  if (!raw) { const row = findBy_('Uploads', 'id', String(id)); raw = row ? row.data : null; }
   const t = raw ? JSON.parse(raw) : null;
-  if (!t || t.uid !== u.id) throw err_('Tiket unggah kedaluwarsa, ulangi unggah');
+  if (!t || t.uid !== u.id) throw err_('Tiket unggah kedaluwarsa, ulangi unggah', 'UPLOAD_EXPIRED');
   return t;
+}
+
+/** Status sesi unggah Drive → lanjutkan dari byte terakhir (resume) bila koneksi sempat putus. */
+function sessionStatus_(t) {
+  const res = UrlFetchApp.fetch(t.session, { method: 'put', muteHttpExceptions: true, payload: '', headers: { 'Content-Range': 'bytes */' + t.size } });
+  const code = res.getResponseCode();
+  if (code === 200 || code === 201) return { done: true, fileId: JSON.parse(res.getContentText()).id };
+  if (code === 308) { const r = headerOf_(res, 'Range'); return { next: r ? Number(String(r).split('-')[1]) + 1 : 0 }; }
+  return { expired: true, code: code };
+}
+
+function hUploadStatus_(p, ctx) {
+  const done = opDone_('commit_' + p.uploadId);
+  if (done) return { done: true, doc: done.res };
+  let t;
+  try { t = ticket_(ctx.user, p.uploadId); } catch (e) { return { expired: true }; }
+  const st = sessionStatus_(t);
+  if (st.done) return { done: true, doc: commitUpload_(ctx, p.uploadId, t, st.fileId) };
+  return st;
 }
 
 /** Jalur browser: satu potongan base64 diteruskan GAS ke sesi Drive. */
@@ -95,16 +117,22 @@ function hUploadChunk_(p, ctx) {
     const j = JSON.parse(res.getContentText());
     return { done: true, doc: commitUpload_(ctx, p.uploadId, t, j.id) };
   }
-  throw err_('Unggah potongan gagal (' + code + ')');
+  if (code >= 500 || code === 400) { const st = sessionStatus_(t); if (st.next !== undefined) return { next: st.next }; }
+  throw err_('Unggah potongan gagal (' + code + ')', code === 404 || code === 410 ? 'UPLOAD_EXPIRED' : 'SERVER');
 }
 
 /** Jalur native: file sudah sampai di Drive, catat ke database. */
 function hUploadCommit_(p, ctx) {
+  const done = opDone_('commit_' + p.uploadId);
+  if (done) return { done: true, doc: done.res };
   const t = ticket_(ctx.user, p.uploadId);
   return { done: true, doc: commitUpload_(ctx, p.uploadId, t, str_(p.fileId, 100)) };
 }
 
 function commitUpload_(ctx, uploadId, t, fileId) {
+  return once_('commit_' + uploadId, function () { return commitUploadOnce_(ctx, uploadId, t, fileId); });
+}
+function commitUploadOnce_(ctx, uploadId, t, fileId) {
   const u = ctx.user;
   const f = DriveApp.getFileById(fileId);
   const folder = (t.target || {}).folderId;
@@ -113,6 +141,7 @@ function commitUpload_(ctx, uploadId, t, fileId) {
   while (it.hasNext()) { if (it.next().getId() === folder) inFolder = true; }
   if (!inFolder || Number(f.getSize()) !== Number(t.size)) throw err_('Verifikasi file gagal');
   CacheService.getScriptCache().remove('up_' + uploadId);
+  try { deleteRows_('Uploads', readAll_('Uploads').filter(function (r) { return r.id === uploadId; })); } catch (e) { /* abaikan */ }
   const target = t.target || {};
   let notice = null;
   const doc = withLock_(function () {
@@ -159,7 +188,7 @@ function hFileRead_(p, ctx) {
   if (!d || !canSeeDoc_(ctx.user, d)) throw err_('Dokumen tidak ditemukan');
   const size = Number(d.size) || 0, start = Number(p.offset) || 0;
   const end = Math.min(size, start + 3 * 1024 * 1024) - 1;
-  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(d.fileId) + '?alt=media', {
+  const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(d.fileId) + '?alt=media&supportsAllDrives=true', {
     muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + start + '-' + end }
   });
   const code = res.getResponseCode();

@@ -24,6 +24,8 @@ object Prefs {
         ?: ("android-" + UUID.randomUUID().toString().replace("-", "")).also { sp(ctx).edit().putString("device_id", it).apply() }
     fun token(ctx: Context): String? = sp(ctx).getString("token", null)
     fun setToken(ctx: Context, t: String?) = sp(ctx).edit().apply { if (t.isNullOrEmpty()) remove("token") else putString("token", t) }.apply()
+    fun queueToken(ctx: Context): String? = sp(ctx).getString("queue_token", null)
+    fun setQueueToken(ctx: Context, t: String) = sp(ctx).edit().putString("queue_token", t).apply()
     fun fcm(ctx: Context): String? = sp(ctx).getString("fcm", null)
     fun setFcm(ctx: Context, t: String) = sp(ctx).edit().putString("fcm", t).apply()
 }

@@ -186,7 +186,15 @@ var PageRequest = {
     (d.documents || []).filter(function (x) { return x.kind !== 'checklist'; }).forEach(function (x) {
       dl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
         el('div', { class: 'grow' }, el('div', { class: 't' }, x.name), el('div', { class: 's' }, (x.kind === 'susulan' ? 'Susulan · ' : '') + fmtSize(x.size) + ' · ' + x.uploadedByName + ' · ' + fmtDate(x.createdAt))),
+        DocCache.has[x.id] ? el('span', { class: 'off-badge', title: 'Tersimpan di perangkat, bisa dibuka tanpa sinyal' }, 'offline') : null,
         el('button', { class: 'iconbtn', type: 'button', html: ic('download', 'sm'), onclick: function (e) { downloadDoc(x, e.currentTarget); } })));
+    });
+    Outbox.uploadsFor('request', d.id).forEach(function (u) {
+      dl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('upload') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, u.name), el('div', { class: 'progress', 'data-up': u.opId }, el('i', { style: 'width:' + Math.round((u.p || 0) * 100) + '%' })),
+          el('div', { class: 's' }, 'Susulan · ' + fmtSize(u.size) + ' · tersimpan di perangkat')),
+        el('span', { class: 'st st-Menunggu up-st' }, Outbox.stateText(u)),
+        el('button', { class: 'iconbtn danger', type: 'button', html: ic('trash', 'sm'), onclick: function () { Outbox.cancel(u.opId); Router.paint(Router.cur); } })));
     });
     if (!dl.children.length) dl.append(el('p', { class: 'muted' }, 'Belum ada dokumen.'));
     dc.append(dl);
@@ -235,11 +243,10 @@ function finishDlg(d, act, kind) {
 function uploadSusulan(d, docRequestId) {
   pickFiles(true).then(function (list) {
     list.forEach(function (f) {
-      toast('Mengunggah ' + f.name + '…');
-      uploadFile(f, { type: 'request', requestId: d.id, docRequestId: docRequestId || '' }, function () {}).then(function () {
-        toast(f.name + ' terunggah', 'ok');
+      Outbox.upload(f, { type: 'request', requestId: d.id, docRequestId: docRequestId || '' }).then(function () {
+        toast(navigator.onLine ? 'Mengunggah ' + f.name + '…' : f.name + ' disimpan di perangkat — terunggah otomatis saat ada sinyal', 'ok');
         if (Router.cur && Router.cur.key === 'req/' + d.id) Router.paint(Router.cur);
-      }).catch(function (e) { toast('Unggah ' + f.name + ' gagal: ' + e.message, 'err'); });
+      }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); });
     });
   }).catch(function (e) { toast(e.message, 'err'); });
 }
@@ -427,7 +434,7 @@ var PageAccount = {
     v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;display:grid;place-items:center">' + esc(initials(u.name)) + '</div>' +
       '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
       '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi UI</dt><dd>' + esc(CFG.UI_VERSION || '-') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
-      '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' perintah</dd></dl>' +
+      '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd></dl>' +
       '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
       '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
       (u.role === 'dir_uk' || u.role === 'superadmin' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Builder layanan</a>' : '') +
@@ -441,7 +448,45 @@ var PageAccount = {
         ' Pemilik akun diberi notifikasi dan terkunci sementara sampai Anda keluar (otomatis terbuka setelah 30 menit tanpa aktivitas).</p><input type="search" id="rwq" placeholder="Cari nama, peran, atau perusahaan…" style="margin:6px 0 10px"><div id="rwl">' + loadingHtml() + '</div></div>' : '') +
       '</div>';
     $('#dk', v).onchange = function (e) { App.setDark(e.target.checked); };
-    if ($('#lo', v)) $('#lo', v).onclick = function () { confirmDlg('Keluar dari PSCorp di perangkat ini?', 'Keluar').then(function (ok) { if (ok) App.logout(); }); };
+    if ($('#lo', v)) $('#lo', v).onclick = function () {
+      var n = Outbox.pending();
+      confirmDlg(n ? 'Masih ada ' + n + ' perintah/unggahan yang belum terkirim. Keluar sekarang akan MEMBATALKANNYA. Lanjutkan?' : 'Keluar dari PSCorp di perangkat ini?', n ? 'Keluar & batalkan' : 'Keluar').then(function (ok) { if (ok) App.logout(); });
+    };
+    DocCache.usage().then(function (u) {
+      var x = $('#dcu', v); if (!x) return;
+      x.innerHTML = '';
+      x.append(document.createTextNode(u.count ? u.count + ' file · ' + fmtSize(u.bytes) + ' ' : 'Belum ada'));
+      if (u.count) x.append(el('button', { class: 'linkbtn', type: 'button', onclick: function () {
+        confirmDlg('Hapus ' + u.count + ' dokumen yang tersimpan di perangkat ini? Dokumen tetap aman di server dan bisa diunduh lagi saat ada sinyal.', 'Hapus').then(function (ok) {
+          if (ok) DocCache.clear().then(function () { DocCache.has = {}; toast('Dokumen offline dihapus', 'ok'); Router.paint(Router.cur); });
+        });
+      } }, 'Kosongkan'));
+    });
+    var qc = el('div', { class: 'card', id: 'qcard', style: 'grid-column:1/-1' });
+    var drawQ = function () {
+      qc.innerHTML = '';
+      var n = Outbox.pending();
+      qc.append(el('div', { class: 'between' }, el('h3', { style: 'margin:0', html: ic('upload', 'sm') + ' Antrean offline' }),
+        n ? el('button', { class: 'btn sm primary', type: 'button', onclick: function () { Outbox.flush(true); toast('Mencoba mengirim…'); } }, 'Kirim sekarang') : null));
+      qc.append(el('p', { class: 'sm muted' }, n ? 'Perintah & unggahan di bawah tersimpan di perangkat dan terkirim otomatis begitu ada sinyal' + (Native.kind === 'android' ? ', termasuk saat aplikasi ditutup' : '') + '.' : 'Semua perintah sudah terkirim.'));
+      Outbox.items().forEach(function (i) {
+        qc.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(i.kind === 'upload' ? 'upload' : 'clock') }),
+          el('div', { class: 'grow' }, el('div', { class: 't' }, i.label),
+            i.kind === 'upload' ? el('div', { class: 'progress', 'data-up': i.opId }, el('i', { style: 'width:' + Math.round((i.p || 0) * 100) + '%' })) : null,
+            el('div', { class: 's' }, fmtDate(i.at, true) + (i.kind === 'upload' ? ' · ' + fmtSize(i.size) : '') + (i.err && i.err !== 'Menunggu sinyal' ? ' · ' + i.err : ''))),
+          el('span', { class: 'st st-Menunggu up-st' }, Outbox.stateText(i)),
+          el('button', { class: 'iconbtn danger', type: 'button', title: 'Batalkan', html: ic('x', 'sm'), onclick: function () {
+            confirmDlg('Batalkan "' + i.label + '"? Perintah ini tidak akan dikirim.', 'Batalkan').then(function (ok) { if (ok) { Outbox.cancel(i.opId); drawQ(); } });
+          } })));
+      });
+      if (Outbox.failed.length) {
+        qc.append(el('div', { class: 'between mt' }, el('b', { class: 'sm' }, 'Gagal terkirim'), el('button', { class: 'linkbtn', type: 'button', onclick: function () { Outbox.clearFailed(); drawQ(); } }, 'Bersihkan')));
+        Outbox.failed.slice().reverse().forEach(function (f) { qc.append(el('div', { class: 'sm', style: 'padding:6px 0;border-bottom:1px solid var(--line2)' }, el('b', null, f.label), ' — ', el('span', { class: 'muted' }, f.err + ' · ' + fmtDate(f.at, true)))); });
+      }
+    };
+    drawQ(); qc._draw = drawQ;
+    $('.grid2', v).append(qc);
+    if (!PageAccount._qb) { PageAccount._qb = true; Bus.on('outbox', function () { var q = $('#qcard'); if (q && q._draw) q._draw(); }); }
     if ($('#rx', v)) $('#rx', v).onclick = function (e) { busy(e.currentTarget, true); Remote.stop(); };
     if ($('#rw', v)) {
       var all = [], box = $('#rwl', v);

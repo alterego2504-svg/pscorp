@@ -23,7 +23,9 @@ const SHEETS = {
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],
-  Logs: ['ts', 'userId', 'action', 'detail']
+  Logs: ['ts', 'userId', 'action', 'detail'],
+  Ops: ['opId', 'userId', 'result', 'createdAt'],
+  Uploads: ['id', 'userId', 'data', 'createdAt']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -58,7 +60,13 @@ function ss_() {
 }
 
 function sheet_(name) {
-  const sh = ss_().getSheetByName(name);
+  let sh = ss_().getSheetByName(name);
+  if (!sh && SHEETS[name]) {
+    // tabel baru dari pembaruan aplikasi: dibuat otomatis tanpa perlu menjalankan setup() lagi
+    sh = ss_().insertSheet(name);
+    sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
+    sh.setFrozenRows(1);
+  }
   if (!sh) throw new Error('Sheet ' + name + ' tidak ditemukan. Jalankan setup() lagi.');
   return sh;
 }
@@ -161,9 +169,17 @@ function update_(name, obj) {
 }
 
 function deleteRows_(name, rows) {
-  rows.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; })
-    .forEach(function (r) { sheet_(name).deleteRow(r); });
-  bust_(name);
+  // hapus per blok baris berurutan (jauh lebih cepat daripada satu per satu)
+  const nums = rows.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
+  const sh = sheet_(name);
+  let i = 0;
+  while (i < nums.length) {
+    let j = i;
+    while (j + 1 < nums.length && nums[j + 1] === nums[j] - 1) j++;
+    sh.deleteRows(nums[j], j - i + 1);
+    i = j + 1;
+  }
+  if (nums.length) bust_(name);
 }
 
 function findBy_(name, key, val) {
@@ -187,7 +203,7 @@ function uid_(prefix) {
 
 function withLock_(fn) {
   const lock = LockService.getScriptLock();
-  lock.waitLock(25000);
+  try { lock.waitLock(25000); } catch (e) { throw err_('Server sedang sibuk, coba lagi sebentar', 'BUSY'); }
   try { return fn(); } finally { lock.releaseLock(); }
 }
 

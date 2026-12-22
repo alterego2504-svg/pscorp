@@ -257,19 +257,7 @@ function uploadFile(item, target, onProgress) {
   });
 }
 
-/** Unduh dokumen (per potongan dari GAS) lalu simpan/buka. */
-function downloadDoc(doc, btn) {
-  busy(btn, true);
-  var parts = [], name = doc.name, mime = doc.mime;
-  function step(off) {
-    return API.call('file.read', { docId: doc.id, offset: off }).then(function (r) {
-      parts.push(r.data); name = r.name; mime = r.mime;
-      if (r.next != null) { if (btn) btn.innerHTML = Math.round(r.next / r.size * 100) + '%'; return step(r.next); }
-    });
-  }
-  return step(0).then(function () { return saveB64Parts(parts, name, mime); }).catch(function (e) { toast(e.message, 'err'); }).finally(function () { busy(btn, false); });
-}
-
+/* downloadDoc ada di offline.js (memakai salinan offline bila ada) */
 function saveB64Parts(parts, name, mime) {
   if (Native.available) return Native.call('saveFile', { name: name, mime: mime, parts: parts }).then(function (p) { toast('Tersimpan: ' + (p || name), 'ok'); });
   var bytes = parts.map(function (b) { var s = atob(b), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; });

@@ -73,7 +73,7 @@ var App = {
   loggedIn: function (r) {
     S.token = r.token; LS.set('token', r.token);
     if (Native.available) Native.call('token.set', { token: r.token }).catch(function () {});
-    LS.del('outbox'); Outbox.q = [];
+    Outbox.adopt(r.user.id);
     DB = emptyDb(); DB.uid = r.user.id; DB.me = r.user; LS.set('db', DB);
     Router.reset();
     $('#views').innerHTML = '';
@@ -87,7 +87,7 @@ var App = {
   switchTo: function (token, user, opt) {
     opt = opt || {};
     S.token = token; LS.set('token', token);
-    LS.del('outbox'); Outbox.q = [];
+    Outbox.adopt(user.id);
     DB = opt.db || emptyDb(); DB.uid = user.id; DB.me = user; LS.set('db', DB);
     Router.reset();
     $('#views').innerHTML = '';
@@ -102,7 +102,9 @@ var App = {
   },
   logoutLocal: function (expired) {
     if (!S.token) return;
-    S.token = null; LS.del('token'); LS.del('home'); LS.del('db_home'); Lock.hide(); LS.del('db'); LS.del('outbox'); Outbox.q = [];
+    S.token = null; LS.del('token'); LS.del('home'); LS.del('db_home'); Lock.hide(); LS.del('db');
+    // sesi kedaluwarsa: antrean disimpan & dilanjutkan bila pengguna yang sama login lagi
+    if (!expired) { Outbox.q = []; Outbox.map = {}; Outbox.failed = []; Outbox.save(); IDB.clear('files').catch(function () {}); }
     Object.keys(localStorage).forEach(function (k) { if (/^ps_(det|so)_/.test(k)) localStorage.removeItem(k); });
     if (Native.available) Native.call('token.clear').catch(function () {});
     var cfg = DB.cfg; DB = emptyDb(); DB.cfg = cfg;
@@ -125,6 +127,8 @@ var Remote = {
     });
   },
   stop: function () {
+    if (Outbox.pending()) return confirmDlg('Masih ada ' + Outbox.pending() + ' perintah atas nama ' + DB.me.name + ' yang belum terkirim. Keluar sekarang akan membatalkannya.', 'Keluar & batalkan')
+      .then(function (ok) { if (ok) { Outbox.q = []; Outbox.save(); return Remote.stop(); } });
     var tok = S.token;
     return API.post({ action: 'remote.stop', token: tok, payload: {}, meta: meta() }).catch(function () {}).then(function () { return Remote.back('Kembali ke akun Anda'); });
   },
@@ -186,7 +190,7 @@ $('#btnAvatar').onclick = function () { Router.go('account'); };
       if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render();
       Bumper.done();
       Sync.run(!DB.since).catch(function (e) { if (!e.network) console.warn(e); });
-      Outbox.flush();
+      Outbox.pullNative().then(function () { Outbox.flush(true); });
     } else if (S.token) {
       // token ada tapi cache kosong (mis. dipulihkan dari penyimpanan native): bumper tetap tampil sampai data siap
       Sync.run(true).then(function () { if (!startPath || startPath === 'login') Router.go(App.home()); else Router.render(); Bumper.done(); })

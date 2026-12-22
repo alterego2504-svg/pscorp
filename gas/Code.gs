@@ -29,6 +29,7 @@ function routes_() {
     'upload.start': { roles: R_ALL, fn: hUploadStart_ },
     'upload.chunk': { roles: R_ALL, fn: hUploadChunk_ },
     'upload.commit': { roles: R_ALL, fn: hUploadCommit_ },
+    'upload.status': { roles: R_ALL, fn: hUploadStatus_ },
     'doc.delete': { roles: R_REQ, fn: hDocDelete_ },
     'file.read': { roles: R_ALL, fn: hFileRead_ },
 
@@ -190,11 +191,39 @@ function hLogs_() {
 }
 
 /** Pemicu harian: siklus kedaluwarsa → Tidak Aktif, bersihkan sesi lama & notifikasi > 90 hari. */
+/** Log lebih tua dari 6 bulan dipindah ke Spreadsheet arsip terpisah ("PSCorp - Arsip Log"). */
+function archiveLogs_(before) {
+  const sh = sheet_('Logs'), n = sh.getLastRow() - 1;
+  if (n < 1) return 0;
+  const vals = sh.getRange(2, 1, n, 4).getValues();
+  let k = 0;
+  while (k < vals.length && Number(vals[k][0]) < before) k++;   // log ditulis berurutan waktu
+  if (!k) return 0;
+  const props = PropertiesService.getScriptProperties();
+  let id = props.getProperty('LOG_ARCHIVE_ID'), arc = null;
+  try { arc = id ? SpreadsheetApp.openById(id) : null; } catch (e) { arc = null; }
+  if (!arc) {
+    arc = SpreadsheetApp.create('PSCorp - Arsip Log');
+    try { const db = DriveApp.getFileById(ss_().getId()).getParents(); if (db.hasNext()) DriveApp.getFileById(arc.getId()).moveTo(db.next()); } catch (e) { /* tetap di My Drive */ }
+    const s0 = arc.getSheets()[0];
+    s0.setName('Logs');
+    s0.getRange(1, 1, 1, 4).setValues([SHEETS.Logs]);
+    props.setProperty('LOG_ARCHIVE_ID', arc.getId());
+  }
+  const as = arc.getSheetByName('Logs') || arc.getSheets()[0];
+  as.getRange(as.getLastRow() + 1, 1, k, 4).setValues(vals.slice(0, k));
+  sh.deleteRows(2, k);
+  return k;
+}
+
 function daily() {
   expireCycles_(true);
   withLock_(function () {
     const now = Date.now();
     deleteRows_('Sessions', readAll_('Sessions').filter(function (s) { return isTrue_(s.revoked) || Number(s.expiresAt) < now - 864e5; }));
     deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return Number(n.createdAt) < now - 90 * 864e5; }));
+    deleteRows_('Ops', readAll_('Ops').filter(function (o) { return Number(o.createdAt) < now - 30 * 864e5; }));
+    deleteRows_('Uploads', readAll_('Uploads').filter(function (o) { return Number(o.createdAt) < now - 8 * 864e5; }));
   });
+  try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); }
 }

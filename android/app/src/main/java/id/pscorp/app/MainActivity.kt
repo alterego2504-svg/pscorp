@@ -114,6 +114,20 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() { super.onResume(); if (::bridge.isInitialized) bridge.emit("resume", "") }
 
+    /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */
+    override fun onStart() {
+        super.onStart()
+        OutboxWorker.cancel(this)
+        if (::bridge.isInitialized) bridge.emit("fg", "")
+    }
+
+    /** Aplikasi ke latar belakang: antrean yang tersisa dikirim oleh WorkManager begitu ada sinyal. */
+    override fun onStop() {
+        super.onStop()
+        if (::bridge.isInitialized) bridge.emit("bg", "")
+        OutboxWorker.schedule(this)
+    }
+
     override fun onDestroy() { super.onDestroy(); instance = null }
 
     companion object {

@@ -171,6 +171,24 @@ public class MainForm : Form
                     break;
                 }
                 case "upload": Reply(id, new JsonObject { ["fileId"] = await UploadAsync(id, a) }); break;
+                case "stage":
+                {
+                    // salinan file unggahan di folder aplikasi, agar tetap bisa diunggah walau file asli dipindah
+                    var safe = new string((a["id"]!.GetValue<string>()).Where(char.IsLetterOrDigit).ToArray());
+                    var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSCorp", "outbox");
+                    Directory.CreateDirectory(dir);
+                    var dst = Path.Combine(dir, safe);
+                    await Task.Run(() => File.Copy(a["ref"]!.GetValue<string>(), dst, true));
+                    Reply(id, new JsonObject { ["ref"] = dst });
+                    break;
+                }
+                case "unstage":
+                {
+                    var safe = new string((a["id"]?.GetValue<string>() ?? "").Where(char.IsLetterOrDigit).ToArray());
+                    if (safe.Length > 0) try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSCorp", "outbox", safe)); } catch { }
+                    Reply(id, true);
+                    break;
+                }
                 case "saveFile": Reply(id, SaveFile(a)); break;
                 case "openExternal": OpenExternal(a["url"]?.GetValue<string>()); Reply(id, true); break;
                 default: Fail(id, "Perintah tidak dikenal"); break;
@@ -187,9 +205,33 @@ public class MainForm : Form
         long total = a["size"]!.GetValue<long>();
         int chunk = a["chunk"]?.GetValue<int>() ?? 4 * 1024 * 1024;
         var mime = a["mime"]?.GetValue<string>() ?? "application/octet-stream";
-        using var fs = File.OpenRead(path);
-        var buf = new byte[chunk];
         long offset = 0;
+        if (a["resume"]?.GetValue<bool>() == true)
+        {
+            // lanjutkan dari byte terakhir yang diterima Drive (sinyal sempat putus)
+            using var probe = new ByteArrayContent(Array.Empty<byte>());
+            probe.Headers.ContentRange = new ContentRangeHeaderValue(total);
+            using var st = await http.PutAsync(session, probe);
+            var sc = (int)st.StatusCode;
+            if (sc == 200 || sc == 201)
+            {
+                Progress(id, 1);
+                using var d0 = JsonDocument.Parse(await st.Content.ReadAsStringAsync());
+                return d0.RootElement.GetProperty("id").GetString();
+            }
+            if (sc == 308)
+            {
+                if (st.Headers.TryGetValues("Range", out var rv))
+                {
+                    var r0 = rv.FirstOrDefault() ?? "";
+                    if (long.TryParse(r0.Substring(r0.LastIndexOf('-') + 1), out var last)) offset = last + 1;
+                }
+            }
+            else throw new Exception("HTTP " + sc);
+        }
+        using var fs = File.OpenRead(path);
+        fs.Seek(offset, SeekOrigin.Begin);
+        var buf = new byte[chunk];
         while (offset < total)
         {
             int n = 0, r;
