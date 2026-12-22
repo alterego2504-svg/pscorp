@@ -75,6 +75,8 @@ public class MainForm : Form
         var core = web.CoreWebView2;
         core.Settings.AreDevToolsEnabled = false;
         core.Settings.IsStatusBarEnabled = false;
+        core.Settings.IsZoomControlEnabled = false;   // kunci zoom Ctrl+roda / Ctrl +/-
+        core.Settings.IsPinchZoomEnabled = false;     // kunci zoom cubit (touchpad/layar sentuh)
         core.Settings.UserAgent += " PSCorpWindows/" + Application.ProductVersion;
         core.SetVirtualHostNameToFolderMapping(AppConfig.Host, Ui.Folder(), CoreWebView2HostResourceAccessKind.Allow);
         core.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };

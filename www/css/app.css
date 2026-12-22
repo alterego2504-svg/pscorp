@@ -422,3 +422,25 @@ body.remote main#views{padding-top:calc(var(--top) + 64px)}
 .off-badge{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#15803d;background:rgba(21,128,61,.1);border-radius:999px;padding:3px 8px;flex:none}
 .linkbtn{border:0;background:none;color:var(--navy);font-weight:700;cursor:pointer;padding:0 4px;text-decoration:underline}
 html.dark .linkbtn{color:#8fb4e6}
+
+/* ---------- menu ikon saja (Des 2026) ---------- */
+html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
+:root{--bottom:60px}
+.bottomnav a{gap:0}
+.bottomnav a svg{width:24px;height:24px}
+.bottomnav a .badge{top:6px;right:calc(50% - 22px)}
+@media(min-width:980px){
+  .topnav{margin-left:0;margin-right:4px;gap:4px}
+  .topnav a{padding:0;width:42px;height:42px;justify-content:center;border-radius:12px;color:var(--muted)}
+  .topnav a:hover{background:var(--bg2);color:var(--text)}
+  .topnav a.on{color:var(--navy)}
+  .topnav a .badge{top:-3px;right:-4px}
+}
+
+/* ---------- foto profil ---------- */
+.avatar{overflow:hidden;padding:0}
+.avatar .av-img{width:100%;height:100%;object-fit:cover;display:block}
+.av-edit{position:relative;flex:none}
+.avatar.big{width:68px;height:68px;font-size:22px;display:grid;place-items:center}
+.av-cam{position:absolute;right:-2px;bottom:-2px;width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;display:grid;place-items:center;border:2px solid var(--card);pointer-events:none}
+.av-cam svg{width:13px;height:13px}

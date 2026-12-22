@@ -36,7 +36,7 @@ function requestOut_(r) {
     clientName: r.clientName, createdBy: r.createdBy, createdByName: r.createdByName, jenis: r.jenis,
     summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: normResult_(r.checkResult), dirApproved: isTrue_(r.dirApproved),
     emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
-    createdAt: r.createdAt, updatedAt: r.updatedAt
+    createdAt: r.createdAt, updatedAt: r.updatedAt, archiveState: r.archiveState || '', archiveLabel: r.archiveLabel || '', archivedAt: r.archivedAt || ''
   };
 }
 

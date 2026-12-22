@@ -64,6 +64,8 @@ class MainActivity : AppCompatActivity() {
             .build()
 
         with(web.settings) {
+            // kunci zoom (cubit/tombol) & ukuran teks tetap seperti rancangan
+            setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false; textZoom = 100
             javaScriptEnabled = true
             domStorageEnabled = true
             databaseEnabled = true

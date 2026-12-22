@@ -82,6 +82,8 @@ var PageRequest = {
     lay.append(A, B); v.append(lay);
     // data pengajuan
     var ans = d.answers || [];
+    if (d.archiveState === 'diarsip') A.append(el('div', { class: 'note mt', html: ic('hdd', 'sm') + ' <b>Berkas diarsipkan ke harddisk</b> (label: ' + esc(d.archiveLabel) + ', ' + fmtDate(d.archivedAt) + '). Data & riwayat tetap tersedia; dokumen hubungi Superadmin.' }));
+    else if (d.archiveState === 'siap') A.append(el('div', { class: 'note mt', html: ic('archive', 'sm') + ' Berkas sedang disiapkan untuk backup ke harddisk.' }));
     A.append(el('div', { class: 'card' }, el('h3', null, 'Data pengajuan'),
       el('div', { class: 'list' },
         el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('user') }), el('div', null, el('div', { class: 't' }, d.createdByName), el('div', { class: 's' }, d.companyName || (comp(d.companyId) || {}).name || ''))),
@@ -124,9 +126,12 @@ var PageRequest = {
     var items = clone(d.checklist || []).map(function (i) { if (i.received === undefined) i.received = !!i.status; return i; });
     var cnt = el('span', { class: 'muted' });
     var recount = function () { cnt.textContent = items.filter(function (i) { return i.received; }).length + ' dari ' + items.length + ' diterima'; };
-    var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Checklist pemeriksaan'), cnt));
+    // pihak pengaju (Unit Usaha) cukup melihat & mengunduh Surat Formulir Checklist; pemeriksaan dikerjakan Unit Kerja
+    var reqSide = ['marketing', 'admin_uu', 'dir_uu'].indexOf(role()) >= 0;
+    var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, reqSide ? 'Surat Formulir Checklist' : 'Checklist pemeriksaan'), reqSide ? null : cnt));
     recount();
-    items.forEach(function (it) {
+    if (reqSide && !(d.checklists || []).length) ck.append(el('p', { class: 'muted', style: 'margin:10px 0 0' }, d.checkDone ? 'Surat belum tersedia.' : 'Berkas sedang diperiksa oleh unit kerja. Surat akan tersedia di sini setelah pemeriksaan selesai.'));
+    if (!reqSide) items.forEach(function (it) {
       var stTxt = function () { return it.received ? ((CK_ST.find(function (x) { return x[0] === it.status; }) || [0, 'Diterima'])[1]) : 'Belum diterima'; };
       if (can.check) {
         var sel = el('select', { 'aria-label': 'Status ' + it.label, onchange: function (e) { it.status = e.target.value; } }, el('option', { value: '' }, '— Status —'),
@@ -148,7 +153,7 @@ var PageRequest = {
           el('span', { html: (it.received || d.checkDone) ? stChip(tone, stTxt()) : '<span class="muted sm">Belum diperiksa</span>' })));
       }
     });
-    if (!items.length) ck.append(el('p', { class: 'muted' }, 'Tidak ada daftar persyaratan untuk layanan ini.'));
+    if (!items.length && !reqSide) ck.append(el('p', { class: 'muted' }, 'Tidak ada daftar persyaratan untuk layanan ini.'));
     if (can.check) {
       ck.append(el('div', { class: 'row mt' },
         el('button', { class: 'btn soft', type: 'button', onclick: function () { act('check.save', { items: items }, null, 'Checklist disimpan'); } }, 'Simpan'),
@@ -187,6 +192,7 @@ var PageRequest = {
       dl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
         el('div', { class: 'grow' }, el('div', { class: 't' }, x.name), el('div', { class: 's' }, (x.kind === 'susulan' ? 'Susulan · ' : '') + fmtSize(x.size) + ' · ' + x.uploadedByName + ' · ' + fmtDate(x.createdAt))),
         DocCache.has[x.id] ? el('span', { class: 'off-badge', title: 'Tersimpan di perangkat, bisa dibuka tanpa sinyal' }, 'offline') : null,
+        x.archived && !DocCache.has[x.id] ? el('span', { class: 'st st-Menunggu', title: 'Sudah dipindah ke harddisk backup' }, x.archived) :
         el('button', { class: 'iconbtn', type: 'button', html: ic('download', 'sm'), onclick: function (e) { downloadDoc(x, e.currentTarget); } })));
     });
     Outbox.uploadsFor('request', d.id).forEach(function (u) {
@@ -430,10 +436,13 @@ var PageNotif = {
 var PageAccount = {
   render: function (v) {
     var u = DB.me || {};
-    var plat = { android: 'Aplikasi Android', windows: 'Aplikasi Windows', web: 'Browser / PWA' }[S.platform] || S.platform;
-    v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="avatar" style="width:64px;height:64px;font-size:22px;display:grid;place-items:center">' + esc(initials(u.name)) + '</div>' +
+    var plat = esc(deviceLabel());
+    var build = /^\d{9,}$/.test(String(CFG.UI_VERSION)) ? 'build ' + fmtDate(Number(CFG.UI_VERSION) * 1000, true) : 'build ' + esc(CFG.UI_VERSION || '-');
+    v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="av-edit">' +
+      '<button type="button" class="avatar big" id="avb" title="' + (u.remote ? 'Foto profil' : 'Ganti foto profil') + '">' + avatarHtml(u.name, DB.photo) + '</button>' +
+      (u.remote ? '' : '<span class="av-cam" aria-hidden="true">' + ic('camera', 'sm') + '</span>') + '</div>' +
       '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
-      '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi UI</dt><dd>' + esc(CFG.UI_VERSION || '-') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
+      '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '">' + APP_VERSION + ' <span class="muted xs">(' + build + ')</span></dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
       '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd></dl>' +
       '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
       '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
@@ -487,6 +496,22 @@ var PageAccount = {
     drawQ(); qc._draw = drawQ;
     $('.grid2', v).append(qc);
     if (!PageAccount._qb) { PageAccount._qb = true; Bus.on('outbox', function () { var q = $('#qcard'); if (q && q._draw) q._draw(); }); }
+    if (!u.remote) $('#avb', v).onclick = function () {
+      var b = this;
+      var inp = el('input', { type: 'file', accept: 'image/*', style: 'display:none', onchange: function () {
+        var f = inp.files[0]; inp.remove(); if (!f) return;
+        busy(b, true);
+        var tryAt = function (sz) { return compressImage(f, sz, 0.82, 'image/webp').then(function (u2) { return u2.length > 38000 && sz > 96 ? tryAt(sz - 48) : u2; }); };
+        tryAt(256).then(function (data) { return API.call('profile.photo', { data: data }); }).then(function (r) {
+          DB.photo = r.photo; saveDb(); App.header && App.header(); $('#btnAvatar').innerHTML = avatarHtml(DB.me.name, DB.photo); Router.paint(Router.cur); toast('Foto profil diperbarui', 'ok');
+        }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk mengganti foto profil' : e.message, 'err'); }).finally(function () { busy(b, false); });
+      } });
+      if (DB.photo) {
+        modal({ mini: true, title: 'Foto profil', body: el('p', { class: 'cmsg' }, 'Ganti foto atau hapus foto profil Anda?'), actions: [
+          { label: 'Hapus foto', onClick: function (c) { c(); API.call('profile.photo', { data: '' }).then(function () { DB.photo = ''; saveDb(); $('#btnAvatar').innerHTML = avatarHtml(DB.me.name, ''); Router.paint(Router.cur); toast('Foto profil dihapus', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); } },
+          { label: 'Ganti foto', cls: 'primary', onClick: function (c) { c(); document.body.append(inp); inp.click(); } }] });
+      } else { document.body.append(inp); inp.click(); }
+    };
     if ($('#rx', v)) $('#rx', v).onclick = function (e) { busy(e.currentTarget, true); Remote.stop(); };
     if ($('#rw', v)) {
       var all = [], box = $('#rwl', v);
@@ -495,7 +520,7 @@ var PageAccount = {
         var list = all.filter(function (t) { return !q || (t.name + ' ' + t.username + ' ' + t.roleLabel + ' ' + t.companyName).toLowerCase().indexOf(q) >= 0; });
         box.innerHTML = list.length ? '' : '<p class="muted">Tidak ada akun.</p>';
         list.slice(0, 80).forEach(function (t) {
-          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:13px;border-width:2px' }, initials(t.name)),
+          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:13px;border-width:2px', html: avatarHtml(t.name, t.photo) }),
             el('div', { class: 'grow' }, el('div', { class: 't' }, t.name), el('div', { class: 's' }, t.roleLabel + ' · ' + (t.companyName || '-') + (t.remoteBy && !t.remoteMine ? ' · sedang dibuka ' + t.remoteBy : ''))),
             el('button', { class: 'btn sm ' + (t.remoteMine ? 'primary' : 'soft'), type: 'button', disabled: !!(t.remoteBy && !t.remoteMine), onclick: function (e) {
               var b = e.currentTarget;

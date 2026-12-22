@@ -57,6 +57,11 @@ function routes_() {
     'settings.get': { roles: R_SUPER, fn: hSettingsGet_ },
     'settings.save': { roles: R_SUPER, fn: hSettingsSave_ },
     'logs.list': { roles: R_SUPER, fn: hLogs_ },
+    'archive.list': { roles: R_SUPER, fn: hArchiveList_ },
+    'archive.prepare': { roles: R_SUPER, fn: hArchivePrepare_ },
+    'archive.done': { roles: R_SUPER, fn: hArchiveDone_ },
+    'archive.undo': { roles: R_SUPER, fn: hArchiveUndo_ },
+    'profile.photo': { roles: R_ALL, fn: hProfilePhoto_ },
     'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
     'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
@@ -133,6 +138,7 @@ function hSync_(p, ctx) {
   try { expireCycles_(false); } catch (e) { console.warn(e); }
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
+  if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Companies')) out.companies = publicCompanies_();
   if (changed('Categories')) out.categories = categories_();
   if (changed('Services')) out.services = servicesFor_(u);
@@ -169,7 +175,7 @@ function hSettingsGet_() {
 function hSettingsSave_(p, ctx) {
   const obj = {};
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined && k !== 'appLogo') obj[k] = String(p[k]).slice(0, 1000); });
-  ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
+  ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays', 'archiveYears'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
   if (obj.pollSeconds !== undefined) obj.pollSeconds = Math.max(20, obj.pollSeconds);
   if (obj.uploadMaxMB !== undefined) obj.uploadMaxMB = Math.min(Math.max(obj.uploadMaxMB, 1), 500);
   if (obj.sessionDays !== undefined) obj.sessionDays = Math.min(Math.max(obj.sessionDays, 1), 365);
@@ -226,4 +232,5 @@ function daily() {
     deleteRows_('Uploads', readAll_('Uploads').filter(function (o) { return Number(o.createdAt) < now - 8 * 864e5; }));
   });
   try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); }
+  try { archiveReminder_(); } catch (e) { console.warn(e); }
 }

@@ -502,7 +502,7 @@ var PageSettings = {
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
-        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number']];
+        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number']];
       var logo = s.appLogo || '';
       sb.innerHTML = '';
       var form = el('form', { class: 'card' }, el('div', { class: 'grid2' }, F.map(function (f) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f[1]), el('input', { name: f[0], type: f[2], value: s[f[0]] })); })),
@@ -551,5 +551,93 @@ var PageSettings = {
       sb.innerHTML = '<div class="card scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>' +
         list.map(function (l) { return '<tr><td class="sm">' + fmtDate(l.ts, true) + '</td><td>' + esc(l.user) + '</td><td><code class="k">' + esc(l.action) + '</code></td><td class="sm">' + esc(l.detail) + '</td></tr>'; }).join('') + '</tbody></table></div>';
     }).catch(fail);
+  }
+};
+
+
+/* ================= Arsip (backup ke harddisk) — Superadmin ================= */
+var PageArchive = {
+  st: { tab: 'eligible', sel: {}, data: null, q: '' },
+  render: function (v) {
+    var st = PageArchive.st;
+    v.innerHTML = '<div class="head"><h2>Arsip</h2></div>' + loadingHtml();
+    API.call('archive.list').then(function (d) { st.data = d; PageArchive.draw(v); }).catch(function (e) { v.innerHTML = emptyHtml('alert', e.network ? 'Menu Arsip butuh sinyal.' : e.message); });
+  },
+  draw: function (v) {
+    var st = PageArchive.st, d = st.data;
+    var tabs = [['eligible', 'Layak diarsip', d.eligible], ['ready', 'Siap backup', d.ready], ['archived', 'Sudah diarsip', d.archived]];
+    var list = (tabs.find(function (t) { return t[0] === st.tab; }) || tabs[0])[2];
+    var q = st.q.toLowerCase();
+    var rows = list.filter(function (r) { return !q || (r.code + ' ' + r.clientName + ' ' + r.serviceName + ' ' + r.unit + ' ' + r.archiveLabel).toLowerCase().indexOf(q) >= 0; });
+    var selIds = function () { return rows.filter(function (r) { return st.sel[r.id]; }).map(function (r) { return r.id; }); };
+    var selSize = function () { return rows.filter(function (r) { return st.sel[r.id]; }).reduce(function (a, r) { return a + r.size; }, 0); };
+    v.innerHTML = '';
+    v.append(el('div', { class: 'head' }, el('h2', null, 'Arsip'), el('div', { class: 'grow' }), el('button', { class: 'btn soft sm', type: 'button', html: ic('refresh', 'sm') + ' Muat ulang', onclick: function () { st.sel = {}; PageArchive.render(v); } })));
+    v.append(el('div', { class: 'chips' }, tabs.map(function (t) {
+      return el('button', { type: 'button', class: 'chip' + (st.tab === t[0] ? ' on' : ''), onclick: function () { st.tab = t[0]; st.sel = {}; PageArchive.draw(v); } }, t[1] + ' (' + t[2].length + ')');
+    })));
+    var info = {
+      eligible: 'Pengajuan Tidak Aktif / Ditolak / Dibatalkan (lebih dari 30 hari), atau yang lebih dari ' + d.years + ' tahun dan sudah tidak berjalan. Pilih lalu pindahkan ke folder "Siap Backup".',
+      ready: 'File sudah dipindah ke folder "PSCorp - Siap Backup" (per unit / tahun / klien / kode, lengkap dengan INFO.txt). Unduh folder itu ke harddisk lewat Google Drive, lalu tandai "Sudah dibackup" agar ruang Drive kembali.',
+      archived: 'File sudah ada di harddisk dan dihapus dari Drive. Data pengajuan, riwayat, dan surat checklist tetap ada di aplikasi.'
+    }[st.tab];
+    var card = el('div', { class: 'card' }, el('p', { class: 'sm muted', style: 'margin-top:0' }, info));
+    if (st.tab === 'ready' && d.folderUrl) card.append(el('a', { class: 'btn soft sm mb', href: d.folderUrl, target: '_blank', rel: 'noopener', html: ic('folder', 'sm') + ' Buka folder Siap Backup di Google Drive',
+      onclick: function (e) { if (Native.available) { e.preventDefault(); Native.call('openExternal', { url: d.folderUrl }); } } }));
+    card.append(el('input', { type: 'search', placeholder: 'Cari kode, klien, layanan, unit…', value: st.q, style: 'margin:4px 0 10px', oninput: function (e) { st.q = e.target.value; PageArchive.draw(v); var x = $('input[type=search]', v); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } } }));
+    var bar = el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-bottom:6px' });
+    var cnt = el('span', { class: 'muted sm grow' });
+    var upd = function () { var n = selIds().length; cnt.textContent = n ? n + ' dipilih · ' + fmtSize(selSize()) : rows.length + ' pengajuan · ' + fmtSize(rows.reduce(function (a, r) { return a + r.size; }, 0)); };
+    if (st.tab !== 'archived' && rows.length) bar.append(el('label', { class: 'opt', style: 'margin:0' }, el('input', { type: 'checkbox', onchange: function (e) { rows.forEach(function (r) { st.sel[r.id] = e.target.checked; }); PageArchive.draw(v); } }), 'Pilih semua'));
+    bar.append(cnt);
+    var run = function (action, extra, okMsg) {
+      var ids = selIds(); if (!ids.length) return toast('Pilih pengajuan dulu', 'err');
+      var total = ids.length, doneN = 0;
+      var prog = el('div', { class: 'note mt' }, 'Memproses 0 / ' + total + '…');
+      card.append(prog);
+      var step = function (left) {
+        return API.call(action, Object.assign({ ids: left }, extra || {})).then(function (r) {
+          doneN += (r.done || []).length; prog.textContent = 'Memproses ' + doneN + ' / ' + total + '…';
+          if (r.left && r.left.length) return step(r.left);
+        });
+      };
+      step(ids).then(function () { toast(okMsg + ' (' + doneN + ')', 'ok'); st.sel = {}; PageArchive.render(v); })
+        .catch(function (e) { prog.remove(); toast(e.network ? 'Butuh sinyal untuk memproses arsip' : e.message, 'err'); });
+    };
+    if (st.tab === 'eligible' && rows.length) bar.append(el('button', { class: 'btn primary sm', type: 'button', html: ic('archive', 'sm') + ' Pindahkan ke Siap Backup', onclick: function () {
+      if (!selIds().length) return toast('Pilih pengajuan dulu', 'err');
+      confirmDlg('Pindahkan file ' + selIds().length + ' pengajuan (' + fmtSize(selSize()) + ') ke folder "Siap Backup"? Selama di sana, dokumen masih bisa diunduh dari aplikasi.', 'Pindahkan', { danger: false })
+        .then(function (ok) { if (ok) run('archive.prepare', null, 'Dipindah ke Siap Backup'); });
+    } }));
+    if (st.tab === 'ready' && rows.length) {
+      bar.append(el('button', { class: 'btn sm', type: 'button', onclick: function () {
+        if (!selIds().length) return toast('Pilih pengajuan dulu', 'err');
+        confirmDlg('Kembalikan file ' + selIds().length + ' pengajuan ke folder unit masing-masing?', 'Kembalikan', { danger: false }).then(function (ok) { if (ok) run('archive.undo', null, 'Dikembalikan'); });
+      } }, 'Kembalikan'));
+      bar.append(el('button', { class: 'btn primary sm', type: 'button', html: ic('hdd', 'sm') + ' Tandai sudah dibackup', onclick: function () {
+        if (!selIds().length) return toast('Pilih pengajuan dulu', 'err');
+        formDlg('Tandai sudah dibackup', [{ key: 'label', label: 'Label harddisk (ditempel di fisik harddisk)', placeholder: 'mis. HDD-01', required: true },
+          { key: 'ok', type: 'checkbox', label: 'Saya sudah memastikan folder Siap Backup tersalin utuh ke harddisk' }], 'Tandai & hapus dari Drive').then(function (r) {
+          if (!r) return;
+          if (!r.ok) return toast('Centang konfirmasi bahwa file sudah tersalin ke harddisk', 'err');
+          confirmDlg('File ' + selIds().length + ' pengajuan (' + fmtSize(selSize()) + ') akan DIHAPUS dari Google Drive (masuk Sampah Drive, terhapus permanen setelah 30 hari). Data & riwayat tetap ada dengan label "' + r.label + '". Lanjutkan?', 'Hapus dari Drive')
+            .then(function (ok) { if (ok) run('archive.done', { label: r.label }, 'Ditandai sudah dibackup'); });
+        });
+      } }));
+    }
+    card.append(bar);
+    var box = el('div', { class: 'list' });
+    rows.slice(0, 300).forEach(function (r) {
+      box.append(el('label', { class: 'li', style: 'cursor:' + (st.tab === 'archived' ? 'default' : 'pointer') },
+        st.tab !== 'archived' ? el('input', { type: 'checkbox', checked: !!st.sel[r.id], style: 'width:20px;height:20px;flex:none', onchange: function (e) { st.sel[r.id] = e.target.checked; upd(); } }) : el('div', { class: 'ic', html: ic('hdd') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, r.clientName + ' · ' + r.serviceName),
+          el('div', { class: 's' }, r.code + ' · ' + r.unit + ' · ' + r.status + ' · ' + fmtDate(r.createdAt) + (st.tab === 'archived' ? ' · ' + r.archiveLabel + ' (' + fmtDate(r.archivedAt) + ')' : ' · ' + r.docs + ' dok · ' + fmtSize(r.size)))),
+        el('a', { class: 'iconbtn', href: '#/req/' + r.id, title: 'Lihat pengajuan', html: ic('right', 'sm'), onclick: function (e) { e.stopPropagation(); } })));
+    });
+    if (!rows.length) box.append(el('p', { class: 'muted' }, 'Tidak ada data.'));
+    if (rows.length > 300) box.append(el('p', { class: 'sm muted' }, 'Menampilkan 300 dari ' + rows.length + ' — gunakan pencarian.'));
+    card.append(box);
+    v.append(card);
+    upd();
   }
 };

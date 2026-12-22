@@ -5,7 +5,7 @@
  * Setiap tindakan tercatat sebagai "Nama (oleh Direktur/Superadmin)".
  */
 const REMOTE_IDLE_MS = 30 * 60 * 1000;     // kunci berakhir sendiri bila 30 menit tidak ada aktivitas
-const REMOTE_BLOCKED = ['auth.changePassword', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save'];
+const REMOTE_BLOCKED = ['auth.changePassword', 'profile.photo', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save'];
 
 function remoteChildren_(companyId) {
   return [companyId].concat(readAll_('Companies').filter(function (c) { return c.parentId === companyId; }).map(function (c) { return c.id; }));
@@ -23,7 +23,7 @@ function hRemoteTargets_(p, ctx) {
   const now = Date.now();
   return readAll_('Users').filter(function (u) { return remoteAllowed_(ctx.user, u); }).map(function (u) {
     const busy = u.remoteBy && Number(u.remoteUntil) > now;
-    return Object.assign(pubUser_(u), { remoteBy: busy ? u.remoteName : '', remoteMine: busy && u.remoteBy === ctx.user.id });
+    return Object.assign(pubUser_(u), { photo: avatarOf_(u.id), remoteBy: busy ? u.remoteName : '', remoteMine: busy && u.remoteBy === ctx.user.id });
   }).sort(function (a, b) { return (a.companyName + a.name).localeCompare(b.companyName + b.name); });
 }
 

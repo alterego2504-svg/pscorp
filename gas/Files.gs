@@ -18,7 +18,7 @@ function stagingFolder_() {
 
 function docOut_(d) {
   return { id: d.id, name: d.name, mime: d.mime, size: Number(d.size) || 0, kind: d.kind, docRequestId: d.docRequestId || '',
-    uploadedByName: d.uploadedByName, createdAt: d.createdAt, requestIds: String(d.requestIds || '').split(',').filter(String) };
+    uploadedByName: d.uploadedByName, createdAt: d.createdAt, archived: d.archived || '', requestIds: String(d.requestIds || '').split(',').filter(String) };
 }
 
 function canSeeDoc_(u, d) {
@@ -186,6 +186,7 @@ function hCartDocs_(p, ctx) {
 function hFileRead_(p, ctx) {
   const d = findBy_('Documents', 'id', p.docId);
   if (!d || !canSeeDoc_(ctx.user, d)) throw err_('Dokumen tidak ditemukan');
+  if (d.archived) throw err_('Dokumen ini sudah dipindah ke harddisk backup (label: ' + d.archived + '). Hubungi Superadmin bila diperlukan.', 'ARCHIVED');
   const size = Number(d.size) || 0, start = Number(p.offset) || 0;
   const end = Math.min(size, start + 3 * 1024 * 1024) - 1;
   const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(d.fileId) + '?alt=media&supportsAllDrives=true', {

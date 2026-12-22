@@ -6,7 +6,7 @@ var NAVS = {
   dir_uk: [['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['layanan', 'Layanan', 'store'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
   admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task']],
-  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['builder', 'Layanan', 'store'], ['settings', 'Pengaturan', 'settings']]
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
 };
 NAVS.admin_uu = NAVS.marketing;
 NAVS.admin_uk = NAVS.dir_uk;
@@ -40,6 +40,7 @@ Router.add(/^builder$/, guard(PageBuilderList, R.builder));
 Router.add(/^builder\/(.+)$/, guard(PageBuilder, R.builder));
 Router.add(/^org$/, guard(PageOrg, R.sup));
 Router.add(/^settings$/, guard(PageSettings, R.sup));
+Router.add(/^archive$/, guard(PageArchive, R.sup));
 
 var App = {
   home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
@@ -51,14 +52,14 @@ var App = {
     var cur = alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
     var html = items.map(function (n) {
-      return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '">' + ic(n[2]) + '<span>' + n[1] + '</span>' + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
+      return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '" title="' + esc(n[1]) + '" aria-label="' + esc(n[1]) + '">' + ic(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
     }).join('');
     $('#bottomnav').innerHTML = html; $('#topnav').innerHTML = html;
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
     $('#greet').textContent = greeting();
     $('#uname').textContent = u.name;
     $('#urole').innerHTML = '<b style="font-size:15px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
-    $('#btnAvatar').textContent = initials(u.name);
+    $('#btnAvatar').innerHTML = avatarHtml(u.name, DB.photo);
     Remote.banner();
     $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
@@ -170,6 +171,12 @@ var Lock = {
   },
   hide: function () { var w = $('#lockScreen'); if (w) w.remove(); if (Lock.t) { clearInterval(Lock.t); Lock.t = null; } }
 };
+
+/* ---------- kunci zoom (cubit, Ctrl+roda, Ctrl +/-) ---------- */
+document.addEventListener('wheel', function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+document.addEventListener('keydown', function (e) { if ((e.ctrlKey || e.metaKey) && ['+', '-', '=', '0', '_'].indexOf(e.key) >= 0) e.preventDefault(); });
+['gesturestart', 'gesturechange'].forEach(function (n) { document.addEventListener(n, function (e) { e.preventDefault(); }, { passive: false }); });
+document.addEventListener('touchmove', function (e) { if (e.touches && e.touches.length > 1) e.preventDefault(); }, { passive: false });
 
 /** Mode gelap (diatur dari halaman Akun). */
 App.setDark = function (dark) {

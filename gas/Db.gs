@@ -14,8 +14,9 @@ const SHEETS = {
   Clients: ['id', 'companyId', 'name', 'address', 'createdAt'],
   Carts: ['userId', 'data', 'updatedAt'],
   Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
-    'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt'],
-  Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt'],
+    'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt',
+    'archiveState', 'archiveLabel', 'archivedAt'],
+  Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt', 'archived'],
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
@@ -25,7 +26,8 @@ const SHEETS = {
   Settings: ['key', 'value'],
   Logs: ['ts', 'userId', 'action', 'detail'],
   Ops: ['opId', 'userId', 'result', 'createdAt'],
-  Uploads: ['id', 'userId', 'data', 'createdAt']
+  Uploads: ['id', 'userId', 'data', 'createdAt'],
+  Avatars: ['userId', 'data', 'updatedAt']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -94,7 +96,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients'];
+  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars'];
 
 function bust_(name) {
   delete _mem[name];
@@ -221,6 +223,7 @@ const DEFAULT_SETTINGS = {
   sessionDays: 60,
   maxSessions: 3,
   pollSeconds: 60,
+  archiveYears: 3,
   uploadMaxMB: 200,
   dueSoonDays: 30
 };
