@@ -14,7 +14,7 @@ function setup() {
   if (!ss) ss = SpreadsheetApp.create('DB - PSCorp');
   props.setProperty('DB_ID', ss.getId());
   _ss = ss;
-  Object.keys(SHEETS).forEach(function (name) {
+  Object.keys(SHEETS).filter(function (n) { return MODULE_TABLES.indexOf(n) < 0; }).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
     const cols = SHEETS[name];
@@ -57,9 +57,28 @@ function resetSuperadminPassword() {
  */
 function izinkanEmail() {
   ensureMailer_();
-  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Uji email PSCorp', 'Email PSCorp siap dipakai. Sisa kuota hari ini: ' + MailApp.getRemainingDailyQuota());
-  Logger.log('OK — sisa kuota email hari ini: ' + MailApp.getRemainingDailyQuota());
+  const quota = MailApp.getRemainingDailyQuota();   // memicu permintaan izin kirim email
+  // penerima uji: pemilik file database, atau email perusahaan pertama yang terisi
+  let to = '';
+  try { const o = DriveApp.getFileById(ss_().getId()).getOwner(); to = o ? o.getEmail() : ''; } catch (e) { to = ''; }
+  if (!to) { const c = readAll_('Companies').find(function (x) { return /@/.test(x.email || ''); }); to = c ? c.email : ''; }
+  if (to) {
+    MailApp.sendEmail(to, 'Uji email PSCorp', 'Email PSCorp siap dipakai. Sisa kuota hari ini: ' + quota);
+    Logger.log('OK — email uji dikirim ke ' + to + '. Sisa kuota hari ini: ' + quota);
+  } else {
+    Logger.log('OK — izin email aktif (sisa kuota ' + quota + '). Email uji tidak dikirim karena belum ada email perusahaan; isi dulu di menu Organisasi.');
+  }
 }
 
 /** Jalankan dari editor untuk membuat backup database sekarang juga (tanpa menunggu hari Minggu). */
 function backupSekarang() { Logger.log('Backup dibuat: ' + backupDb_(true) + ' file'); }
+
+/** Cek pemasangan Firebase (FCM) tanpa menampilkan rahasia. Jalankan sekali dari editor. */
+function cekFirebase() {
+  const sa = fcmConfig_();
+  if (!sa) { Logger.log('GAGAL — Script Property FCM_SERVICE_ACCOUNT kosong atau bukan JSON yang utuh (pastikan disalin dari { sampai }).'); return; }
+  if (!sa.client_email || !sa.private_key || !sa.project_id) { Logger.log('GAGAL — JSON tidak lengkap (client_email / private_key / project_id tidak ada). Pastikan yang ditempel file service account, bukan google-services.json.'); return; }
+  try { CacheService.getScriptCache().remove('fcm_at'); fcmAccessToken_(sa); }
+  catch (e) { Logger.log('GAGAL — ' + String(e.message).slice(0, 300)); return; }
+  Logger.log('OK — Firebase siap. Project: ' + sa.project_id + ' · akun layanan: ' + sa.client_email.split('@')[0] + '@…');
+}

@@ -42,8 +42,9 @@ function ensureMailer_() {
   const c = CacheService.getScriptCache();
   if (c.get('mailer_ok')) return;
   try {
+    // tiap 5 menit: hemat jatah waktu trigger (akun Gmail biasa: 90 menit/hari)
     if (!ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'mailer'; }))
-      ScriptApp.newTrigger('mailer').timeBased().everyMinutes(1).create();
+      ScriptApp.newTrigger('mailer').timeBased().everyMinutes(5).create();
     c.put('mailer_ok', '1', 21600);
   } catch (e) { console.warn('trigger mailer: ' + e.message); }
 }
@@ -53,15 +54,24 @@ function queueMail_(to, subject, html, logoCompanyId) {
   const list = (Array.isArray(to) ? to : [to]).filter(function (x, i, a) { return x && /@/.test(x) && a.indexOf(x) === i; });
   if (!list.length) return;
   insert_('MailQueue', { id: uid_('m'), to: list.join(','), subject: str_(subject, 200), html: String(html).slice(0, 45000), logoId: logoCompanyId || '', createdAt: Date.now(), sentAt: '', error: '' });
+  PropertiesService.getScriptProperties().setProperty('MAIL_PENDING', '1');
   ensureMailer_();
 }
 
-/** Dijalankan trigger tiap menit: kirim sampai 20 email. */
+/** Dijalankan trigger tiap 5 menit. Bila antrean kosong langsung selesai (tanpa membuka Spreadsheet).
+ *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
-  const pending = readAll_('MailQueue').filter(function (m) { return !m.sentAt && !m.error; }).slice(0, 20);
-  if (!pending.length) return 0;
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('MAIL_PENDING')) return 0;
+  let quota = 0;
+  try { quota = MailApp.getRemainingDailyQuota(); } catch (e) { quota = 0; }
+  const pending = readAll_('MailQueue').filter(function (m) { return !m.sentAt && !m.error; });
+  if (!pending.length) { props.deleteProperty('MAIL_PENDING'); return 0; }
   const appName = getSettings_().appName || 'PSCorp';
-  pending.forEach(function (m) {
+  let sent = 0;
+  pending.slice(0, 20).forEach(function (m) {
+    const n = String(m.to).split(',').length;
+    if (quota < n) return;                       // kuota habis → coba lagi besok
     const opt = { to: m.to, subject: m.subject, htmlBody: m.html, name: appName };
     const c = m.logoId ? findBy_('Companies', 'id', m.logoId) : null;
     if (c && /^data:image\/(png|jpeg);base64,/.test(c.logoDoc || '')) {
@@ -69,11 +79,15 @@ function mailer() {
       opt.inlineImages = { unitlogo: Utilities.newBlob(Utilities.base64Decode(parts[1]), parts[0].indexOf('png') > 0 ? 'image/png' : 'image/jpeg', 'logo') };
     } else opt.htmlBody = opt.htmlBody.replace(/<img[^>]+cid:unitlogo[^>]*>/, '');
     if (c && c.email) opt.replyTo = c.email;
-    try { MailApp.sendEmail(opt); m.sentAt = Date.now(); }
-    catch (e) { m.error = String(e.message || e).slice(0, 300); }
+    try { MailApp.sendEmail(opt); m.sentAt = Date.now(); quota -= n; sent++; }
+    catch (e) {
+      const msg = String(e.message || e);
+      if (/quota|kuota|limit|too many/i.test(msg)) { quota = 0; return; }   // tunggu besok
+      m.error = msg.slice(0, 300);
+    }
     withLock_(function () { update_('MailQueue', m); });
   });
-  return pending.length;
+  return sent;
 }
 
 function mailLayout_(o) {
@@ -204,6 +218,7 @@ function backupDb_(force) {
   }
   const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
   const sources = [['DB Pusat', ss_().getId()]];
+  if (props.getProperty('MODULE_DB_ID')) sources.push(['DB Modul', props.getProperty('MODULE_DB_ID')]);
   readAll_('Companies').forEach(function (c) { if (c.sheetId) sources.push(['Unit ' + (c.code || c.name), c.sheetId]); });
   let n = 0;
   sources.forEach(function (s) {

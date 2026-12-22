@@ -1,16 +1,16 @@
 /* PSCorp — navigasi per peran, rute, boot. */
 'use strict';
 var NAVS = {
-  // 4 menu pertama = menu utama di HP; sisanya masuk "Lainnya". Di laptop semua tampil di atas.
-  marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
-  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
-  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store']],
-  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
-  team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
-  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
+  // 4 menu pertama = menu utama (HP & laptop); sisanya masuk "Lainnya".
+  marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
+  admin_uu: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']],
+  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']],
+  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']],
+  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']],
+  team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']]
 };
 var NAV_MAIN = 4;
-NAVS.admin_uu = NAVS.marketing;
 NAVS.admin_uk = NAVS.dir_uk;
 
 var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v, ['support']); } };
@@ -33,6 +33,10 @@ Router.add(/^mon$/, guard(PageMonitoring, R.track));
 Router.add(/^dash$/, guard(PageDash, R.track.concat(['admin_us'])));
 Router.add(/^tasks$/, PageTasks);
 Router.add(/^info$/, PageInfo);
+Router.add(/^leave$/, PageLeave);
+Router.add(/^inv$/, PageInv);
+Router.add(/^asset\/(.+)$/, PageAsset);
+Router.add(/^scan$/, PageScan);
 Router.add(/^info\/new(?:\/(.+))?$/, PageInfoNew);
 Router.add(/^notif$/, PageNotif);
 Router.add(/^account$/, PageAccount);
@@ -58,14 +62,14 @@ var App = {
     var link = function (n) {
       return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '" title="' + esc(n[1]) + '" aria-label="' + esc(n[1]) + '">' + icNav(n[2]) + '<span class="nl">' + esc(n[1]) + '</span>' + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
     };
-    $('#topnav').innerHTML = items.map(link).join('');
-    // HP: maksimal 5 tombol → 4 menu utama + "Lainnya"
+    // HP & laptop: maksimal 5 tombol → 4 menu utama + "Lainnya"
     var main = items.length > 5 ? items.slice(0, NAV_MAIN) : items, rest = items.length > 5 ? items.slice(NAV_MAIN) : [];
     var restOn = rest.some(function (n) { return n[0] === cur; });
-    $('#bottomnav').innerHTML = main.map(link).join('') + (rest.length ? '<a href="#" id="navMore" class="' + (restOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya">' + icNav('more') + '<span class="nl">Lainnya</span>' +
-      (rest.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>' : '');
-    var more = $('#navMore');
-    if (more) more.onclick = function (e) { e.preventDefault(); App.moreSheet(rest, cur); };
+    var moreHtml = rest.length ? '<a href="#" data-more="1" class="' + (restOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya" aria-haspopup="true">' + icNav('more') + '<span class="nl">Lainnya</span>' +
+      (rest.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>' : '';
+    $('#topnav').innerHTML = main.map(link).join('') + moreHtml;
+    $('#bottomnav').innerHTML = main.map(link).join('') + moreHtml.replace('data-more="1"', 'data-more="1" id="navMore"');
+    $$('[data-more]').forEach(function (m) { m.onclick = function (e) { e.preventDefault(); App.moreSheet(rest, cur, m); }; });
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
     $('#greet').textContent = greeting();
     $('#uname').textContent = u.name;
@@ -77,7 +81,7 @@ var App = {
     App.badges();
   },
   /** Lembar "Lainnya" (HP): daftar menu sisa, muncul dari bawah. */
-  moreSheet: function (rest, cur) {
+  moreSheet: function (rest, cur, anchor) {
     var close = function () { back.classList.remove('in'); setTimeout(function () { back.remove(); }, 200); };
     var back = el('div', { class: 'mback msheet-back', onclick: function (e) { if (e.target === back) close(); } });
     var sh = el('div', { class: 'msheet', role: 'dialog', 'aria-label': 'Menu lainnya' }, el('div', { class: 'sh-grab' }), el('div', { class: 'sh-t' }, 'Menu lainnya'));
@@ -86,6 +90,15 @@ var App = {
       g.append(el('a', { href: '#/' + n[0], class: 'sh-it' + (cur === n[0] ? ' on' : ''), html: '<span class="sh-ic">' + icNav(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</span><span>' + esc(n[1]) + '</span>', onclick: close }));
     });
     sh.append(g); back.append(sh); $('#modalRoot').append(back);
+    // laptop: panel kecil tepat di bawah ikon Lainnya
+    if (window.innerWidth >= 980 && anchor) {
+      var r = anchor.getBoundingClientRect();
+      back.classList.add('pop');
+      sh.style.top = (r.bottom + 10) + 'px';
+      sh.style.right = Math.max(12, window.innerWidth - r.right - 8) + 'px';
+    }
+    var onEsc = function (e) { if (e.key === 'Escape') { close(); document.removeEventListener('keydown', onEsc); } };
+    document.addEventListener('keydown', onEsc);
     App.badges();
     requestAnimationFrame(function () { back.classList.add('in'); });
     back._close = close;

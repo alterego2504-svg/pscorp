@@ -430,7 +430,7 @@ var PageDash = {
 };
 
 /* ================= MyTask ================= */
-var TASK_IC = { izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
+var TASK_IC = { cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
 var PageTasks = {
   keep: true,
   render: function (v) {

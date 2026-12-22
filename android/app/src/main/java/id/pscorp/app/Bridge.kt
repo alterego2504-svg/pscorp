@@ -56,6 +56,15 @@ class Bridge(private val act: MainActivity) {
             "saveFile" -> pool.execute { saveFile(id, args) }
             "exit" -> act.runOnUiThread { reply(id, true); act.finish() }
             "haptic" -> act.runOnUiThread { act.web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); reply(id, true) }
+            // Pindai QR (label inventaris) memakai Google Code Scanner: tanpa izin kamera, UI dari Google Play Services
+            "scan" -> act.runOnUiThread {
+                val opts = com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions.Builder()
+                    .setBarcodeFormats(com.google.mlkit.vision.barcode.common.Barcode.FORMAT_QR_CODE).build()
+                com.google.mlkit.vision.codescanner.GmsBarcodeScanning.getClient(act, opts).startScan()
+                    .addOnSuccessListener { b -> reply(id, b.rawValue ?: "") }
+                    .addOnCanceledListener { reply(id, "") }
+                    .addOnFailureListener { e -> fail(id, e.message ?: "Pemindai tidak tersedia") }
+            }
             "openExternal" -> act.runOnUiThread { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.optString("url")))) }; reply(id, true) }
             else -> fail(id, "Perintah tidak dikenal")
         }

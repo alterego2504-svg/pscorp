@@ -29,7 +29,14 @@ const SHEETS = {
   Uploads: ['id', 'userId', 'data', 'createdAt'],
   Avatars: ['userId', 'data', 'updatedAt'],
   MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error'],
-  Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted']
+  Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted'],
+  Leaves: ['id', 'batchId', 'userId', 'userName', 'companyId', 'type', 'day', 'status', 'note', 'decidedBy', 'decidedByName', 'decidedAt', 'decisionNote', 'createdAt', 'cancelledAt'],
+  Assets: ['id', 'companyId', 'code', 'name', 'category', 'brand', 'serial', 'condition', 'note', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
+  AssetPhotos: ['assetId', 'data', 'updatedAt'],
+  AssetMaint: ['id', 'assetId', 'companyId', 'kind', 'planDay', 'doneDay', 'note', 'status', 'createdBy', 'createdByName', 'createdAt', 'doneBy', 'doneByName', 'notified'],
+  AssetOpname: ['id', 'companyId', 'day', 'byName', 'at', 'total', 'found', 'missing', 'detail'],
+  Items: ['id', 'companyId', 'name', 'unit', 'stock', 'createdAt', 'updatedAt', 'deleted'],
+  StockMoves: ['id', 'itemId', 'companyId', 'type', 'qty', 'before', 'after', 'day', 'byName', 'at', 'note']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -52,7 +59,7 @@ const UNIT_SHEETS = {
 };
 
 /** Tabel kecil yang sering dibaca → di-cache 2 menit. */
-const CACHED_TABLES = ['Users', 'Settings', 'Services', 'Categories', 'Companies', 'Vehicles', 'Devices'];
+const CACHED_TABLES = ['Users', 'Settings', 'Services', 'Categories', 'Companies', 'Vehicles', 'Devices', 'Leaves', 'AssetMaint'];
 let _ss = null;
 const _mem = {};
 
@@ -63,11 +70,24 @@ function ss_() {
   throw new Error('Database belum di-setup. Jalankan fungsi setup() dari editor Apps Script.');
 }
 
+/** Tabel modul tambahan (Cuti, Inventaris, dan modul berikutnya) disimpan di spreadsheet terpisah
+ *  dari database proses kerja. ID diisi Superadmin di Pengaturan (Script Property MODULE_DB_ID). */
+const MODULE_TABLES = ['Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves'];
+let _mss = null;
+function moduleSs_() {
+  if (_mss) return _mss;
+  const id = PropertiesService.getScriptProperties().getProperty('MODULE_DB_ID');
+  if (!id) throw err_('Spreadsheet modul (Cuti & Inventaris) belum diatur. Superadmin: isi ID-nya di Pengaturan.', 'MODULE_DB');
+  try { return (_mss = SpreadsheetApp.openById(id)); } catch (e) { throw err_('Spreadsheet modul tidak bisa dibuka. Periksa ID dan izin aksesnya di Pengaturan.', 'MODULE_DB'); }
+}
+function moduleReady_() { return !!PropertiesService.getScriptProperties().getProperty('MODULE_DB_ID'); }
+
 function sheet_(name) {
-  let sh = ss_().getSheetByName(name);
+  const book = MODULE_TABLES.indexOf(name) >= 0 ? moduleSs_() : ss_();
+  let sh = book.getSheetByName(name);
   if (!sh && SHEETS[name]) {
     // tabel baru dari pembaruan aplikasi: dibuat otomatis tanpa perlu menjalankan setup() lagi
-    sh = ss_().insertSheet(name);
+    sh = book.insertSheet(name);
     sh.getRange(1, 1, 1, SHEETS[name].length).setValues([SHEETS[name]]).setFontWeight('bold');
     sh.setFrozenRows(1);
   }
@@ -98,7 +118,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos'];
+  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint'];
 
 function bust_(name) {
   delete _mem[name];
@@ -221,6 +241,7 @@ function fmtDate_(ms, pattern) { return Utilities.formatDate(new Date(Number(ms)
 /* ---------- Pengaturan ---------- */
 const DEFAULT_SETTINGS = {
   appName: 'PSCorp',
+  leaveQuota: 12,
   appLogo: '',
   sessionDays: 60,
   maxSessions: 3,

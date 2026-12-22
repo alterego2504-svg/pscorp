@@ -67,6 +67,20 @@ function routes_() {
     'info.targets': { roles: R_ALL, fn: hInfoTargets_ },
     'info.create': { roles: R_ALL, fn: hInfoCreate_ },
     'info.delete': { roles: R_ALL, fn: hInfoDelete_ },
+    'leave.list': { roles: R_ALL, fn: hLeaveList_ },
+    'leave.create': { roles: R_ALL, fn: hLeaveCreate_ },
+    'leave.decide': { roles: R_ALL, fn: hLeaveDecide_ },
+    'leave.cancel': { roles: R_ALL, fn: hLeaveCancel_ },
+    'leave.export': { roles: R_ALL, fn: hLeaveExport_ },
+    'inv.list': { roles: R_ALL, fn: hInvList_ },
+    'inv.export': { roles: R_ALL, fn: hInvExport_ },
+    'asset.get': { roles: R_ALL, fn: hAssetGet_ },
+    'asset.save': { roles: R_ALL, fn: hAssetSave_ },
+    'asset.delete': { roles: R_ALL, fn: hAssetDelete_ },
+    'asset.opname': { roles: R_ALL, fn: hAssetOpname_ },
+    'maint.save': { roles: R_ALL, fn: hMaintSave_ },
+    'item.save': { roles: R_ALL, fn: hItemSave_ },
+    'stock.move': { roles: R_ALL, fn: hStockMove_ },
     'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
     'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
@@ -174,11 +188,35 @@ function hSync_(p, ctx) {
 }
 
 /* ---------- Pengaturan (Superadmin) ---------- */
+/** ID spreadsheet modul: boleh tempel URL lengkap; wajib bisa dibuka dan bukan database proses kerja. */
+function setModuleDb_(raw) {
+  const props = PropertiesService.getScriptProperties();
+  const m = /\/d\/([a-zA-Z0-9_-]{20,})/.exec(raw);
+  const id = m ? m[1] : raw;
+  if (id === (props.getProperty('MODULE_DB_ID') || '')) return;
+  if (!id) throw err_('ID spreadsheet modul tidak boleh dikosongkan setelah diisi', 'VALIDATION');
+  if (!/^[a-zA-Z0-9_-]{20,}$/.test(id)) throw err_('ID spreadsheet modul tidak valid', 'VALIDATION');
+  if (id === props.getProperty('DB_ID')) throw err_('Gunakan spreadsheet yang berbeda dari database proses kerja', 'VALIDATION');
+  try { SpreadsheetApp.openById(id).getName(); } catch (e) { throw err_('Spreadsheet modul tidak bisa dibuka. Pastikan akun Apps Script punya akses edit.', 'VALIDATION'); }
+  // ganti spreadsheet hanya selama modul belum berisi data (supaya data tidak tertinggal di file lama)
+  if (props.getProperty('MODULE_DB_ID')) {
+    let filled = false;
+    try { const old = moduleSs_(); filled = MODULE_TABLES.some(function (t) { const sh = old.getSheetByName(t); return sh && sh.getLastRow() > 1; }); } catch (e) { filled = false; }
+    if (filled) throw err_('Spreadsheet modul lama sudah berisi data. Pindahkan isinya dulu sebelum mengganti ID.', 'VALIDATION');
+  }
+  props.setProperty('MODULE_DB_ID', id);
+  _mss = null;
+  MODULE_TABLES.forEach(function (t) { sheet_(t); });   // buat semua tab sekaligus
+}
+
 function hSettingsGet_() {
-  return Object.assign(getSettings_(), { fcmConfigured: !!fcmConfig_(), dbUrl: ss_().getUrl() });
+  const out = Object.assign(getSettings_(), { fcmConfigured: !!fcmConfig_(), dbUrl: ss_().getUrl(), moduleDbId: PropertiesService.getScriptProperties().getProperty('MODULE_DB_ID') || '', moduleDbUrl: '' });
+  if (out.moduleDbId) { try { out.moduleDbUrl = moduleSs_().getUrl(); } catch (e) { out.moduleDbUrl = ''; } }
+  return out;
 }
 
 function hSettingsSave_(p, ctx) {
+  if (p.moduleDbId !== undefined) setModuleDb_(String(p.moduleDbId || '').trim());
   const obj = {};
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined && k !== 'appLogo') obj[k] = String(p[k]).slice(0, 1000); });
   ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays', 'archiveYears', 'slaDays'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
@@ -241,6 +279,7 @@ function daily() {
   try { archiveReminder_(); } catch (e) { console.warn(e); }
   try { remindCycles_(); } catch (e) { console.warn(e); }
   try { slaDigest_(); } catch (e) { console.warn(e); }
+  try { remindMaint_(); } catch (e) { console.warn(e); }
   try { backupDb_(false); } catch (e) { console.warn(e); }
   try { withLock_(function () { deleteRows_('MailQueue', readAll_('MailQueue').filter(function (m) { return m.sentAt && Number(m.sentAt) < Date.now() - 30 * 864e5; })); }); } catch (e) { console.warn(e); }
 }

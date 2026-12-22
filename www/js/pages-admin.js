@@ -533,10 +533,18 @@ var PageSettings = {
           } })), el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { logo = ''; $('#lgp', sb).innerHTML = '<img src="img/logo.png">'; } }, 'Pakai logo bawaan')),
         el('dl', { class: 'kv', html: '<dt>Firebase (push Android)</dt><dd>' + (s.fcmConfigured ? 'Terkonfigurasi' : 'Belum — isi Script Property FCM_SERVICE_ACCOUNT') + '</dd><dt>Database pusat</dt><dd><a href="' + esc(s.dbUrl) + '" target="_blank" rel="noopener">Buka Spreadsheet</a></dd>' }),
         el('div', { class: 'row mt' }, el('button', { class: 'btn primary', type: 'submit' }, 'Simpan pengaturan'), el('button', { class: 'btn soft', type: 'button', onclick: function () { API.call('cron.run').then(function (r) { toast(r.expired + ' siklus diperbarui', 'ok'); }); } }, 'Periksa siklus jatuh tempo sekarang')));
+      // spreadsheet modul (Cuti, Inventaris, modul berikutnya) — terpisah dari database proses kerja
+      form.insertBefore(el('div', { class: 'fld mt' },
+        el('label', { class: 'lbl' }, 'Spreadsheet modul (Cuti, Inventaris, dan modul berikutnya)'),
+        el('div', { class: 'help' }, 'Buat spreadsheet kosong di Google Drive, lalu tempel ID atau link-nya di sini. Terpisah dari database proses kerja.'),
+        el('input', { name: 'moduleDbId', value: s.moduleDbId || '', placeholder: 'https://docs.google.com/spreadsheets/d/…' }),
+        s.moduleDbUrl ? el('div', { class: 'help' }, el('a', { href: s.moduleDbUrl, target: '_blank', rel: 'noopener' }, 'Buka spreadsheet modul')) :
+          el('div', { class: 'help', style: 'color:var(--err)' }, s.moduleDbId ? 'Spreadsheet tidak bisa dibuka — periksa izin akses.' : 'Belum diatur — menu Cuti dan Inventaris belum bisa dipakai.')), form.lastChild);
       form.onsubmit = function (e) {
         e.preventDefault();
         var data = { appLogo: logo }; F.forEach(function (f) { data[f[0]] = form[f[0]].value; });
-        API.call('settings.save', data).then(function (cfg) { DB.cfg = cfg; changed('cfg'); toast('Pengaturan tersimpan', 'ok'); }).catch(function (er) { toast(er.message, 'err'); });
+        if (form.moduleDbId.value.trim() !== (s.moduleDbId || '')) data.moduleDbId = form.moduleDbId.value.trim();
+        API.call('settings.save', data).then(function (cfg) { DB.cfg = cfg; changed('cfg'); toast('Pengaturan tersimpan', 'ok'); if (data.moduleDbId !== undefined) PageSettings.render(v); }).catch(function (er) { toast(er.message, 'err'); });
       };
       sb.append(form);
     }).catch(fail);
