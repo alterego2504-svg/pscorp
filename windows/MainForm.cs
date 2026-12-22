@@ -77,6 +77,7 @@ public class MainForm : Form
         core.Settings.IsStatusBarEnabled = false;
         core.Settings.IsZoomControlEnabled = false;   // kunci zoom Ctrl+roda / Ctrl +/-
         core.Settings.IsPinchZoomEnabled = false;     // kunci zoom cubit (touchpad/layar sentuh)
+        core.Settings.AreBrowserAcceleratorKeysEnabled = false; // F5/Ctrl+R ditangani aplikasi (segarkan data), bukan reload browser
         core.Settings.UserAgent += " PSCorpWindows/" + Application.ProductVersion;
         core.SetVirtualHostNameToFolderMapping(AppConfig.Host, Ui.Folder(), CoreWebView2HostResourceAccessKind.Allow);
         core.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };

@@ -140,8 +140,14 @@ var PTR = (function () {
     if (!active) return;
     active = false;
     if (pull < READY) { pull = 0; return paint(0, true); }
+    refresh();
+  });
+  /** Segarkan data halaman aktif (dipakai tarik-refresh, F5/Ctrl+R, dan klik logo di Beranda). */
+  function refresh() {
+    if (busyP || blocked()) return;
     busyP = true; box.classList.add('loading');
-    paint(HOLD, true);
+    if (!window.scrollY) paint(HOLD, true); else window.scrollTo({ top: 0, behavior: 'smooth' });
+    setTimeout(function () { if (busyP) paint(HOLD, true); }, window.scrollY ? 350 : 0);
     var t0 = Date.now();
     Sync.run().catch(function () {}).then(function () {
       Outbox.flush(true);
@@ -149,9 +155,19 @@ var PTR = (function () {
     }).finally(function () {
       setTimeout(function () { busyP = false; box.classList.remove('loading'); pull = 0; paint(0, true); }, Math.max(0, 700 - (Date.now() - t0)));
     });
-  });
+  }
   document.addEventListener('touchcancel', function () { if (active) { active = false; pull = 0; paint(0, true); } });
-  return { paint: paint };
+  // Laptop/PC: F5 atau Ctrl+R = segarkan data (bukan memuat ulang aplikasi)
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'F5' || ((e.ctrlKey || e.metaKey) && (e.key === 'r' || e.key === 'R'))) { e.preventDefault(); refresh(); }
+  });
+  // Klik logo header: di halaman lain → ke Beranda; sudah di Beranda → segarkan
+  var brand = $('#brand');
+  if (brand) brand.addEventListener('click', function (e) {
+    var cur = location.hash.replace(/^#\/?/, '');
+    if (!cur || cur === App.home()) { e.preventDefault(); refresh(); }
+  });
+  return { paint: paint, refresh: refresh };
 })();
 
 /* cek pembaruan beberapa detik setelah aplikasi siap */
