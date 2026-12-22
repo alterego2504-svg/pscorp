@@ -1,5 +1,12 @@
 /* PSCorp — tombol kembali (APK), pemberitahuan versi baru APK/EXE, dan tarik-untuk-menyegarkan. */
 'use strict';
+/* Tinggi layar awal (--vh0): tidak ikut mengecil saat keyboard HP muncul,
+   sehingga halaman login tidak bergeser/tertimpa. Diperbarui hanya saat lebar berubah (putar layar). */
+(function () {
+  var w = 0;
+  function set() { if (window.innerWidth === w) return; w = window.innerWidth; document.documentElement.style.setProperty('--vh0', (window.innerHeight / 100) + 'px'); }
+  set(); window.addEventListener('resize', set);
+})();
 
 /* ================= Tombol kembali bawaan HP (dipanggil dari native Android) =================
  * Urutan: tutup dropdown → tutup dialog → mundur halaman → di halaman awal tampilkan konfirmasi keluar.
