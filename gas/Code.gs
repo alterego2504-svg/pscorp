@@ -67,6 +67,8 @@ function routes_() {
     'info.targets': { roles: R_ALL, fn: hInfoTargets_ },
     'info.create': { roles: R_ALL, fn: hInfoCreate_ },
     'info.delete': { roles: R_ALL, fn: hInfoDelete_ },
+    'service.video': { roles: R_BUILDER, fn: hServiceVideo_ },
+    'service.videoGet': { roles: R_ALL, fn: hServiceVideoGet_ },
     'leave.list': { roles: R_ALL, fn: hLeaveList_ },
     'leave.create': { roles: R_ALL, fn: hLeaveCreate_ },
     'leave.decide': { roles: R_ALL, fn: hLeaveDecide_ },

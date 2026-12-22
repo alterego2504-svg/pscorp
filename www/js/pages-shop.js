@@ -14,13 +14,70 @@ function unitLogo(c, cls) {
 function serviceCard(s, opts) {
   opts = opts || {};
   var c = comp(s.ownerId), fav = DB.favorites.indexOf(s.id) >= 0, cat = catName(s.categoryId);
+  var media = opts.media ? SvcMedia.html(s) : '';
   return '<div class="pcard" data-id="' + esc(s.id) + '">' +
-    '<div class="ptop g-' + esc(s.color || 'blue') + '">' + unitLogo(c, 'ulogo') +
+    '<div class="ptop g-' + esc(s.color || 'blue') + (media ? ' has-media' : '') + '">' + media + unitLogo(c, 'ulogo') +
     (opts.noFav ? '' : '<button class="fav' + (fav ? ' on' : '') + '" data-fav="' + esc(s.id) + '" type="button" aria-label="Favorit">' + ic('heart', 'sm') + '</button>') +
     '<div class="kat">' + esc(cat || (s.kind === 'support' ? 'Support' : 'Layanan')) + '</div><div class="nm">' + esc(s.name) + '</div>' + bigIc(s.icon) + '</div>' +
     '<div class="pbody"><div class="u">' + esc(c ? c.code : '') + (cat ? ' · ' + esc(cat) : '') + '</div><div class="n">' + esc(s.name) + '</div>' +
     (s.subtitle ? '<div class="d">' + esc(s.subtitle) + '</div>' : '') + (s.active ? '' : '<div class="xs" style="color:var(--err)">Nonaktif</div>') + '</div></div>';
 }
+
+/* ---------- Media kartu layanan (hanya kartu Beranda): foto dari link, video pendek berulang ---------- */
+var SvcMedia = {
+  urls: {},
+  /** Link berbagi Google Drive → alamat gambar langsung (sama dengan normalisasi di server). */
+  photo: function (u) {
+    u = String(u || '').trim();
+    var m = /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([a-zA-Z0-9_-]{20,})/.exec(u);
+    return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w800' : u;
+  },
+  html: function (s) {
+    var out = '';
+    if (s.photoUrl) out += '<img class="pmedia" src="' + esc(SvcMedia.photo(s.photoUrl)) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="SvcMedia.fail(this)">';
+    if (s.video) out += '<video class="pmedia" muted loop playsinline preload="none" data-svid="' + esc(s.id) + '" data-ver="' + esc(String(s.video.ver || 0)) + '" hidden></video>';
+    return out;
+  },
+  /** Foto/video gagal: lepas media; bila tak ada media tersisa, kartu kembali ke warna & ikon semula. */
+  fail: function (elm) {
+    var top = elm.closest('.ptop'); elm.remove();
+    if (top && !top.querySelector('.pmedia')) top.classList.remove('has-media');
+  },
+  load: function (vid) {
+    var id = vid.dataset.svid, key = 'svv_' + id + '_' + vid.dataset.ver;
+    if (SvcMedia.urls[key]) return Promise.resolve(SvcMedia.urls[key]);
+    return DocCache.get(key).then(function (hit) {
+      if (hit && hit.blob) return hit.blob;
+      return API.call('service.videoGet', { serviceId: id }).then(function (r) {
+        var bin = atob(r.data), arr = new Uint8Array(bin.length);
+        for (var i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+        var blob = new Blob([arr], { type: r.mime || 'video/mp4' });
+        DocCache.put(key, { blob: blob, name: 'Video kartu layanan', mime: blob.type, size: blob.size, media: true });
+        return blob;
+      });
+    }).then(function (blob) { return (SvcMedia.urls[key] = URL.createObjectURL(blob)); });
+  },
+  /** Video hanya dimuat & diputar saat kartunya terlihat; berhenti saat digulir lewat (hemat baterai & kuota). */
+  mount: function (root) {
+    var vids = $$('video.pmedia', root);
+    if (!vids.length) return;
+    var io = SvcMedia.io = SvcMedia.io || ('IntersectionObserver' in window ? new IntersectionObserver(function (ents) {
+      ents.forEach(function (en) {
+        var v = en.target._vid;
+        if (!v || !v.isConnected) { io.unobserve(en.target); return; }
+        if (!en.isIntersecting) { try { v.pause(); } catch (e) { /* abaikan */ } return; }
+        var go = function () { v.hidden = false; var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* autoplay diblok: biarkan foto/warna */ }); };
+        if (v.src) return go();
+        if (v._loading) return;
+        v._loading = true;
+        SvcMedia.load(v).then(function (url) { v.src = url; v.onerror = function () { SvcMedia.fail(v); }; go(); })
+          .catch(function () { v._loading = false; if (!v.previousElementSibling || !v.previousElementSibling.classList.contains('pmedia')) SvcMedia.fail(v); });
+      });
+    }, { threshold: 0.25 }) : null);
+    // amati area gambar kartu (video disembunyikan sampai siap, elemen tersembunyi tak pernah "terlihat")
+    vids.forEach(function (v) { var top = v.closest('.ptop'); if (io && top) { top._vid = v; io.observe(top); } });
+  }
+};
 
 function toggleFav(id) {
   var i = DB.favorites.indexOf(id);
@@ -46,24 +103,27 @@ var PageHome = {
       return (!st.unit || s.ownerId === st.unit) && (!st.cat || s.categoryId === st.cat) && (!st.fav || DB.favorites.indexOf(s.id) >= 0) &&
         (!q || (s.name + ' ' + (s.subtitle || '') + ' ' + c.name + ' ' + c.code).toLowerCase().indexOf(q) >= 0);
     });
-    var per = window.innerWidth >= 1100 ? 8 : 6, pages = Math.max(1, Math.ceil(shown.length / per));
-    if (st.page >= pages) st.page = pages - 1;
-    var slice = shown.slice(st.page * per, st.page * per + per);
+    var slice = shown;   // semua layanan tampil, cukup digulir ke bawah
     v.innerHTML =
       (supportOnly ? '<div class="head"><h2>Layanan Support</h2><div class="grow"></div>' + (role() === 'dir_uk' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Kelola layanan unit</a>' : '') + '</div>' : '') +
-      '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari layanan atau unit kerja" value="' + esc(st.q) + '"></div>' +
-      (units.length ? '<div class="ubanners" id="ubn">' + units.map(function (c) {
+      '<div class="search home-gap">' + ic('search') + '<input id="q" type="search" placeholder="Cari layanan atau unit kerja" value="' + esc(st.q) + '"></div>' +
+      (units.length ? '<div class="sec"><div class="ubanners sbar" id="ubn">' + units.map(function (c) {
         var n = list.filter(function (s) { return s.ownerId === c.id; }).length;
         return '<button type="button" class="ub' + (st.unit === c.id ? ' on' : '') + '" data-unit="' + c.id + '" title="' + esc(c.name) + ' · ' + n + ' layanan">' +
           '<span class="ub-logo">' + unitLogo(c, 'code') + '</span><span class="ub-name">' + esc(c.name || c.code) + '</span></button>';
-      }).join('') + '</div>' : '') +
-      '<div class="chips"><button class="chip heart' + (st.fav ? ' on' : '') + '" data-favf="1" type="button">' + ic('heart', 'sm') + '</button>' +
-      cats.map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" type="button">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
-      '<div class="between mb"><h2 style="margin:0;font-size:23px">Pilihan layanan</h2><div class="pager"><span class="muted">' + shown.length + ' layanan</span>' +
-      '<button class="iconbtn" data-pg="-1" type="button"' + (st.page ? '' : ' disabled') + '>' + ic('left', 'sm') + '</button>' +
-      '<button class="iconbtn" data-pg="1" type="button"' + (st.page < pages - 1 ? '' : ' disabled') + '>' + ic('right', 'sm') + '</button></div></div>' +
-      (slice.length ? '<div class="pgrid">' + slice.map(function (s) { return serviceCard(s); }).join('') + '</div>' : emptyHtml('search', DB.services.length ? 'Layanan tidak ditemukan' : 'Belum ada layanan. Superadmin/Direktur Unit Kerja dapat menambahkannya.'));
+      }).join('') + '</div></div>' : '') +
+      '<div class="sec"><div class="chips sbar"><button class="chip heart' + (st.fav ? ' on' : '') + '" data-favf="1" type="button">' + ic('heart', 'sm') + '</button>' +
+      cats.map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" type="button">' + esc(c.name) + '</button>'; }).join('') + '</div></div>' +
+      (slice.length ? '<div class="sec svc-sec"><div class="pgrid">' + slice.map(function (s) { return serviceCard(s, { media: true }); }).join('') + '</div></div>' : emptyHtml('search', DB.services.length ? 'Layanan tidak ditemukan' : 'Belum ada layanan. Superadmin/Direktur Unit Kerja dapat menambahkannya.'));
     var qi = $('#q', v);
+    SvcMedia.mount(v);
+    // kategori: gulir ke samping (roda mouse di laptop juga menggulir ke samping)
+    var chips = $('.chips', v);
+    if (chips) {
+      chips.scrollLeft = st.chx || 0;
+      chips.onscroll = function () { st.chx = chips.scrollLeft; };
+      chips.addEventListener('wheel', function (e) { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && chips.scrollWidth > chips.clientWidth) { e.preventDefault(); chips.scrollLeft += e.deltaY; } }, { passive: false });
+    }
     var ub = $('#ubn', v);
     if (ub) {
       ub.scrollLeft = st.ubx || 0;

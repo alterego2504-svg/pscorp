@@ -36,7 +36,7 @@ var PageTrack = {
     });
     var statuses = isSo ? SO_STATUSES : REQ_STATUSES;
     v.innerHTML = '' +
-      (canSeeSupportTab() ? '<div class="chips"><button class="chip' + (!isSo ? ' on' : '') + '" data-t="req" type="button">' + ic('clipboard', 'sm') + ' Layanan</button><button class="chip' + (isSo ? ' on' : '') + '" data-t="so" type="button">' + ic('truck', 'sm') + ' Support</button></div>' : '') +
+      (canSeeSupportTab() ? '<div class="chips nobox"><button class="chip' + (!isSo ? ' on' : '') + '" data-t="req" type="button">' + ic('clipboard', 'sm') + ' Layanan</button><button class="chip' + (isSo ? ' on' : '') + '" data-t="so" type="button">' + ic('truck', 'sm') + ' Support</button></div>' : '') +
       '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari kode, klien, layanan…" value="' + esc(st.q) + '"></div>' +
       '<div class="chips"><button class="chip' + (!st.status ? ' on' : '') + '" data-s="" type="button">Semua (' + all.length + ')</button>' +
       statuses.map(function (s) { var n = all.filter(function (x) { return x.status === s; }).length; return n ? '<button class="chip' + (st.status === s ? ' on' : '') + '" data-s="' + s + '" type="button">' + s + ' (' + n + ')</button>' : ''; }).join('') + '</div>' +
@@ -435,11 +435,10 @@ var PageTasks = {
   keep: true,
   render: function (v) {
     var t = DB.tasks || [];
-    v.innerHTML = '<div class="head"><h2>MyTask</h2><span class="muted">' + t.length + ' menunggu tindakan</span><div class="grow"></div><button class="iconbtn" id="rf" type="button">' + ic('refresh', 'sm') + '</button></div>' +
+    v.innerHTML =
       '<div class="card">' + (t.length ? '<div class="list">' + t.map(function (x) {
         return '<div class="li" data-go="' + esc(x.link) + '"><div class="ic">' + ic(TASK_IC[x.type] || 'task') + '</div><div class="grow"><div class="t">' + esc(x.title) + '</div><div class="s">' + esc(x.sub) + '</div></div>' + ic('right', 'sm') + '</div>';
       }).join('') + '</div>' : emptyHtml('check', 'Tidak ada yang menunggu tindakan Anda')) + '</div>';
-    $('#rf', v).onclick = function () { Sync.run().catch(function (e) { toast(e.message, 'err'); }); };
     v.onclick = function (e) { var x = e.target.closest('[data-go]'); if (x) Router.go(x.dataset.go); };
   }
 };

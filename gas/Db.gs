@@ -9,7 +9,7 @@ const SHEETS = {
   Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked', 'actorId', 'actorName'],
   Devices: ['deviceId', 'userId', 'platform', 'fcmToken', 'updatedAt'],
   Categories: ['id', 'name', 'sort'],
-  Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt', 'fields2', 'fields3', 'fields4'],
+  Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt', 'fields2', 'fields3', 'fields4', 'photoUrl', 'videoId', 'videoSize', 'videoVer'],
   Favorites: ['userId', 'serviceId'],
   Clients: ['id', 'companyId', 'name', 'address', 'createdAt'],
   Carts: ['userId', 'data', 'updatedAt'],

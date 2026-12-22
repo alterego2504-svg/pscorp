@@ -570,3 +570,55 @@ html.dark .lv-c.has.t-cuti{background:#173a2a!important}html.dark .lv-c.has.t-sa
 .inv-cam video{width:100%;height:100%;object-fit:cover}
 .inv-cam-frame{position:absolute;inset:18%;border:3px solid rgba(255,255,255,.9);border-radius:18px;box-shadow:0 0 0 999px rgba(0,0,0,.35)}
 .chip.sm{padding:6px 12px;font-size:11px}
+
+/* ===== Kontainer bagian (sec) + garis gulir yang muncul saat digulir ===== */
+.sec{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:10px;margin-bottom:8px}
+.sec>.ubanners,.sec>.chips{margin:0;padding-bottom:6px}
+.home-gap{margin-bottom:8px}
+.svc-sec .pgrid{gap:8px}
+@media(max-width:979px){.svc-sec{margin-left:-6px;margin-right:-6px;padding:10px 5px}}
+.sbar{scrollbar-width:thin;scrollbar-color:transparent transparent}
+.sbar.scrolling{scrollbar-color:rgba(30,58,110,.35) transparent}
+.sbar::-webkit-scrollbar{height:4px;display:block}
+.sbar::-webkit-scrollbar-thumb{background:transparent;border-radius:4px}
+.sbar.scrolling::-webkit-scrollbar-thumb{background:rgba(30,58,110,.35)}
+html.dark .sbar.scrolling{scrollbar-color:rgba(143,179,255,.4) transparent}
+html.dark .sbar.scrolling::-webkit-scrollbar-thumb{background:rgba(143,179,255,.4)}
+
+/* ===== Kontainer standar di semua halaman (jarak 8px) ===== */
+#views .view>.chips:not(.nobox),
+#views .view>.row.mb:not(:has(.search)),
+#views .view>.between.mb,
+#views .view>.empty,
+#views .view>div:not([class])>.empty{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:8px}
+#views .view>.chips:not(.nobox){padding:10px 10px 6px;margin-top:0}
+#views .view>.row.mb:not(:has(.search)){padding:10px}
+#views .view>.between.mb{padding:12px 14px;margin-top:0}
+#views .view>.between.mb>h2{font-size:15px}
+#views .view>.empty,#views .view>div:not([class])>.empty{padding:28px 12px}
+#views .view>.search.mb,#views .view>.row.mb>.search{margin-bottom:8px}
+#views .view>.row.mb:has(.search){margin-bottom:0}
+#views .view>.card.mt,#views .view>.card+.card{margin-top:8px}
+#views .view>.info-list{gap:8px}
+/* garis gulir tipis untuk baris kategori/tab yang bisa digeser */
+#views .view>.chips{scrollbar-width:thin;scrollbar-color:transparent transparent}
+#views .view>.chips.scrolling{scrollbar-color:rgba(30,58,110,.35) transparent}
+#views .view>.chips::-webkit-scrollbar{height:4px;display:block}
+#views .view>.chips::-webkit-scrollbar-thumb{background:transparent;border-radius:4px}
+#views .view>.chips.scrolling::-webkit-scrollbar-thumb{background:rgba(30,58,110,.35)}
+
+/* ===== Tanpa judul halaman (konsisten dengan Beranda, Tracking, Dashboard) =====
+   Halaman menu: judul disembunyikan, tombol aksi tetap di kanan.
+   Halaman turunan dengan tombol kembali (detail aset, buat informasi) tetap berjudul. */
+#views .view>.head:not(:has(>.iconbtn:first-child))>h2{display:none}
+#views .view>.head:not(:has(>.iconbtn:first-child)){justify-content:flex-end;margin-bottom:8px;min-height:0}
+#views .view>.head:not(:has(>.iconbtn:first-child)):not(:has(>:not(h2):not(.grow))){display:none}
+
+/* ===== Media kartu layanan (foto / video pendek) ===== */
+.ptop .pmedia{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;z-index:0;background:transparent}
+.ptop .pmedia[hidden]{display:none}
+.ptop.has-media::before{display:none}
+.ptop.has-media svg.big{display:none}
+.ptop.has-media::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,.05) 42%,rgba(0,0,0,0) 60%,rgba(0,0,0,.25) 100%)}
+.ptop.has-media>.ulogo,.ptop.has-media>.kat,.ptop.has-media>.nm{position:relative;z-index:1}
+.ptop.has-media>.fav{z-index:2}

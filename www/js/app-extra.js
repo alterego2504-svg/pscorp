@@ -1,5 +1,12 @@
 /* PSCorp — tombol kembali (APK), pemberitahuan versi baru APK/EXE, dan tarik-untuk-menyegarkan. */
 'use strict';
+/* Garis gulir tipis hanya tampil saat elemen .sbar sedang digulir */
+document.addEventListener('scroll', function (e) {
+  var t = e.target;
+  if (!t || !t.classList || !(t.classList.contains('sbar') || t.classList.contains('chips'))) return;
+  t.classList.add('scrolling');
+  clearTimeout(t._sbt); t._sbt = setTimeout(function () { t.classList.remove('scrolling'); }, 900);
+}, true);
 /* Tinggi layar awal (--vh0): tidak ikut mengecil saat keyboard HP muncul,
    sehingga halaman login tidak bergeser/tertimpa. Diperbarui hanya saat lebar berubah (putar layar). */
 (function () {

@@ -57,8 +57,61 @@ function serviceOut_(s) {
     id: s.id, ownerId: s.ownerId, kind: owner ? owner.type : '', categoryId: s.categoryId, name: s.name, subtitle: s.subtitle,
     description: s.description, icon: s.icon || 'document', color: s.color || 'blue', jenisDefault: s.jenisDefault || '',
     fields: svcFields_(s), requirements: parseJson_(s.requirements, []), active: isTrue_(s.active),
-    sort: Number(s.sort) || 0, updatedAt: s.updatedAt
+    sort: Number(s.sort) || 0, updatedAt: s.updatedAt,
+    photoUrl: s.photoUrl || '', video: s.videoId ? { ver: Number(s.videoVer) || 0, size: Number(s.videoSize) || 0 } : null
   };
+}
+
+/* ---------- Media kartu layanan: foto (link) & video pendek (unggah, disimpan di Drive unit) ---------- */
+const SVC_VIDEO_MAX = 2.5 * 1048576;   // 2 MB + toleransi
+/** Link foto: https saja; link berbagi Google Drive diubah ke alamat gambar langsung. */
+function normPhotoUrl_(raw) {
+  const u = String(raw || '').trim();
+  if (!u) return '';
+  if (u.length > 600 || !/^https:\/\//i.test(u)) throw err_('Link foto harus diawali https://', 'VALIDATION');
+  const m = /drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=|thumbnail\?id=)([a-zA-Z0-9_-]{20,})/.exec(u) || /docs\.google\.com\/uc\?(?:export=\w+&)?id=([a-zA-Z0-9_-]{20,})/.exec(u);
+  return m ? 'https://lh3.googleusercontent.com/d/' + m[1] + '=w800' : u;
+}
+
+function hServiceVideo_(p, ctx) {
+  return withLock_(function () {
+    const s = findBy_('Services', 'id', str_(p.serviceId, 40));
+    if (!s) throw err_('Layanan tidak ditemukan', 'NOT_FOUND');
+    if (!canManageService_(ctx.user, s.ownerId)) throw err_('Anda tidak berhak mengubah layanan ini', 'FORBIDDEN');
+    const old = s.videoId;
+    if (p.remove) {
+      s.videoId = ''; s.videoSize = ''; s.videoVer = Date.now();
+    } else {
+      const mime = String(p.mime || '');
+      if (['video/mp4', 'video/webm'].indexOf(mime) < 0) throw err_('Format video harus MP4 atau WebM', 'VALIDATION');
+      const bytes = Utilities.base64Decode(String(p.data || ''));
+      if (!bytes.length) throw err_('File video kosong', 'VALIDATION');
+      if (bytes.length > SVC_VIDEO_MAX) throw err_('Video maksimal 2 MB', 'VALIDATION');
+      const folderId = (unitInfo_(s.ownerId) || {}).driveFolderId;
+      if (!folderId) throw err_('Folder Drive unit belum diatur di Organisasi', 'VALIDATION');
+      const blob = Utilities.newBlob(bytes, mime, 'Video kartu - ' + s.name + (mime === 'video/webm' ? '.webm' : '.mp4'));
+      const f = DriveApp.getFolderById(folderId).createFile(blob);
+      s.videoId = f.getId(); s.videoSize = bytes.length; s.videoVer = Date.now();
+    }
+    s.updatedAt = Date.now();
+    update_('Services', s);
+    if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
+    log_(ctx.user.id, p.remove ? 'service_video_remove' : 'service_video', s.name);
+    return serviceOut_(s);
+  });
+}
+
+/** Isi video untuk diputar di kartu (semua akun yang bisa melihat layanan). */
+function hServiceVideoGet_(p, ctx) {
+  const s = findBy_('Services', 'id', str_(p.serviceId, 40));
+  if (!s || !s.videoId) throw err_('Video tidak tersedia', 'NOT_FOUND');
+  if (!isTrue_(s.active) && !canManageService_(ctx.user, s.ownerId)) throw err_('Video tidak tersedia', 'NOT_FOUND');
+  const key = 'svv_' + s.videoId, c = CacheService.getScriptCache();
+  let data = null;
+  try { data = c.get(key); } catch (e) { data = null; }
+  const f = DriveApp.getFileById(s.videoId);
+  if (!data) { data = Utilities.base64Encode(f.getBlob().getBytes()); try { if (data.length < 95000) c.put(key, data, 21600); } catch (e) { /* terlalu besar untuk cache */ } }
+  return { data: data, mime: f.getMimeType() || 'video/mp4', ver: Number(s.videoVer) || 0 };
 }
 
 /** Layanan yang boleh dilihat pengguna: semua yang aktif; ditambah yang nonaktif bila ia pengelolanya. */
@@ -150,7 +203,8 @@ function hServiceSave_(p, ctx) {
       id: ex ? ex.id : uid_('s'), ownerId: owner.id, categoryId: str_(s.categoryId, 40), name: name, subtitle: str_(s.subtitle, 120),
       description: str_(s.description, 3000), icon: ICONS.indexOf(s.icon) >= 0 ? s.icon : 'document', color: COLORS.indexOf(s.color) >= 0 ? s.color : 'blue',
       jenisDefault: str_(s.jenisDefault, 60), fields: parts[0], fields2: parts[1], fields3: parts[2], fields4: parts[3], requirements: JSON.stringify(reqs),
-      active: s.active !== false, sort: Number(s.sort) || 0, createdAt: ex ? ex.createdAt : now, updatedAt: now
+      active: s.active !== false, sort: Number(s.sort) || 0, createdAt: ex ? ex.createdAt : now, updatedAt: now,
+      photoUrl: normPhotoUrl_(s.photoUrl)
     };
     if (obj.requirements.length > 49000) throw err_('Data persyaratan terlalu besar (batas sel 50.000 karakter)');
     if (ex) { Object.assign(ex, obj); update_('Services', ex); } else insert_('Services', obj);
@@ -165,6 +219,7 @@ function hServiceDelete_(p, ctx) {
     if (!ex) return true;
     if (!canManageService_(ctx.user, ex.ownerId)) throw err_('Anda tidak berhak menghapus layanan ini', 'FORBIDDEN');
     deleteRows_('Services', [ex]);
+    if (ex.videoId) { try { DriveApp.getFileById(ex.videoId).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
     log_(ctx.user.id, 'service_delete', ex.name);
     return true;
   });

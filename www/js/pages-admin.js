@@ -62,7 +62,52 @@ var PageBuilder = {
       return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label), el(tag, Object.assign({ value: svc[key] == null ? '' : svc[key], oninput: function (e) { svc[key] = e.target.value; prev(); } }, attrs)));
     }
     var prevBox = el('div');
-    function prev() { var c = clone(svc); c.kind = (comp(c.ownerId) || {}).type; prevBox.innerHTML = serviceCard(c, { noFav: true }); }
+    function prev() { var c = clone(svc); c.kind = (comp(c.ownerId) || {}).type; prevBox.innerHTML = serviceCard(c, { noFav: true, media: true }); SvcMedia.mount(prevBox); }
+    function mediaBox() {
+      var st = el('div', { class: 'help' });
+      var showSt = function () {
+        st.textContent = svc.video ? 'Video terpasang (' + fmtSize(svc.video.size) + '). Diputar berulang tanpa suara di kartu Beranda.' :
+          (svc.id ? 'Belum ada video. MP4, maksimal 2 MB, sekitar 6 detik.' : 'Simpan layanan dulu, lalu unggah video.');
+      };
+      var send = function (payload, btn) {
+        busy(btn, true);
+        return API.call('service.video', payload).then(function (r) {
+          svc.video = r.video; var i = DB.services.findIndex(function (x) { return x.id === r.id; });
+          if (i >= 0) { DB.services[i].video = r.video; changed('services'); }
+          toast(r.video ? 'Video kartu terpasang' : 'Video kartu dihapus', 'ok'); draw();
+        }).catch(function (e) { busy(btn, false); toast(e.network ? 'Butuh sinyal untuk mengunggah video' : e.message, 'err'); });
+      };
+      var up = el('button', { class: 'btn soft sm', type: 'button', disabled: !svc.id, onclick: function (ev) {
+        var btn = ev.currentTarget;
+        var fi = el('input', { type: 'file', accept: 'video/mp4,video/webm', style: 'display:none', onchange: function () {
+          var f = fi.files[0]; fi.remove(); if (!f) return;
+          if (['video/mp4', 'video/webm'].indexOf(f.type) < 0) return toast('Format video harus MP4 atau WebM', 'err');
+          if (f.size > 2 * 1048576) return toast('Video maksimal 2 MB (file ini ' + fmtSize(f.size) + ')', 'err');
+          var probe = document.createElement('video'); probe.preload = 'metadata';
+          var url = URL.createObjectURL(f);
+          probe.onloadedmetadata = function () {
+            URL.revokeObjectURL(url);
+            if (probe.duration > 10.5) return toast('Video terlalu panjang (' + Math.round(probe.duration) + ' detik). Maksimal sekitar 6–10 detik.', 'err');
+            var rd = new FileReader();
+            rd.onload = function () { send({ serviceId: svc.id, mime: f.type, data: String(rd.result).split(',')[1] }, btn); };
+            rd.readAsDataURL(f);
+          };
+          probe.onerror = function () { URL.revokeObjectURL(url); toast('Video tidak bisa dibaca', 'err'); };
+          probe.src = url;
+        } });
+        document.body.append(fi); fi.click();
+      } }, icEl('upload', 'sm'), svc.video ? ' Ganti video' : ' Unggah video');
+      var del = svc.video ? el('button', { class: 'btn ghost danger sm', type: 'button', onclick: function (ev) {
+        var btn = ev.currentTarget;
+        confirmDlg('Hapus video kartu layanan ini?', 'Hapus').then(function (ok) { if (ok) send({ serviceId: svc.id, remove: true }, btn); });
+      } }, 'Hapus video') : null;
+      showSt();
+      return el('div', null,
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Foto kartu (link)'),
+          el('input', { value: svc.photoUrl || '', placeholder: 'Tempel link Google Drive atau link gambar (https://…)', oninput: function (e) { svc.photoUrl = e.target.value.trim(); dirty = true; prev(); } }),
+          el('div', { class: 'help' }, 'Opsional. File Google Drive diatur "Siapa saja yang memiliki link". Kosongkan untuk kembali ke warna & ikon.')),
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Video pendek kartu'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, up, del), st));
+    }
     function drawInfo() {
       var icons = el('div', { class: 'icons' }, Object.keys(BIG).map(function (k) {
         return el('button', { type: 'button', class: svc.icon === k ? 'on' : '', title: k, html: '<svg class="i" viewBox="0 0 256 256"><path d="' + BIG[k] + '"/></svg>', onclick: function () { svc.icon = k; dirty = true; draw(); } });
@@ -80,6 +125,7 @@ var PageBuilder = {
           inp('Deskripsi', 'description', { tag: 'textarea' }),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Ikon kartu'), icons),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Warna kartu'), sw),
+          mediaBox(),
           el('label', { class: 'opt' }, el('input', { type: 'checkbox', checked: svc.active, onchange: function (e) { svc.active = e.target.checked; } }), 'Aktif & tampil di katalog'))));
     }
     function refsFor(idx) { return svc.fields.slice(0, idx).filter(function (x) { return NONINPUT.indexOf(x.type) < 0; }); }
