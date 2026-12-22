@@ -18,7 +18,7 @@ const SHEETS = {
     'archiveState', 'archiveLabel', 'archivedAt'],
   Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt', 'archived'],
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
-  Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt'],
+  Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
     'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt'],
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
@@ -27,7 +27,8 @@ const SHEETS = {
   Logs: ['ts', 'userId', 'action', 'detail'],
   Ops: ['opId', 'userId', 'result', 'createdAt'],
   Uploads: ['id', 'userId', 'data', 'createdAt'],
-  Avatars: ['userId', 'data', 'updatedAt']
+  Avatars: ['userId', 'data', 'updatedAt'],
+  MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -224,6 +225,7 @@ const DEFAULT_SETTINGS = {
   maxSessions: 3,
   pollSeconds: 60,
   archiveYears: 3,
+  slaDays: 3,
   uploadMaxMB: 200,
   dueSoonDays: 30
 };

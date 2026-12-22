@@ -9,7 +9,8 @@ OUT="${1:-dist/www}"
 VER="${UI_VERSION:-$(git log -1 --format=%ct 2>/dev/null || date +%s)}"
 rm -rf "$OUT"; mkdir -p "$OUT"; cp -r www/. "$OUT/"
 { echo "/* DIBUAT OTOMATIS dari gas/Logic.gs — jangan diedit. */"; cat gas/Logic.gs; } > "$OUT/js/logic.js"
-printf "window.PS_CONFIG = { API_URL: '%s', UI_VERSION: '%s' };\n" "$GAS_URL" "$VER" > "$OUT/js/config.js"
+# REPO (owner/nama) dipakai untuk memeriksa rilis APK/EXE terbaru di GitHub Releases
+printf "window.PS_CONFIG = { API_URL: '%s', UI_VERSION: '%s', REPO: '%s' };\n" "$GAS_URL" "$VER" "${GITHUB_REPOSITORY:-}" > "$OUT/js/config.js"
 sed -i "s/__VERSION__/${VER}/" "$OUT/sw.js"
 python3 - "$OUT" "$VER" <<'PY'
 import json, os, sys

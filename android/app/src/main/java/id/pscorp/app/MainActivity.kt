@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -15,6 +16,11 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
+import android.app.Activity
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -43,6 +49,8 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val legacyLock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> lock.onLegacyResult(res.resultCode == Activity.RESULT_OK) }
+    lateinit var lock: AppLock
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -56,7 +64,12 @@ class MainActivity : AppCompatActivity() {
         Push.createChannel(this)
         web = WebView(this)
         web.setBackgroundColor(Color.WHITE)
-        setContentView(web)
+        web.overScrollMode = View.OVER_SCROLL_NEVER   // tarik-untuk-menyegarkan ditangani UI
+        val root = FrameLayout(this)
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        lock = AppLock(this, root, legacyLock)
+        hideNavBar()
 
         loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -94,7 +107,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() { if (web.canGoBack()) web.goBack() else finish() }
+            override fun handleOnBackPressed() {
+                if (lock.showing()) { moveTaskToBack(true); return }
+                // tutup dialog/dropdown → mundur halaman → konfirmasi keluar di halaman awal (ditangani UI)
+                web.evaluateJavascript("(window.__psBack&&window.__psBack())||'none'") { r ->
+                    if (r == null || r.contains("none")) { if (web.canGoBack()) web.goBack() else finish() }
+                }
+            }
         })
 
         FirebaseMessaging.getInstance().token.addOnCompleteListener { t ->
@@ -114,7 +133,21 @@ class MainActivity : AppCompatActivity() {
         if (!go.isNullOrBlank()) bridge.emit("go", "\"link\":" + org.json.JSONObject.quote(go))
     }
 
-    override fun onResume() { super.onResume(); if (::bridge.isInitialized) bridge.emit("resume", "") }
+    override fun onResume() {
+        super.onResume()
+        if (::bridge.isInitialized) bridge.emit("resume", "")
+        if (::lock.isInitialized) lock.check()
+        hideNavBar()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideNavBar() }
+
+    /** Sembunyikan tombol navigasi bawaan HP; muncul sementara bila layar digeser dari tepi bawah. */
+    private fun hideNavBar() {
+        val c = WindowCompat.getInsetsController(window, window.decorView)
+        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        c.hide(WindowInsetsCompat.Type.navigationBars())
+    }
 
     /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */
     override fun onStart() {
@@ -127,6 +160,7 @@ class MainActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         if (::bridge.isInitialized) bridge.emit("bg", "")
+        if (::lock.isInitialized) lock.onStop()
         OutboxWorker.schedule(this)
     }
 

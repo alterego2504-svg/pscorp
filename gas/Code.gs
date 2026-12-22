@@ -62,6 +62,7 @@ function routes_() {
     'archive.done': { roles: R_SUPER, fn: hArchiveDone_ },
     'archive.undo': { roles: R_SUPER, fn: hArchiveUndo_ },
     'profile.photo': { roles: R_ALL, fn: hProfilePhoto_ },
+    'user.transfer': { roles: R_SUPER, fn: hUserTransfer_ },
     'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
     'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
@@ -121,7 +122,7 @@ function doGet(e) {
 /* ---------- Sinkron delta ---------- */
 function publicSettings_() {
   const s = getSettings_();
-  return { appName: s.appName, appLogo: s.appLogo, pollSeconds: Number(s.pollSeconds) || 60, uploadMaxMB: Number(s.uploadMaxMB) || 200, dueSoonDays: Number(s.dueSoonDays) || 30 };
+  return { appName: s.appName, appLogo: s.appLogo, pollSeconds: Number(s.pollSeconds) || 60, uploadMaxMB: Number(s.uploadMaxMB) || 200, dueSoonDays: Number(s.dueSoonDays) || 30, slaDays: Number(s.slaDays) || 3 };
 }
 
 /**
@@ -175,7 +176,7 @@ function hSettingsGet_() {
 function hSettingsSave_(p, ctx) {
   const obj = {};
   Object.keys(DEFAULT_SETTINGS).forEach(function (k) { if (p[k] !== undefined && k !== 'appLogo') obj[k] = String(p[k]).slice(0, 1000); });
-  ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays', 'archiveYears'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
+  ['sessionDays', 'maxSessions', 'pollSeconds', 'uploadMaxMB', 'dueSoonDays', 'archiveYears', 'slaDays'].forEach(function (k) { if (obj[k] !== undefined) obj[k] = Math.max(0, Number(obj[k]) || 0); });
   if (obj.pollSeconds !== undefined) obj.pollSeconds = Math.max(20, obj.pollSeconds);
   if (obj.uploadMaxMB !== undefined) obj.uploadMaxMB = Math.min(Math.max(obj.uploadMaxMB, 1), 500);
   if (obj.sessionDays !== undefined) obj.sessionDays = Math.min(Math.max(obj.sessionDays, 1), 365);
@@ -233,4 +234,8 @@ function daily() {
   });
   try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); }
   try { archiveReminder_(); } catch (e) { console.warn(e); }
+  try { remindCycles_(); } catch (e) { console.warn(e); }
+  try { slaDigest_(); } catch (e) { console.warn(e); }
+  try { backupDb_(false); } catch (e) { console.warn(e); }
+  try { withLock_(function () { deleteRows_('MailQueue', readAll_('MailQueue').filter(function (m) { return m.sentAt && Number(m.sentAt) < Date.now() - 30 * 864e5; })); }); } catch (e) { console.warn(e); }
 }

@@ -49,3 +49,17 @@ function resetSuperadminPassword() {
   update_('Users', u);
   Logger.log('Password baru superadmin: ' + pw);
 }
+
+
+/**
+ * Jalankan SEKALI dari editor setelah update email: memberi izin kirim email & memasang pengirim antrean.
+ * Lalu kirim email uji ke alamat akun Google ini.
+ */
+function izinkanEmail() {
+  ensureMailer_();
+  MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'Uji email PSCorp', 'Email PSCorp siap dipakai. Sisa kuota hari ini: ' + MailApp.getRemainingDailyQuota());
+  Logger.log('OK — sisa kuota email hari ini: ' + MailApp.getRemainingDailyQuota());
+}
+
+/** Jalankan dari editor untuk membuat backup database sekarang juga (tanpa menunggu hari Minggu). */
+function backupSekarang() { Logger.log('Backup dibuat: ' + backupDb_(true) + ' file'); }

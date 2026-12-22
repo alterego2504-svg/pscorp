@@ -436,6 +436,25 @@ var PageOrg = {
       var acts = [{ label: 'Batal' }];
       if (u.id) {
         acts.push({ label: 'Reset password', onClick: function (c) { c(); confirmDlg('Reset password ' + u.name + '? Semua sesinya akan dikeluarkan.', 'Reset').then(function (ok) { if (ok) API.call('user.resetPassword', { id: u.id }).then(function (r) { showPw(u.username, r.tempPassword); load(); }).catch(function (e) { toast(e.message, 'err'); }); }); } });
+        if (['marketing', 'admin_uu'].indexOf(u.role) >= 0) acts.push({ label: 'Pindahkan pekerjaan', onClick: function (c) {
+          var grp = function (id) { var x = st.comps.find(function (k) { return k.id === id; }) || {}; return x.parentId || x.id; };
+          var cands = st.users.filter(function (x) { return x.id !== u.id && x.status === 'active' && ['marketing', 'admin_uu'].indexOf(x.role) >= 0 && grp(x.companyId) === grp(u.companyId); });
+          if (!cands.length) return toast('Belum ada akun Marketing / Admin UU lain di perusahaan ini', 'err');
+          c();
+          formDlg('Pindahkan pekerjaan ' + u.name, [
+            { key: 'to', label: 'Dialihkan ke', type: 'select', options: cands.map(function (x) { return [x.id, x.name + ' · ' + x.roleLabel + ' · ' + x.companyName]; }) },
+            { key: 'deactivate', type: 'checkbox', label: 'Sekaligus nonaktifkan akun ' + u.name + ' (mis. karyawan keluar)', value: true }], 'Pindahkan').then(function (r) {
+            if (!r) return;
+            var dst = cands.find(function (x) { return x.id === r.to; });
+            confirmDlg('Semua pengajuan & pesanan support milik ' + u.name + ' akan dialihkan ke ' + dst.name + (r.deactivate ? ', lalu akun ' + u.name + ' dinonaktifkan' : '') + '. Riwayat tetap mencatat siapa yang mengajukan semula. Lanjutkan?', 'Pindahkan', { danger: !!r.deactivate })
+              .then(function (ok) {
+                if (!ok) return;
+                API.call('user.transfer', { fromId: u.id, toId: r.to, deactivate: !!r.deactivate }).then(function (x) {
+                  toast(x.requests + ' pengajuan & ' + x.orders + ' pesanan dialihkan ke ' + dst.name, 'ok'); load(); Sync.run().catch(function () {});
+                }).catch(function (e) { toast(e.message, 'err'); });
+              });
+          });
+        } });
         if (u.sessions) acts.push({ label: 'Logout paksa', cls: 'danger', onClick: function (c) { c(); API.call('session.revoke', { userId: u.id }).then(function (r) { toast(r.revoked + ' sesi dikeluarkan', 'ok'); load(); }); } });
       }
       acts.push({ label: 'Simpan', cls: 'primary', onClick: function (c) {
@@ -450,7 +469,9 @@ var PageOrg = {
       function drawExtra() {
         parentWrap.innerHTML = ''; storage.innerHTML = '';
         if (c.type === 'usaha') parentWrap.append(el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Induk perusahaan'), el('select', { onchange: function (e) { c.parentId = e.target.value; } }, el('option', { value: '' }, '— Ini perusahaan induk —'),
-          st.comps.filter(function (x) { return x.type === 'usaha' && !x.parentId && x.id !== c.id; }).map(function (x) { return el('option', { value: x.id, selected: x.id === c.parentId }, x.name); }))));
+          st.comps.filter(function (x) { return x.type === 'usaha' && !x.parentId && x.id !== c.id; }).map(function (x) { return el('option', { value: x.id, selected: x.id === c.parentId }, x.name); }))),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email perusahaan'), el('div', { class: 'help' }, 'Menerima email pemberitahuan: checkout berhasil, layanan selesai, dan pengingat monitoring H-30.'),
+            el('input', { type: 'email', value: c.email || '', placeholder: 'nama@perusahaan.co.id', oninput: function (e) { c.email = e.target.value; } })));
         else storage.append(el('div', { class: 'note mb' }, 'Wajib: data & dokumen unit ini disimpan di Spreadsheet dan folder Google Drive milik unit. Bagikan keduanya sebagai Editor ke akun Google pemilik skrip, lalu tempel ID atau URL-nya.'),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })),
@@ -459,7 +480,7 @@ var PageOrg = {
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('textarea', { rows: 2, placeholder: 'Jl. …, Kel. …, Kec. …, Kota … Kode pos', oninput: function (e) { c.address = e.target.value; } }, c.address || '')),
           el('div', { class: 'grid2' },
             el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Telepon'), el('input', { value: c.phone || '', inputmode: 'tel', placeholder: '0251-…', oninput: function (e) { c.phone = e.target.value; } })),
-            el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email'), el('input', { value: c.email || '', type: 'email', placeholder: 'nama@domain.com', oninput: function (e) { c.email = e.target.value; } }))),
+            el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email (juga penerima email pemberitahuan)'), el('input', { value: c.email || '', type: 'email', placeholder: 'nama@domain.com', oninput: function (e) { c.email = e.target.value; } }))),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Website'), el('input', { value: c.website || '', placeholder: 'www.domain.co.id', oninput: function (e) { c.website = e.target.value; } })),
           c.logo && c.id && !c.hasLogoDoc && !c.logoDoc ? el('div', { class: 'note warn' }, 'Unggah ulang logo agar logo tampil di surat checklist.') : '');
       }
@@ -502,7 +523,7 @@ var PageSettings = {
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
-        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number']];
+        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number'], ['slaDays', 'Penanda waktu tunggu: pemeriksaan / izin proses lebih dari … hari', 'number']];
       var logo = s.appLogo || '';
       sb.innerHTML = '';
       var form = el('form', { class: 'card' }, el('div', { class: 'grid2' }, F.map(function (f) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f[1]), el('input', { name: f[0], type: f[2], value: s[f[0]] })); })),

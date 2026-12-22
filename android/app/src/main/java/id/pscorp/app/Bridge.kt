@@ -53,6 +53,7 @@ class Bridge(private val act: MainActivity) {
             "queue.results" -> pool.execute { reply(id, NativeQueue.results(act)) }
             "queue.ack" -> pool.execute { NativeQueue.ack(act, args.optJSONArray("ids") ?: JSONArray()); reply(id, true) }
             "saveFile" -> pool.execute { saveFile(id, args) }
+            "exit" -> act.runOnUiThread { reply(id, true); act.finish() }
             "openExternal" -> act.runOnUiThread { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.optString("url")))) }; reply(id, true) }
             else -> fail(id, "Perintah tidak dikenal")
         }

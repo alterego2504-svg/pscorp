@@ -159,7 +159,7 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
       }
       addHistory_(r, u, label, '');
       r.updatedAt = Date.now(); saveRequest_(r, {});
-      if (isRequesterSide_(u, r)) notice = [ownerAdmins_(r), 'Dokumen susulan masuk', t.name + ' · ' + r.clientName, 'req/' + r.id];
+      if (isRequesterSide_(u, r)) notice = to_(r, u, ['owner', 'ownerDir'], 'Dokumen susulan masuk', t.name + ' · ' + r.clientName);
     }
     return docOut_(d);
   });

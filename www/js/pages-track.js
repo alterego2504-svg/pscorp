@@ -4,8 +4,18 @@ var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai'
 var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
 function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
+/** Penanda ringan: pemeriksaan / izin proses melewati batas hari (Pengaturan → slaDays). */
+function slaLate(r) {
+  if (!r || r.pending) return null;
+  var days = Number(DB.cfg && DB.cfg.slaDays) || 3, lim = days * 864e5, now = Date.now();
+  if (r.status === 'Pemberkasan' && !r.checkDone && now - Number(r.createdAt) > lim) return { kind: 'check', days: Math.floor((now - Number(r.createdAt)) / 864e5), label: 'Belum diperiksa' };
+  if (r.needsApproval && now - Number(r.updatedAt || r.createdAt) > lim) return { kind: 'approve', days: Math.floor((now - Number(r.updatedAt || r.createdAt)) / 864e5), label: 'Menunggu izin' };
+  return null;
+}
 function reqBadge(r) {
   var extra = '';
+  var late = slaLate(r);
+  if (late) extra += ' <span class="st sla" title="' + late.label + ' lebih dari ' + (Number(DB.cfg && DB.cfg.slaDays) || 3) + ' hari">' + ic('clock', 'sm') + ' ' + late.days + ' hari</span>';
   if (r.needsApproval) extra = ' <span class="st st-Menunggu">' + (r.emergency ? 'Darurat · menunggu izin' : 'Menunggu izin Direktur') + '</span>';
   else if (r.emergency && !r.dirApproved) extra = ' <span class="st st-Menunggu">Menunggu izin Direktur</span>';
   return stChip(r.status) + extra;
@@ -372,6 +382,14 @@ var PageDash = {
       '<div class="between mt mb"><h2 style="margin:0">Statistik periode terpilih</h2><span class="muted">' + esc(st.unit ? (comp(st.unit) || {}).name : 'Semua unit') + '</span></div>' +
       '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:16px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
       cards.map(function (c, i) { return '<div class="stat' + (i === cards.length - 1 && cards.length % 2 ? ' wide' : '') + '" data-s="' + c[0] + '">' + ic(c[1]) + '<span class="b">' + c[0] + '</span><b>' + (cp[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' +
+      (function () {
+        if (isSo) return '';
+        var late = all.filter(function (x) { return slaLate(x); });
+        if (!late.length) return '';
+        var lc = late.filter(function (x) { return slaLate(x).kind === 'check'; }).length;
+        return '<div class="note warn mt sla-note" id="slaN" style="cursor:pointer">' + ic('clock', 'sm') + ' <b>' + late.length + ' pengajuan melewati batas ' + (Number(DB.cfg.slaDays) || 3) + ' hari</b> — ' +
+          lc + ' belum diperiksa, ' + (late.length - lc) + ' menunggu izin proses. Ketuk untuk melihat.</div>';
+      })() +
       '<div class="card mt"><div class="between" id="cum" style="cursor:pointer"><span class="row b">' + ic('grid') + ' Statistik kumulatif</span><span class="muted">' + all.length + ' ' + (isSo ? 'pesanan' : 'pengajuan') + ' ' + ic(st.cum ? 'up' : 'down', 'sm') + '</span></div>' +
       (st.cum ? '<div class="stats mt">' + cards.map(function (c) { return '<div class="stat">' + ic(c[1]) + '<span>' + c[0] + '</span><b>' + (ca[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' : '') + '</div>' +
       '<div class="card mt"><div class="between mb"><h2 style="margin:0">Rekapitulasi</h2><button class="btn soft" id="xls" type="button">' + ic('sheet', 'sm') + ' Ekspor Excel</button></div>' +
@@ -383,6 +401,7 @@ var PageDash = {
       (r === 'superadmin' || r === 'dir_uu' ? '<p class="mt"><a class="btn soft" href="#/tasks">' + ic('task', 'sm') + ' MyTask</a></p>' : '');
     var qi = $('#q', v);
     qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageDash.render(v); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
+    if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(NAVS[role()] && NAVS[role()].some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
     $('#cum', v).onclick = function () { st.cum = !st.cum; PageDash.render(v); };
     $('#flt', v).onclick = function () {
       formDlg('Filter', [{ key: 'from', label: 'Dari tanggal', type: 'date', value: st.from }, { key: 'to', label: 'Sampai tanggal', type: 'date', value: st.to },
@@ -442,7 +461,7 @@ var PageAccount = {
       '<button type="button" class="avatar big" id="avb" title="' + (u.remote ? 'Foto profil' : 'Ganti foto profil') + '">' + avatarHtml(u.name, DB.photo) + '</button>' +
       (u.remote ? '' : '<span class="av-cam" aria-hidden="true">' + ic('camera', 'sm') + '</span>') + '</div>' +
       '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
-      '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '">' + APP_VERSION + ' <span class="muted xs">(' + build + ')</span></dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
+      '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '"><span id="appv">' + APP_VERSION + '</span> <span class="muted xs">(' + build + ')</span>' + (Native.available ? ' <button type="button" class="linkbtn" id="updc">Periksa pembaruan</button>' : '') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
       '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd></dl>' +
       '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
       '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
@@ -512,6 +531,8 @@ var PageAccount = {
           { label: 'Ganti foto', cls: 'primary', onClick: function (c) { c(); document.body.append(inp); inp.click(); } }] });
       } else { document.body.append(inp); inp.click(); }
     };
+    if ($('#updc', v)) $('#updc', v).onclick = function () { Updater.check(true); };
+    if (Native.available) Updater.info().then(function (i) { var x = $('#appv', v); if (x && i && i.version) x.textContent = i.version; });
     if ($('#rx', v)) $('#rx', v).onclick = function (e) { busy(e.currentTarget, true); Remote.stop(); };
     if ($('#rw', v)) {
       var all = [], box = $('#rwl', v);
