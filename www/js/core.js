@@ -119,7 +119,7 @@ var ICON = {
   send: 'M21 3L3 11l7 2 2 7zM10 13l11-10', play: 'M7 4l13 8-13 8z', swap: 'M4 8h14l-4-4M20 16H6l4 4', check: 'M4 12l5 5L20 6', alert: 'M12 3l10 18H2zM12 10v5M12 18h.01', pause: 'M7 4h3v16H7zM14 4h3v16h-3z',
   refresh: 'M20 11a8 8 0 10-2 6M20 4v7h-7', logout: 'M15 4h4v16h-4M10 8l-4 4 4 4M6 12h10', calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4', box: 'M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10',
   store: 'M4 10v10h16V10M3 4h18l-1 6a3 3 0 01-6 0 3 3 0 01-4 0 3 3 0 01-6 0zM10 20v-5h4v5', history: 'M3 12a9 9 0 103-6.7L3 8M3 3v5h5M12 7v5l4 2', list: 'M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01',
-  sheet: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 018 0v4M12 15v2', camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 17a4 4 0 100-8 4 4 0 000 8z', archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4', folder: 'M3 6h6l2 2h10v11H3z', hdd: 'M3 13h18v7H3zM5 13l3-8h8l3 8M7 17h.01M11 17h.01', users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8', key: 'M15 7a4 4 0 11-3.5 6L5 19.5V22H2v-3l7.5-7.5A4 4 0 0115 7zM16 8h.01', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
+  sheet: 'M4 3h16v18H4zM4 9h16M4 15h16M10 3v18', lock: 'M5 11h14v10H5zM8 11V7a4 4 0 018 0v4M12 15v2', camera: 'M3 8h4l2-3h6l2 3h4v12H3zM12 17a4 4 0 100-8 4 4 0 000 8z', archive: 'M3 4h18v5H3zM5 9v11h14V9M10 13h4', megaphone: 'M3 10v4h3l7 4V6L6 10H3zM16 8.5a5 5 0 010 7M19 6a8.5 8.5 0 010 12', folder: 'M3 6h6l2 2h10v11H3z', hdd: 'M3 13h18v7H3zM5 13l3-8h8l3 8M7 17h.01M11 17h.01', users: 'M16 21v-2a4 4 0 00-4-4H6a4 4 0 00-4 4v2M9 11a4 4 0 100-8 4 4 0 000 8zM22 21v-2a4 4 0 00-3-3.9M16 3.1a4 4 0 010 7.8', key: 'M15 7a4 4 0 11-3.5 6L5 19.5V22H2v-3l7.5-7.5A4 4 0 0115 7zM16 8h.01', bolt: 'M13 2L4 14h7l-1 8 9-12h-7z', eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z',
   copy: 'M8 8h12v12H8zM4 16V4h12', chat: 'M4 5h16v11H9l-5 4z', route: 'M6 19a2 2 0 100-4 2 2 0 000 4zM18 9a2 2 0 100-4 2 2 0 000 4zM6 15V9a4 4 0 014-4h4M18 9v6a4 4 0 01-4 4h-4'
 };
 var BIG = {
@@ -142,7 +142,7 @@ var LS = {
 };
 
 /* ================= Event bus ================= */
-var Bus = { h: {}, on: function (n, f) { (this.h[n] = this.h[n] || []).push(f); }, emit: function (n, d) { (this.h[n] || []).forEach(function (f) { try { f(d); } catch (e) { console.error(e); } }); } };
+var Bus = { h: {}, on: function (n, f) { (this.h[n] = this.h[n] || []).push(f); }, off: function (n, f) { this.h[n] = (this.h[n] || []).filter(function (x) { return x !== f; }); }, emit: function (n, d) { (this.h[n] || []).forEach(function (f) { try { f(d); } catch (e) { console.error(e); } }); } };
 
 /* ================= Jembatan native (Android / Windows) ================= */
 var Native = (function () {
@@ -248,7 +248,7 @@ var Sync = {
   },
   merge: function (d) {
     if (d.photo !== undefined) DB.photo = d.photo;
-    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'cycles', 'tasks', 'cartDocs'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
+    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'cycles', 'tasks', 'cartDocs', 'infos'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
     if (d.cart !== undefined && !Cart.dirty) DB.cart = d.cart;
     if (d.full) {
       Object.keys(DB.requests).forEach(function (k) { if (!DB.requests[k].pending) delete DB.requests[k]; });

@@ -271,6 +271,7 @@ function hRequestGet_(p, ctx) {
     usedBytes: docs.filter(function (x) { return x.kind !== 'checklist'; }).reduce(function (a, x) { return a + Number(x.size || 0); }, 0),
     docRequests: readAll_('DocRequests').filter(function (q) { return q.requestId === r.id; })
       .map(function (q) { return { id: q.id, name: q.name, note: q.note, status: q.status, createdAt: q.createdAt }; }),
+    infos: infosFor_(u, r.id),
     checklists: uRead_(r.ownerId, 'Checklist').filter(function (c) { return c.requestId === r.id; }).sort(function (a, b) { return b.version - a.version; })
       .map(function (c) { return { version: c.version, result: normResult_(c.result), checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, docxId: c.docxId || '', createdAt: c.createdAt }; }),
     cycle: cycle ? cycleOut_(cycle, r) : null,

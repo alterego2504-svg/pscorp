@@ -23,6 +23,7 @@ function docOut_(d) {
 
 function canSeeDoc_(u, d) {
   if (d.cartUserId) return d.cartUserId === u.id;
+  if (String(d.requestIds).indexOf('info:') === 0) { const i = findBy_('Infos', 'id', String(d.requestIds).slice(5)); return !!i && canSeeInfo_(u, i); }
   const ids = String(d.requestIds || '').split(',').filter(String);
   if (!ids.length) return u.role === 'superadmin';
   if (ids[0].indexOf('so:') === 0) { const o = findBy_('SupportOrders', 'id', ids[0].slice(3)); return !!o && canSeeOrder_(u, o); }
@@ -53,6 +54,10 @@ function hUploadStart_(p, ctx) {
       .reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
     folderId = unitInfo_(r.ownerId).driveFolderId;
     t.ownerId = r.ownerId;
+  } else if (t.type === 'info') {
+    if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Anda tidak bisa mengunggah informasi', 'FORBIDDEN');
+    folderId = infoFolderId_(u);
+    t.ownerId = u.role === 'superadmin' ? '' : (u.companyId || '');
   } else {
     if (u.role !== 'marketing' && u.role !== 'admin_uu') throw err_('Unggah keranjang hanya untuk pengaju', 'FORBIDDEN');
     used = readAll_('Documents').filter(function (d) { return d.cartUserId === u.id; }).reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
@@ -146,7 +151,7 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
   let notice = null;
   const doc = withLock_(function () {
     const d = { id: uid_('d'), ownerId: target.ownerId || '', requestIds: target.type === 'request' ? target.requestId : '', cartUserId: target.type === 'request' ? '' : u.id,
-      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : 'awal',
+      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : 'awal',
       docRequestId: str_(target.docRequestId, 40), uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
     insert_('Documents', d);
     if (target.type === 'request') {
@@ -179,7 +184,7 @@ function hDocDelete_(p, ctx) {
 }
 
 function hCartDocs_(p, ctx) {
-  return readAll_('Documents').filter(function (d) { return d.cartUserId === ctx.user.id; }).map(docOut_);
+  return readAll_('Documents').filter(function (d) { return d.cartUserId === ctx.user.id && d.kind !== 'info'; }).map(docOut_);
 }
 
 /** Unduh per potongan (base64). */

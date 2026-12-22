@@ -66,7 +66,7 @@ var PageRequest = {
     if (cached) PageRequest.paint(v, cached); else if (row) PageRequest.paint(v, Object.assign({ loading: true }, row)); else v.innerHTML = loadingHtml();
     return API.call('req.get', { id: id }).then(function (d) {
       LS.set('det_' + id, d);
-      DB.requests[id] = Object.assign(DB.requests[id] || {}, d, { answers: undefined, history: undefined, documents: undefined, checklist: undefined });
+      DB.requests[id] = Object.assign(DB.requests[id] || {}, d, { answers: undefined, history: undefined, documents: undefined, checklist: undefined, infos: undefined });
       if (Router.cur && Router.cur.el === v) PageRequest.paint(v, d);
     }).catch(function (e) { if (!cached && !row) v.innerHTML = emptyHtml('alert', e.message); else toast(e.network ? 'Offline — menampilkan data tersimpan' : e.message, e.network ? '' : 'err'); });
   },
@@ -222,6 +222,19 @@ var PageRequest = {
     } }));
     if (dr.children.length) dc.append(dr);
     B.append(dc);
+    // informasi / dokumen hasil dari Unit Kerja (menu Informasi, sasaran pengajuan ini)
+    var infos = (d.infos || []).slice();
+    (DB.infos || []).forEach(function (i) {
+      if (i.target === 'request' && i.targetIds && i.targetIds[0] === d.id && !infos.some(function (x) { return x.id === i.id; })) infos.unshift(i);
+    });
+    var canInfo = INFO_POSTERS.indexOf(role()) >= 0 && (role() === 'superadmin' || d.ownerId === DB.me.companyId);
+    if (infos.length || canInfo) {
+      var ic2 = el('div', { class: 'card' }, el('h3', null, 'Dokumen hasil & informasi'));
+      if (!infos.length) ic2.append(el('p', { class: 'muted' }, 'Belum ada dokumen hasil yang dibagikan.'));
+      infos.sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }).forEach(function (i) { ic2.append(infoCard(i, { noTarget: true, onChange: reload })); });
+      if (canInfo) ic2.append(el('a', { class: 'btn soft mt', href: '#/info/new/' + d.id, html: ic('upload', 'sm') + ' Bagikan dokumen hasil' }));
+      B.append(ic2);
+    }
     // riwayat
     var hist = el('div', { class: 'card' }, el('h3', null, 'Riwayat'));
     var hl = el('div', { class: 'list' });

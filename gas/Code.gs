@@ -63,6 +63,10 @@ function routes_() {
     'archive.undo': { roles: R_SUPER, fn: hArchiveUndo_ },
     'profile.photo': { roles: R_ALL, fn: hProfilePhoto_ },
     'user.transfer': { roles: R_SUPER, fn: hUserTransfer_ },
+    'info.list': { roles: R_ALL, fn: hInfoList_ },
+    'info.targets': { roles: R_ALL, fn: hInfoTargets_ },
+    'info.create': { roles: R_ALL, fn: hInfoCreate_ },
+    'info.delete': { roles: R_ALL, fn: hInfoDelete_ },
     'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
     'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
@@ -140,6 +144,7 @@ function hSync_(p, ctx) {
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
+  if (changed('Infos')) out.infos = infosFor_(u);
   if (changed('Companies')) out.companies = publicCompanies_();
   if (changed('Categories')) out.categories = categories_();
   if (changed('Services')) out.services = servicesFor_(u);

@@ -28,7 +28,8 @@ const SHEETS = {
   Ops: ['opId', 'userId', 'result', 'createdAt'],
   Uploads: ['id', 'userId', 'data', 'createdAt'],
   Avatars: ['userId', 'data', 'updatedAt'],
-  MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error']
+  MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error'],
+  Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -97,7 +98,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars'];
+  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos'];
 
 function bust_(name) {
   delete _mem[name];

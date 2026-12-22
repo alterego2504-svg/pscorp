@@ -8,6 +8,12 @@ var NAVS = {
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task']],
   superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
 };
+// menu Informasi untuk semua peran (sebelum MyTask)
+Object.keys(NAVS).forEach(function (k) {
+  var n = NAVS[k], i = n.findIndex(function (x) { return x[0] === 'tasks'; });
+  var item = ['info', 'Informasi', 'megaphone'];
+  if (k === 'superadmin') n.splice(n.length - 1, 0, item); else if (i >= 0) n.splice(i, 0, item); else n.push(item);
+});
 NAVS.admin_uu = NAVS.marketing;
 NAVS.admin_uk = NAVS.dir_uk;
 
@@ -30,6 +36,8 @@ Router.add(/^so\/(.+)$/, PageOrder);
 Router.add(/^mon$/, guard(PageMonitoring, R.track));
 Router.add(/^dash$/, guard(PageDash, R.track.concat(['admin_us'])));
 Router.add(/^tasks$/, PageTasks);
+Router.add(/^info$/, PageInfo);
+Router.add(/^info\/new(?:\/(.+))?$/, PageInfoNew);
 Router.add(/^notif$/, PageNotif);
 Router.add(/^account$/, PageAccount);
 Router.add(/^ops$/, guard(PageOps, R.us));
