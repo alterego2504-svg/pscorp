@@ -86,38 +86,65 @@ var Updater = {
   }
 };
 
-/* ================= Tarik ke bawah untuk menyegarkan (layar sentuh) ================= */
-(function () {
-  var startY = 0, startX = 0, pull = 0, active = false, busyP = false;
-  var ind = el('div', { class: 'ptr', 'aria-hidden': 'true', html: ic('refresh') });
-  document.body.append(ind);
-  var blocked = function (t) { return !S.token || document.body.classList.contains('auth') || $('#modalRoot .mback') || $('.pk-back') || $('#lockScreen') || (t && t.closest && t.closest('.ubanners,.scroll-x,.pk-list,textarea,.chips')); };
+/* ================= Tarik ke bawah untuk menyegarkan (layar sentuh) =================
+ * Halaman ikut turun seperti karet (makin jauh makin berat), tiga titik maroon muncul di celah atas;
+ * getar halus saat tarikan cukup; setelah dilepas titik melompat bergantian sampai data selesai, lalu memantul kembali. */
+var PTR = (function () {
+  var MAX = 130, READY = 72, HOLD = 58;
+  var startY = 0, startX = 0, pull = 0, active = false, busyP = false, buzzed = false;
+  var box = el('div', { class: 'ptr2', 'aria-hidden': 'true' }, el('i'), el('i'), el('i'));
+  document.body.append(box);
+  var view = function () { return $('#views'); };
+  var blocked = function (t) { return !S.token || document.body.classList.contains('auth') || $('#modalRoot .mback') || $('.pk-back') || $('#lockScreen') || (t && t.closest && t.closest('.ubanners,.scroll-x,.pk-list,textarea,.chips,.tbl')); };
+  var haptic = function () {
+    if (Native.kind === 'android') Native.call('haptic').catch(function () {});
+    else if (navigator.vibrate) { try { navigator.vibrate(12); } catch (e) { /* */ } }
+  };
+  function paint(y, anim) {
+    var v = view(); if (!v) return;
+    var tr = anim ? 'transform .45s cubic-bezier(.2,1.35,.4,1)' : 'none';
+    v.style.transition = tr; v.style.transform = y ? 'translateY(' + y + 'px)' : '';
+    box.style.transition = anim ? 'height .45s cubic-bezier(.2,1.35,.4,1), opacity .3s' : 'none';
+    box.style.height = y + 'px';
+    box.style.opacity = y ? Math.min(1, y / 40) : 0;
+    var prog = Math.min(1, y / READY);
+    box.querySelectorAll('i').forEach(function (d, k) {
+      var s = busyP ? 1 : Math.max(0, Math.min(1, (prog - k * 0.22) / 0.34));
+      d.style.transform = 'scale(' + (0.2 + 0.8 * s) + ')';
+      d.style.opacity = busyP ? 1 : 0.25 + 0.75 * s;
+    });
+    box.classList.toggle('ready', y >= READY && !busyP);
+  }
   document.addEventListener('touchstart', function (e) {
     if (busyP || e.touches.length !== 1 || window.scrollY > 0 || blocked(e.target)) { active = false; return; }
-    startY = e.touches[0].clientY; startX = e.touches[0].clientX; pull = 0; active = true;
+    startY = e.touches[0].clientY; startX = e.touches[0].clientX; pull = 0; active = true; buzzed = false;
   }, { passive: true });
   document.addEventListener('touchmove', function (e) {
     if (!active) return;
     var dy = e.touches[0].clientY - startY, dx = Math.abs(e.touches[0].clientX - startX);
-    if (dy <= 0 || dx > dy || window.scrollY > 0) { if (pull) reset(); active = dy > 0 && dx <= dy && window.scrollY <= 0; return; }
+    if (dy <= 0 || dx > dy || window.scrollY > 0) { if (pull) { pull = 0; paint(0, false); } return; }
     e.preventDefault();
-    pull = Math.min(110, dy * 0.5);
-    ind.style.transform = 'translate(-50%,' + pull + 'px) rotate(' + (pull * 3) + 'deg)';
-    ind.style.opacity = Math.min(1, pull / 60);
-    ind.classList.toggle('ready', pull >= 64);
+    pull = MAX * (1 - Math.exp(-dy / (MAX * 1.7)));          // tahanan karet
+    if (pull >= READY && !buzzed) { buzzed = true; haptic(); }
+    if (pull < READY) buzzed = false;
+    paint(pull, false);
   }, { passive: false });
   document.addEventListener('touchend', function () {
     if (!active) return;
     active = false;
-    if (pull < 64) return reset();
-    busyP = true; ind.classList.add('spin');
-    ind.style.transform = 'translate(-50%,64px)';
+    if (pull < READY) { pull = 0; return paint(0, true); }
+    busyP = true; box.classList.add('loading');
+    paint(HOLD, true);
+    var t0 = Date.now();
     Sync.run().catch(function () {}).then(function () {
       Outbox.flush(true);
       if (Router.cur) Router.paint(Router.cur);
-    }).finally(function () { setTimeout(function () { busyP = false; ind.classList.remove('spin'); reset(); }, 300); });
+    }).finally(function () {
+      setTimeout(function () { busyP = false; box.classList.remove('loading'); pull = 0; paint(0, true); }, Math.max(0, 700 - (Date.now() - t0)));
+    });
   });
-  function reset() { pull = 0; ind.style.transform = 'translate(-50%,0)'; ind.style.opacity = 0; ind.classList.remove('ready'); }
+  document.addEventListener('touchcancel', function () { if (active) { active = false; pull = 0; paint(0, true); } });
+  return { paint: paint };
 })();
 
 /* cek pembaruan beberapa detik setelah aplikasi siap */
