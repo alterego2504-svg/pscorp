@@ -42,6 +42,7 @@ var PageBuilder = {
     var tabs = el('div', { class: 'chips' }), body = el('div');
     v.innerHTML = '';
     v.append(el('div', { class: 'head' }, el('a', { class: 'iconbtn', href: '#/builder', html: ic('left') }), el('h2', null, id === 'new' ? 'Layanan baru' : svc.name), el('div', { class: 'grow' }),
+      id !== 'new' ? el('button', { class: 'iconbtn', type: 'button', html: ic('copy', 'sm'), title: 'Duplikat layanan', onclick: duplicate }) : null,
       id !== 'new' ? el('button', { class: 'btn danger', type: 'button', html: ic('trash', 'sm'), title: 'Hapus layanan', onclick: del }) : null, saveBtn), tabs, body);
     v.addEventListener('input', function () { dirty = true; });
     v.addEventListener('click', function (e) { if (e.target.closest('.bld,.cond-box,.reqs')) dirty = true; });
@@ -51,6 +52,8 @@ var PageBuilder = {
         tabs.append(el('button', { class: 'chip' + (tab === t[0] ? ' on' : ''), type: 'button', onclick: function () { tab = t[0]; draw(); } }, t[1]));
       });
       body.innerHTML = '';
+      if (tab === 'form' || tab === 'req') body.append(el('div', { class: 'row', style: 'justify-content:flex-end;margin:-4px 0 10px' },
+        el('button', { class: 'btn sm soft', type: 'button', html: ic('copy', 'sm') + ' Ambil dari layanan lain', onclick: importFrom })));
       ({ info: drawInfo, form: drawForm, req: drawReq, preview: drawPreview })[tab]();
     }
     function inp(label, key, attrs) {
@@ -146,6 +149,7 @@ var PageBuilder = {
       if (NONINPUT.indexOf(f.type) < 0) {
         var ex = el('div', { class: 'grid2' }, el('label', { class: 'opt' }, el('input', { type: 'checkbox', checked: f.required, onchange: function (e) { f.required = e.target.checked; draw(); } }), 'Wajib diisi'));
         if (OPT_TYPES.indexOf(f.type) >= 0 && f.type !== 'checkbox') ex.append(el('label', { class: 'opt' }, el('input', { type: 'checkbox', checked: f.summary, onchange: function (e) { f.summary = e.target.checked; } }), 'Tampil di ringkasan (Tracking)'));
+        if (f.type !== 'file') ex.append(el('label', { class: 'opt' }, el('input', { type: 'checkbox', checked: f.letter, onchange: function (e) { f.letter = e.target.checked; } }), 'Tampilkan di surat checklist'));
         if (['text', 'textarea', 'email', 'tel', 'number'].indexOf(f.type) >= 0) ex.append(el('input', { value: f.placeholder || '', placeholder: 'Placeholder', oninput: function (e) { f.placeholder = e.target.value; } }));
         if (f.type === 'number') ex.append(el('input', { type: 'number', value: f.min == null ? '' : f.min, placeholder: 'Nilai minimum', oninput: function (e) { f.min = e.target.value; } }), el('input', { type: 'number', value: f.max == null ? '' : f.max, placeholder: 'Nilai maksimum', oninput: function (e) { f.max = e.target.value; } }));
         if (f.type === 'text' || f.type === 'textarea') ex.append(el('input', { type: 'number', value: f.maxLength == null ? '' : f.maxLength, placeholder: 'Maks. karakter', oninput: function (e) { f.maxLength = e.target.value; } }));
@@ -160,10 +164,15 @@ var PageBuilder = {
       box.append(cb);
     }
     function optionsEditor(f, refs) {
-      var box = el('div');
+      var box = el('div'), q = '', SHOW = 100;
+      var qIn = el('input', { type: 'search', placeholder: 'Cari pilihan…', style: 'margin-bottom:8px', oninput: function (e) { q = e.target.value.toLowerCase().trim(); drawO(); } });
       function drawO() {
         box.innerHTML = '';
-        f.options.forEach(function (o, i) {
+        var many = f.options.length > 12;
+        if (many) box.append(qIn);
+        var list = f.options.map(function (o, i) { return [o, i]; }).filter(function (x) { return !q || (x[0].label + ' ' + x[0].value).toLowerCase().indexOf(q) >= 0; });
+        list.slice(0, SHOW).forEach(function (x) {
+          var o = x[0], i = x[1];
           var vIn = el('input', { class: 'val', value: o.value, placeholder: 'nilai', oninput: function (e) { o.value = e.target.value.trim(); delete o._auto; } });
           box.append(el('div', { class: 'opt-row' },
             el('input', { value: o.label, placeholder: 'Label pilihan', oninput: function (e) { o.label = e.target.value; if (o._auto) { o.value = slug(o.label) || o.value; vIn.value = o.value; } } }), vIn,
@@ -172,9 +181,54 @@ var PageBuilder = {
             el('button', { class: 'iconbtn danger', type: 'button', html: ic('x', 'sm'), onclick: function () { f.options.splice(i, 1); drawO(); } })));
           if (hasRules(o.showIf)) box.append(el('div', { class: 'opt-cond' }, '↳ muncul jika ' + describeGroup(o.showIf, svc.fields)));
         });
-        box.append(el('button', { class: 'btn sm', type: 'button', onclick: function () { var n = f.options.length + 1; f.options.push({ value: 'opsi_' + n, label: 'Opsi ' + n, _auto: true }); drawO(); } }, '+ Pilihan'));
+        if (list.length > SHOW) box.append(el('p', { class: 'sm muted' }, 'Menampilkan ' + SHOW + ' dari ' + list.length + ' pilihan — gunakan kotak cari untuk menemukan pilihan lain.'));
+        else if (q && !list.length) box.append(el('p', { class: 'sm muted' }, 'Tidak ada pilihan yang cocok.'));
+        box.append(el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          el('button', { class: 'btn sm', type: 'button', onclick: function () { var n = f.options.length + 1; f.options.push({ value: 'opsi_' + n, label: 'Opsi ' + n, _auto: true }); q = ''; qIn.value = ''; drawO(); } }, '+ Pilihan'),
+          el('button', { class: 'btn sm soft', type: 'button', html: ic('list', 'sm') + ' Tempel banyak pilihan', onclick: function () { pasteOptions(f, function () { q = ''; qIn.value = ''; dirty = true; drawO(); }); } }),
+          el('span', { class: 'sm muted' }, f.options.length + ' pilihan')));
       }
       drawO(); return box;
+    }
+    /** Tempel dari Excel/Sheets: 1 kolom = label; 2 kolom = kode & nama (label "kode – nama", nilai = kode). */
+    function pasteOptions(f, after) {
+      var ta = el('textarea', { rows: 9, placeholder: 'Contoh (salin 2 kolom dari Excel):\n41011\tKonstruksi Gedung Hunian\n41012\tKonstruksi Gedung Perkantoran\n\natau 1 kolom:\nBG001 Konstruksi Gedung Hunian\nBG002 Konstruksi Gedung Perkantoran' });
+      var mode = el('select', null, el('option', { value: 'add' }, 'Tambahkan di bawah pilihan yang ada'), el('option', { value: 'replace' }, 'Ganti semua pilihan'));
+      var info = el('div', { class: 'sm muted mt' }, 'Satu baris = satu pilihan. Baris kosong & duplikat dilewati.');
+      function parse() {
+        var used = {}, usedL = {}, out = [];
+        if (mode.value === 'add') f.options.forEach(function (o) { used[String(o.value)] = 1; usedL['v:' + o.value] = 1; usedL['l:' + String(o.label).toLowerCase()] = 1; });
+        ta.value.split(/\r?\n/).forEach(function (line) {
+          var cols = line.split('\t').map(function (x) { return x.trim(); }).filter(Boolean);
+          if (!cols.length) return;
+          var label, value;
+          if (cols.length >= 2) { value = cols[0].slice(0, 100); label = cols[0] + ' – ' + cols.slice(1).join(' '); }
+          else { label = cols[0]; value = (slug(label) || 'opsi').slice(0, 90); }
+          var key = cols.length >= 2 ? 'v:' + value : 'l:' + label.toLowerCase();
+          if (usedL[key]) return;
+          usedL[key] = 1;
+          var v = value, n = 2;
+          while (used[v]) v = value.slice(0, 90) + '_' + (n++);
+          used[v] = 1; out.push({ value: v, label: label.slice(0, 200) });
+        });
+        return out;
+      }
+      ta.addEventListener('input', function () { var n = parse().length; info.textContent = n ? n + ' pilihan siap ditambahkan.' : 'Satu baris = satu pilihan. Baris kosong & duplikat dilewati.'; });
+      modal({ title: 'Tempel banyak pilihan — ' + (f.label || 'isian'), body: el('div', null, ta, info, el('div', { class: 'fld mt' }, el('label', { class: 'lbl' }, 'Cara memasukkan'), mode)), sticky: true,
+        actions: [{ label: 'Batal' }, { label: 'Masukkan', cls: 'primary', onClick: function (c) {
+          var list = parse();
+          if (!list.length) return toast('Belum ada pilihan yang ditempel', 'err');
+          var doIt = function () { f.options = mode.value === 'replace' ? list : f.options.concat(list); c(); after(); toast(list.length + ' pilihan dimasukkan', 'ok'); };
+          if (mode.value === 'replace' && f.options.length && usedOptionRules(f).length) confirmDlg('Pilihan lama dipakai di kondisi: ' + usedOptionRules(f).join(', ') + '. Kondisi itu perlu disesuaikan lagi. Tetap ganti?', 'Ganti semua').then(function (ok) { if (ok) doIt(); });
+          else doIt();
+        } }] });
+    }
+    function usedOptionRules(f) {
+      var hit = [];
+      function scan(g) { return g && g.rules && g.rules.some(function (r) { return r.rules ? scan(r) : r.field === f.id && r.value !== ''; }); }
+      svc.fields.forEach(function (x) { if (scan(x.showIf) || (x.options || []).some(function (o) { return scan(o.showIf); })) hit.push(x.label || x.id); });
+      svc.requirements.forEach(function (q) { if (scan(q.showIf)) hit.push('persyaratan "' + q.label + '"'); });
+      return hit;
     }
     function editOptCond(o, refs, after) {
       if (!refs.length) return toast('Tambahkan isian di atas terlebih dahulu', 'err');
@@ -226,6 +280,83 @@ var PageBuilder = {
         if (id === 'new') { delete Router.views['builder/new']; v.remove(); Router.cur = null; location.replace('#/builder/' + s.id); }
         else { svc = clone(s); svc.requirements = svc.requirements || []; draw(); }
       }).catch(function (e) { toast(e.message, 'err'); }).finally(function () { busy(saveBtn, false); });
+    }
+    /** Layanan yang boleh dijadikan sumber salinan: Superadmin semua unit; Direktur UK unitnya sendiri. */
+    function sources() {
+      return DB.services.filter(function (x) { return x.id !== svc.id && (role() === 'superadmin' || x.ownerId === DB.me.companyId); })
+        .sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    }
+    function remapGroup(g, map) {
+      if (!g || !g.rules) return { g: null, lost: 0 };
+      var lost = 0;
+      var rules = g.rules.map(function (r) {
+        if (r.rules) { var x = remapGroup(r, map); lost += x.lost; return x.g; }
+        if (!map[r.field]) { lost++; return null; }
+        var o = clone(r); o.field = map[r.field]; return o;
+      }).filter(Boolean);
+      return { g: rules.length ? { op: g.op, rules: rules } : null, lost: lost };
+    }
+    function importFrom() {
+      var list = sources();
+      if (!list.length) return toast('Belum ada layanan lain yang bisa disalin', 'err');
+      var label = function (x) { var c = comp(x.ownerId); return x.name + (role() === 'superadmin' && c ? ' — ' + c.name : '') + ' (' + x.fields.filter(function (f) { return NONINPUT.indexOf(f.type) < 0; }).length + ' isian, ' + (x.requirements || []).length + ' persyaratan)'; };
+      formDlg('Ambil dari layanan lain', [
+        { key: 'src', label: 'Layanan sumber', type: 'select', options: list.map(function (x) { return [x.id, label(x)]; }) },
+        { key: 'what', label: 'Yang disalin', type: 'select', value: tab === 'req' ? 'req' : 'both', options: [['both', 'Formulir & data persyaratan'], ['form', 'Formulir saja'], ['req', 'Data persyaratan saja']] },
+        { key: 'mode', label: 'Cara memasukkan', type: 'select', value: svc.fields.length || svc.requirements.length ? 'add' : 'replace', options: [['add', 'Tambahkan di bawah yang sudah ada'], ['replace', 'Ganti semua yang ada']] }
+      ], 'Salin').then(function (r) {
+        if (!r) return;
+        var src = svcById(r.src); if (!src) return;
+        var wantF = r.what !== 'req', wantR = r.what !== 'form', replace = r.mode === 'replace', lost = 0, map = {};
+        var keepF = replace && wantF ? [] : svc.fields;
+        var ids = {}; keepF.forEach(function (f) { ids[f.id] = 1; });
+        // isian: id baru bila bentrok; kondisi dipetakan ke isian salinan
+        var newF = [];
+        if (wantF) clone(src.fields).forEach(function (f) {
+          var nid = ids[f.id] ? rid() : f.id; ids[nid] = 1; map[f.id] = nid; f.id = nid;
+          var g = remapGroup(f.showIf, map); lost += g.lost; if (g.g) f.showIf = g.g; else delete f.showIf;
+          (f.options || []).forEach(function (o) { var h = remapGroup(o.showIf, map); lost += h.lost; if (h.g) o.showIf = h.g; else delete o.showIf; });
+          newF.push(f);
+        });
+        // persyaratan: kondisi ke isian salinan, atau ke isian yang ada dengan judul sama
+        var fieldsAfter = keepF.concat(newF);
+        if (!wantF) src.fields.forEach(function (f) {
+          var hit = fieldsAfter.find(function (x) { return String(x.label || '').trim().toLowerCase() === String(f.label || '').trim().toLowerCase() && x.type === f.type; });
+          if (hit) map[f.id] = hit.id;
+        });
+        var keepR = replace && wantR ? [] : svc.requirements, rids = {}, newR = [];
+        keepR.forEach(function (q) { rids[q.id] = 1; });
+        if (wantR) clone(src.requirements || []).forEach(function (q) {
+          if (rids[q.id]) q.id = rid('q_'); rids[q.id] = 1;
+          var g = remapGroup(q.showIf, map); lost += g.lost; if (g.g) q.showIf = g.g; else delete q.showIf;
+          newR.push(q);
+        });
+        var apply = function () {
+          if (wantF) svc.fields = fieldsAfter;
+          if (wantR) svc.requirements = keepR.concat(newR);
+          if (wantF && !sel && svc.fields[0]) sel = svc.fields[0].id;
+          dirty = true; draw();
+          toast((wantF ? newF.length + ' isian' : '') + (wantF && wantR ? ' & ' : '') + (wantR ? newR.length + ' persyaratan' : '') + ' disalin dari "' + src.name + '"' + (lost ? ' — ' + lost + ' kondisi dilepas karena isiannya tidak ada' : '') + '. Jangan lupa Simpan.', 'ok');
+        };
+        if (replace && ((wantF && svc.fields.length) || (wantR && svc.requirements.length))) confirmDlg('Isi ' + (wantF && wantR ? 'formulir & persyaratan' : wantF ? 'formulir' : 'persyaratan') + ' yang ada akan diganti dengan salinan dari "' + src.name + '". Lanjutkan?', 'Ganti').then(function (ok) { if (ok) apply(); });
+        else apply();
+      });
+    }
+    function duplicate() {
+      var go = function (ownerId) {
+        var c = clone(svc); c.id = ''; c.name = ('Salinan – ' + svc.name).slice(0, 120); c.active = false; c.ownerId = ownerId;
+        API.call('service.save', { service: c }).then(function (s) {
+          DB.services.push(s); changed('services');
+          dirty = false; Router.guard = null;
+          toast('Layanan disalin (nonaktif). Sesuaikan lalu aktifkan di tab Info layanan.', 'ok');
+          Router.go('builder/' + s.id);
+        }).catch(function (e) { toast(e.message, 'err'); });
+      };
+      var msg = 'Buat salinan "' + svc.name + '" beserta formulir, logika, dan data persyaratannya? Salinan dibuat nonaktif agar belum tampil di katalog.' + (dirty ? ' Perubahan yang belum disimpan ikut tersalin; layanan ini sendiri tidak berubah.' : '');
+      if (role() === 'superadmin' && owners.length > 1) {
+        formDlg('Duplikat layanan', [{ key: 'owner', label: 'Unit pemilik salinan', type: 'select', value: svc.ownerId, options: owners.map(function (c) { return [c.id, c.name]; }) }], 'Duplikat')
+          .then(function (r) { if (r) go(r.owner); });
+      } else confirmDlg(msg, 'Duplikat', { title: 'Duplikat layanan', danger: false }).then(function (ok) { if (ok) go(svc.ownerId); });
     }
     function del() {
       confirmDlg('Hapus layanan "' + svc.name + '"? Pengajuan lama tetap tersimpan.', 'Hapus').then(function (ok) {
@@ -322,7 +453,15 @@ var PageOrg = {
           st.comps.filter(function (x) { return x.type === 'usaha' && !x.parentId && x.id !== c.id; }).map(function (x) { return el('option', { value: x.id, selected: x.id === c.parentId }, x.name); }))));
         else storage.append(el('div', { class: 'note mb' }, 'Wajib: data & dokumen unit ini disimpan di Spreadsheet dan folder Google Drive milik unit. Bagikan keduanya sebagai Editor ke akun Google pemilik skrip, lalu tempel ID atau URL-nya.'),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
-          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })));
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })),
+          el('h4', { style: 'margin:18px 0 4px' }, 'Kop surat'),
+          el('p', { class: 'sm muted', style: 'margin:0 0 10px' }, 'Dipakai di surat Checklist Pengajuan (PDF & Word). Nama, logo, dan warna di atas juga ikut dipakai.'),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('textarea', { rows: 2, placeholder: 'Jl. …, Kel. …, Kec. …, Kota … Kode pos', oninput: function (e) { c.address = e.target.value; } }, c.address || '')),
+          el('div', { class: 'grid2' },
+            el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Telepon'), el('input', { value: c.phone || '', inputmode: 'tel', placeholder: '0251-…', oninput: function (e) { c.phone = e.target.value; } })),
+            el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email'), el('input', { value: c.email || '', type: 'email', placeholder: 'nama@domain.com', oninput: function (e) { c.email = e.target.value; } }))),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Website'), el('input', { value: c.website || '', placeholder: 'www.domain.co.id', oninput: function (e) { c.website = e.target.value; } })),
+          c.logo && c.id && !c.hasLogoDoc && !c.logoDoc ? el('div', { class: 'note warn' }, 'Unggah ulang logo agar logo tampil di surat checklist.') : null);
       }
       var logoPrev = el('div', { class: 'unit', style: 'cursor:default', html: unitLogo(c, 'code') });
       var f = el('div', null,
@@ -334,8 +473,8 @@ var PageOrg = {
         el('div', { class: 'row mb' }, logoPrev, el('div', { class: 'grow' },
           el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
             var fl = e.target.files[0]; if (!fl) return;
-            compressLogo(fl).then(function (url) { c.logo = url; logoPrev.innerHTML = unitLogo(c, 'code'); }).catch(function (er) { toast(er.message, 'err'); });
-          } })), ' ', el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { c.logo = ''; logoPrev.innerHTML = unitLogo(c, 'code'); } }, 'Hapus logo'),
+            Promise.all([compressLogo(fl), compressDocLogo(fl)]).then(function (u) { c.logo = u[0]; c.logoDoc = u[1]; logoPrev.innerHTML = unitLogo(c, 'code'); }).catch(function (er) { toast(er.message, 'err'); });
+          } })), ' ', el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { c.logo = ''; c.logoDoc = ''; logoPrev.innerHTML = unitLogo(c, 'code'); } }, 'Hapus logo'),
           el('div', { class: 'row mt' }, el('span', { class: 'sm muted' }, 'Warna'), el('input', { type: 'color', value: c.color || '#8b2e2e', style: 'width:60px;height:36px;padding:2px', oninput: function (e) { c.color = e.target.value; logoPrev.innerHTML = unitLogo(c, 'code'); } })))),
         storage,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Status'), el('select', { onchange: function (e) { c.status = e.target.value; } }, el('option', { value: 'active', selected: c.status !== 'disabled' }, 'Aktif'), el('option', { value: 'disabled', selected: c.status === 'disabled' }, 'Nonaktif'))));

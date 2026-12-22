@@ -26,7 +26,7 @@ function isRequesterSide_(u, r) { return (u.role === 'marketing' && r.createdBy 
 
 function needsApproval_(r) {
   if (isTrue_(r.dirApproved)) return false;
-  if (r.status === ST.BERKAS) return isTrue_(r.checkDone) && r.checkResult === 'layak';
+  if (r.status === ST.BERKAS) return isTrue_(r.checkDone) && normResult_(r.checkResult) === 'lengkap';
   return isTrue_(r.emergency) && RUNNING.indexOf(r.status) >= 0;
 }
 
@@ -34,7 +34,7 @@ function requestOut_(r) {
   return {
     id: r.id, code: r.code, serviceId: r.serviceId, serviceName: r.serviceName, ownerId: r.ownerId, companyId: r.companyId, approverId: r.approverId,
     clientName: r.clientName, createdBy: r.createdBy, createdByName: r.createdByName, jenis: r.jenis,
-    summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: r.checkResult, dirApproved: isTrue_(r.dirApproved),
+    summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: normResult_(r.checkResult), dirApproved: isTrue_(r.dirApproved),
     emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
     createdAt: r.createdAt, updatedAt: r.updatedAt
   };
@@ -158,7 +158,7 @@ function hCheckout_(p, ctx) {
       if (!s || !isTrue_(s.active)) throw err_('Layanan tidak tersedia');
       const owner = company_(s.ownerId);
       if (!owner || owner.type !== 'kerja') throw err_('Layanan ' + s.name + ' bukan layanan Unit Kerja');
-      const fields = parseJson_(s.fields, []);
+      const fields = svcFields_(s);
       const v = lgValidate_(fields, it.answers || {});
       if (!v.ok) { const e = err_('Periksa isian layanan ' + s.name, 'VALIDATION'); e.data = { key: it.key, errors: v.errors }; throw e; }
       return { it: it, s: s, fields: fields, v: v };
@@ -255,7 +255,7 @@ function hRequestGet_(p, ctx) {
     docRequests: readAll_('DocRequests').filter(function (q) { return q.requestId === r.id; })
       .map(function (q) { return { id: q.id, name: q.name, note: q.note, status: q.status, createdAt: q.createdAt }; }),
     checklists: uRead_(r.ownerId, 'Checklist').filter(function (c) { return c.requestId === r.id; }).sort(function (a, b) { return b.version - a.version; })
-      .map(function (c) { return { version: c.version, result: c.result, checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, createdAt: c.createdAt }; }),
+      .map(function (c) { return { version: c.version, result: normResult_(c.result), checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, docxId: c.docxId || '', createdAt: c.createdAt }; }),
     cycle: cycle ? cycleOut_(cycle, r) : null,
     prevCycle: prevCycle ? { name: prevCycle.name, requestId: prevCycle.requestId } : null,
     can: {
@@ -295,13 +295,14 @@ function hRequestAct_(p, ctx) {
           need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
           const d = detailOf_(r);
           const items = cleanChecklist_(p.items, d);
-          const result = p.result === 'layak' ? 'layak' : 'kurang';
+          const result = normResult_(p.result);
+          if (!result) throw err_('Pilih hasil pemeriksaan', 'VALIDATION');
           patch.checklist = JSON.stringify(items);
           r.checkDone = true; r.checkResult = result;
           const letter = createChecklistLetter_(r, d, items, result, note, u);
-          addHistory_(r, u, result === 'layak' ? 'Pemeriksaan selesai: layak diproses' : 'Pemeriksaan selesai: perlu dilengkapi', (note ? note + ' · ' : '') + letter.letterNo);
-          if (result === 'layak' && !isTrue_(r.dirApproved)) notice = [approvers_(r), 'Izin proses diperlukan', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
-          else if (result !== 'layak') notice = [requesterSide_(r), 'Berkas perlu dilengkapi', r.serviceName + ' · ' + r.clientName + (note ? ' — ' + note : ''), 'req/' + r.id];
+          addHistory_(r, u, 'Pemeriksaan selesai: ' + CHECK_RESULT[result], (note ? note + ' · ' : '') + letter.letterNo);
+          if (result === 'lengkap' && !isTrue_(r.dirApproved)) notice = [approvers_(r), 'Izin proses diperlukan', r.serviceName + ' · ' + r.clientName, 'req/' + r.id];
+          else if (result !== 'lengkap') notice = [requesterSide_(r), 'Berkas ' + CHECK_RESULT[result].toLowerCase(), r.serviceName + ' · ' + r.clientName + (note ? ' — ' + note : ''), 'req/' + r.id];
           break;
         }
         case 'approve':
@@ -389,6 +390,7 @@ function hRequestAct_(p, ctx) {
   });
 }
 
+/** Item checklist: diterima (centang) → status Lengkap / Tidak lengkap / Tidak berlaku + alasan. */
 function cleanChecklist_(items, d) {
   const base = parseJson_(d.checklist, []);
   const byId = {};
@@ -397,7 +399,8 @@ function cleanChecklist_(items, d) {
   return base.concat(extra.map(function (i) { return { id: String(i.id).replace(/[^\w]/g, '').slice(0, 40) || uid_('x'), label: str_(i.label, 200) }; }))
     .map(function (b) {
       const i = byId[b.id] || b;
-      return { id: b.id, label: b.label, status: ['lengkap', 'kurang', 'na'].indexOf(i.status) >= 0 ? i.status : '', note: str_(i.note, 300) };
+      const received = i.received === undefined ? !!i.status : !!i.received;
+      return { id: b.id, label: b.label, received: received, status: received && CHECK_STATUS[i.status] ? i.status : '', note: str_(i.note, 300) };
     });
 }
 

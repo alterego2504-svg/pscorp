@@ -59,6 +59,7 @@ var App = {
     $('#uname').textContent = u.name;
     $('#urole').innerHTML = '<b style="font-size:15px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
     $('#btnAvatar').textContent = initials(u.name);
+    Remote.banner();
     $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
     App.badges();
@@ -68,7 +69,6 @@ var App = {
     $('#btnBell').innerHTML = ic('bell') + '<span class="badge" id="bb" hidden></span>';
     $('#btnCart').innerHTML = ic('cart') + '<span class="badge navy" id="cb" hidden></span>';
     set('#bb', DB.unread || 0); set('#cb', Cart.count()); set('[data-badge="tasks"]', (DB.tasks || []).length);
-    $('#btnTheme').innerHTML = ic(document.documentElement.classList.contains('dark') ? 'sun' : 'moon');
   },
   loggedIn: function (r) {
     S.token = r.token; LS.set('token', r.token);
@@ -83,12 +83,26 @@ var App = {
       return Bumper.done().then(function () { toast('Selamat datang, ' + r.user.name, 'ok'); });
     }, function (e) { App.logoutLocal(false); Bumper.done(); throw e; });
   },
+  /** Ganti sesi aktif (login biasa / remote workspace / kembali) di balik bumper. */
+  switchTo: function (token, user, opt) {
+    opt = opt || {};
+    S.token = token; LS.set('token', token);
+    LS.del('outbox'); Outbox.q = [];
+    DB = opt.db || emptyDb(); DB.uid = user.id; DB.me = user; LS.set('db', DB);
+    Router.reset();
+    $('#views').innerHTML = '';
+    Bumper.start(); document.body.classList.remove('auth');
+    return Sync.run(!opt.db).then(function () {
+      Router.go(opt.path || App.home());
+      return Bumper.done().then(function () { if (opt.msg) toast(opt.msg, 'ok'); });
+    }, function (e) { Bumper.done(); throw e; });
+  },
   logout: function () {
     API.call('auth.logout').catch(function () {}).then(function () { App.logoutLocal(false); });
   },
   logoutLocal: function (expired) {
     if (!S.token) return;
-    S.token = null; LS.del('token'); LS.del('db'); LS.del('outbox'); Outbox.q = [];
+    S.token = null; LS.del('token'); LS.del('home'); LS.del('db_home'); Lock.hide(); LS.del('db'); LS.del('outbox'); Outbox.q = [];
     Object.keys(localStorage).forEach(function (k) { if (/^ps_(det|so)_/.test(k)) localStorage.removeItem(k); });
     if (Native.available) Native.call('token.clear').catch(function () {});
     var cfg = DB.cfg; DB = emptyDb(); DB.cfg = cfg;
@@ -99,8 +113,63 @@ var App = {
 };
 
 /* ---------- interaksi header ---------- */
-$('#btnTheme').onclick = function () {
-  var dark = document.documentElement.classList.toggle('dark');
+/* ---------- Remote workspace ---------- */
+var Remote = {
+  active: function () { return !!LS.get('home', null); },
+  start: function (t) {
+    if (Outbox.pending()) return toast('Masih ada ' + Outbox.pending() + ' perintah offline yang belum terkirim. Tunggu sampai tersinkron.', 'err');
+    return API.call('remote.start', { userId: t.id }).then(function (r) {
+      LS.set('home', { token: S.token, name: DB.me.name, path: 'account' });
+      LS.set('db_home', DB);
+      return App.switchTo(r.token, r.user, { msg: 'Anda sekarang di ruang kerja ' + r.user.name });
+    });
+  },
+  stop: function () {
+    var tok = S.token;
+    return API.post({ action: 'remote.stop', token: tok, payload: {}, meta: meta() }).catch(function () {}).then(function () { return Remote.back('Kembali ke akun Anda'); });
+  },
+  back: function (msg) {
+    var h = LS.get('home', null); if (!h) return Promise.resolve();
+    var db = LS.get('db_home', null);
+    LS.del('home'); LS.del('db_home');
+    return App.switchTo(h.token, (db && db.me) || { id: '', name: h.name }, { db: db, path: h.path, msg: msg }).catch(function (e) { toast(e.message, 'err'); });
+  },
+  banner: function () {
+    var r = DB.me && DB.me.remote, b = $('#remoteBar');
+    document.body.classList.toggle('remote', !!r);
+    if (!r) { if (b) b.remove(); return; }
+    if (!b) { b = el('div', { id: 'remoteBar', class: 'remote-bar' }); document.body.append(b); }
+    b.innerHTML = '';
+    b.append(el('span', { html: ic('eye', 'sm') }), el('span', { class: 'rt' }, 'Ruang kerja ', el('b', null, DB.me.name), ' · dibuka oleh ' + r.actorName),
+      el('button', { type: 'button', class: 'btn sm', onclick: function (e) { busy(e.currentTarget, true); Remote.stop(); } }, 'Keluar remote'));
+  }
+};
+
+/* ---------- Layar terkunci (akun sedang di-remote) ---------- */
+var Lock = {
+  t: null,
+  show: function (e) {
+    var w = $('#lockScreen');
+    if (!w) {
+      w = el('div', { id: 'lockScreen', class: 'lock-screen' });
+      document.body.append(w);
+      Lock.t = setInterval(function () { Sync.run().catch(function () {}); }, 30000);
+    }
+    var until = e.data && e.data.until ? new Date(e.data.until) : null;
+    w.innerHTML = '';
+    w.append(el('div', { class: 'lock-card' },
+      el('div', { class: 'lock-ic', html: ic('lock') }),
+      el('h3', null, 'Akun sedang dipakai sementara'),
+      el('p', null, e.message),
+      until ? el('p', { class: 'sm muted' }, 'Terbuka otomatis paling lambat ' + fmtDate(until.getTime(), true) + ' bila tidak ada aktivitas.') : null,
+      el('button', { class: 'btn primary', type: 'button', onclick: function (ev) { var b = ev.currentTarget; busy(b, true); Sync.run().catch(function () {}).finally(function () { busy(b, false); }); } }, 'Coba lagi')));
+  },
+  hide: function () { var w = $('#lockScreen'); if (w) w.remove(); if (Lock.t) { clearInterval(Lock.t); Lock.t = null; } }
+};
+
+/** Mode gelap (diatur dari halaman Akun). */
+App.setDark = function (dark) {
+  document.documentElement.classList.toggle('dark', !!dark);
   try { localStorage.setItem('ps_theme', dark ? 'dark' : 'light'); } catch (e) { /* */ }
   App.badges();
 };

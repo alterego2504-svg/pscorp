@@ -7,6 +7,7 @@
   <title>PSCorp</title>
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="img/icon-192.png">
+  <link rel="preload" href="fonts/plus-jakarta-sans.woff" as="font" type="font/woff" crossorigin>
   <link rel="preload" href="fonts/caveat-bold.woff" as="font" type="font/woff" crossorigin>
   <link rel="stylesheet" href="css/app.css">
   <script>try{if(localStorage.getItem('ps_theme')==='dark')document.documentElement.classList.add('dark')}catch(e){}</script>
@@ -53,7 +54,6 @@
       <nav class="topnav" id="topnav"></nav>
       <div class="grow"></div>
       <span class="sync" id="syncDot" title="Sinkron"></span>
-      <button class="ibtn" id="btnTheme" title="Mode gelap" type="button"></button>
       <button class="ibtn" id="btnBell" title="Notifikasi" type="button"></button>
       <button class="ibtn" id="btnCart" title="Keranjang" type="button" hidden></button>
       <button class="avatar" id="btnAvatar" title="Akun" type="button">?</button>
@@ -68,6 +68,7 @@
   <script src="js/config.js"></script>
   <script src="js/logic.js"></script>
   <script src="js/core.js"></script>
+  <script src="js/pick.js"></script>
   <script src="js/forms.js"></script>
   <script src="js/pages-shop.js"></script>
   <script src="js/pages-track.js"></script>

@@ -41,6 +41,34 @@ function renderForm(fields, root, opts) {
     var input, v0 = values[f.id];
     if (f.type === 'textarea') input = el('textarea', { placeholder: f.placeholder || '', value: v0 || '', oninput: function (e) { values[f.id] = e.target.value; refresh(); } });
     else if (f.type === 'select') { input = el('select', { onchange: function (e) { values[f.id] = e.target.value; refresh(); } }); n.select = input; }
+    else if (f.type === 'checkbox' && (f.options || []).length > 5) {
+      // banyak pilihan (mis. Sub bidang / KBLI) → pilihan ganda dengan pencarian
+      input = el('div', { class: 'pmulti' });
+      var mbtn = el('button', { type: 'button', class: 'psel ph' }, '— Pilih —');
+      var chips = el('div', { class: 'pchips' });
+      input.append(mbtn, chips);
+      n.multi = { btn: mbtn, chips: chips, allowed: [] };
+      n.multi.draw = function () {
+        var vs = values[f.id] || [];
+        mbtn.textContent = vs.length ? vs.length + ' dipilih' : '— Pilih —';
+        mbtn.classList.toggle('ph', !vs.length);
+        chips.innerHTML = '';
+        vs.forEach(function (v) {
+          var o = f.options.find(function (x) { return String(x.value) === String(v); });
+          chips.append(el('span', { class: 'pchip' }, o ? o.label : v, mbtn.disabled ? null : el('button', { type: 'button', 'aria-label': 'Hapus', onclick: function () {
+            values[f.id] = (values[f.id] || []).filter(function (x) { return x !== v; }); refresh();
+          } }, '✕')));
+        });
+      };
+      mbtn.onclick = function () {
+        Pick.multi({ anchor: mbtn, title: f.label, max: Number(f.maxSelect) || 0, selected: (values[f.id] || []).map(String),
+          items: f.options.filter(function (o) { return n.multi.allowed.indexOf(String(o.value)) >= 0; }).map(function (o) { return { value: o.value, label: o.label }; }),
+          done: function (vs) {
+            // simpan sesuai urutan pilihan di formulir
+            values[f.id] = f.options.map(function (o) { return String(o.value); }).filter(function (v) { return vs.indexOf(v) >= 0; }); refresh();
+          } });
+      };
+    }
     else if (f.type === 'radio' || f.type === 'checkbox') {
       input = el('div');
       (f.options || []).forEach(function (o) {
@@ -77,6 +105,12 @@ function renderForm(fields, root, opts) {
       if (cur && allowed.indexOf(String(cur)) < 0) { values[f.id] = ''; cur = ''; }
       n.select.value = cur; return;
     }
+    if (n.multi) {
+      n.multi.allowed = allowed.map(String);
+      var keep = (values[f.id] || []).filter(function (x) { return allowed.indexOf(String(x)) >= 0; });
+      if (keep.length !== (values[f.id] || []).length) values[f.id] = keep;
+      n.multi.draw(); return;
+    }
     Object.keys(n.opts).forEach(function (v) {
       var ok = allowed.indexOf(String(v)) >= 0, o = n.opts[v];
       o.lab.style.display = ok ? '' : 'none';
@@ -100,7 +134,10 @@ function renderForm(fields, root, opts) {
     if (opts.onChange) opts.onChange(values);
   }
   refresh();
-  if (opts.readonly) $$('input,select,textarea', root).forEach(function (x) { x.disabled = true; });
+  if (opts.readonly) {
+    $$('input,select,textarea,.pmulti .psel', root).forEach(function (x) { x.disabled = true; });
+    Object.keys(nodes).forEach(function (k) { if (nodes[k].multi) nodes[k].multi.draw(); });
+  }
   return {
     validate: function () {
       var v = lgValidate_(fields, values);
@@ -255,14 +292,27 @@ function compressLogo(file, maxChars) {
   return attempt(0);
 }
 
+/** Logo untuk surat Word/PDF (PNG, atau JPEG berlatar putih bila terlalu besar). */
+function compressDocLogo(file, maxChars) {
+  maxChars = maxChars || 44000;
+  var sizes = [360, 300, 240, 180, 140, 110];
+  function attempt(i, type) {
+    if (i >= sizes.length) return type === 'image/png' ? attempt(0, 'image/jpeg') : Promise.reject(new Error('Logo terlalu besar untuk surat'));
+    return compressImage(file, sizes[i], 0.9, type, type === 'image/jpeg' ? '#ffffff' : null).then(function (u) { return u.length <= maxChars ? u : attempt(i + 1, type); });
+  }
+  return attempt(0, 'image/png');
+}
+
 /** Kompres gambar (foto bukti, logo) di perangkat sebelum dikirim. */
-function compressImage(file, maxSide, quality, type) {
+function compressImage(file, maxSide, quality, type, bg) {
   return new Promise(function (res, rej) {
     var img = new Image(), url = URL.createObjectURL(file);
     img.onload = function () {
       var s = Math.min(1, maxSide / Math.max(img.width, img.height)), c = document.createElement('canvas');
       c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      var g = c.getContext('2d');
+      if (bg) { g.fillStyle = bg; g.fillRect(0, 0, c.width, c.height); }
+      g.drawImage(img, 0, 0, c.width, c.height);
       URL.revokeObjectURL(url);
       res(c.toDataURL(type || 'image/jpeg', quality || 0.8));
     };

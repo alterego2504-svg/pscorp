@@ -53,7 +53,7 @@ function hSupportCreate_(p, ctx) {
     const errors = {};
     Object.keys(req).forEach(function (k) { if (!str_(p[k])) errors[k] = 'Wajib diisi'; });
     if (p.needDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.needDate)) errors.needDate = 'Format tanggal salah';
-    const fields = parseJson_(s.fields, []);
+    const fields = svcFields_(s);
     const v = lgValidate_(fields, p.answers || {});
     Object.assign(errors, v.errors);
     if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }

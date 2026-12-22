@@ -182,37 +182,3 @@ function savePhoto_(b64, name, orderId, supportId) {
 /* ---------- Surat Formulir Checklist (PDF) ---------- */
 function esc_(s) { return String(s === null || s === undefined ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
 
-function createChecklistLetter_(r, det, items, result, note, u) {
-  const owner = company_(r.ownerId) || {};
-  const prev = uRead_(r.ownerId, 'Checklist').filter(function (c) { return c.requestId === r.id; });
-  const version = prev.length + 1;
-  const month = Utilities.formatDate(new Date(), tz_(), 'yyyy/MM');
-  const seq = uRead_(r.ownerId, 'Checklist').filter(function (c) { return String(c.letterNo).indexOf('CL/' + owner.code + '/' + month + '/') === 0; }).length + 1;
-  const letterNo = 'CL/' + owner.code + '/' + month + '/' + ('000' + seq).slice(-4);
-  const st = { lengkap: 'Lengkap', kurang: 'Tidak lengkap', na: 'Tidak berlaku', '': '-' };
-  const rows = items.map(function (i, n) {
-    return '<tr><td style="text-align:center">' + (n + 1) + '</td><td>' + esc_(i.label) + '</td><td>' + st[i.status || ''] + '</td><td>' + esc_(i.note) + '</td></tr>';
-  }).join('');
-  const html = '<html><body style="font-family:Arial,sans-serif;font-size:11pt;color:#111">' +
-    '<table style="width:100%;border-bottom:3px solid ' + esc_(owner.color || '#8b2e2e') + ';padding-bottom:8px"><tr>' +
-    (owner.logo && /^data:image/.test(owner.logo) ? '<td style="width:70px"><img src="' + owner.logo + '" style="height:56px"></td>' : '') +
-    '<td><div style="font-size:16pt;font-weight:bold">' + esc_(owner.name) + '</div><div style="color:#555">Formulir Checklist Pemeriksaan Berkas</div></td>' +
-    '<td style="text-align:right;color:#555">No: <b>' + letterNo + '</b><br>Versi ' + version + '</td></tr></table>' +
-    '<table style="width:100%;margin:14px 0;font-size:10.5pt"><tr><td style="width:28%">Klien</td><td>: <b>' + esc_(r.clientName) + '</b></td></tr>' +
-    '<tr><td>Alamat</td><td>: ' + esc_(det.clientAddress) + '</td></tr><tr><td>Layanan</td><td>: ' + esc_(r.serviceName) + ' (' + esc_(r.jenis) + ')</td></tr>' +
-    '<tr><td>Rincian</td><td>: ' + esc_(r.summary) + '</td></tr><tr><td>Kode pengajuan</td><td>: ' + esc_(r.code) + '</td></tr>' +
-    '<tr><td>Pengaju</td><td>: ' + esc_(r.createdByName) + '</td></tr><tr><td>Tanggal pengajuan</td><td>: ' + fmtDate_(r.createdAt, 'dd MMMM yyyy') + '</td></tr></table>' +
-    '<table style="width:100%;border-collapse:collapse;font-size:10.5pt" border="1" cellpadding="6"><tr style="background:#eee"><th style="width:6%">No</th><th>Persyaratan</th><th style="width:18%">Status</th><th style="width:30%">Catatan</th></tr>' +
-    (rows || '<tr><td colspan="4" style="text-align:center">Tidak ada persyaratan</td></tr>') + '</table>' +
-    '<p style="margin-top:14px">Kesimpulan: <b>' + (result === 'layak' ? 'LAYAK DIPROSES' : 'PERLU DILENGKAPI') + '</b>' + (note ? '<br>Catatan: ' + esc_(note) : '') + '</p>' +
-    '<table style="width:100%;margin-top:30px"><tr><td></td><td style="width:40%;text-align:center">' + esc_(owner.name) + ', ' + fmtDate_(Date.now(), 'dd MMMM yyyy') +
-    '<br>Pemeriksa,<br><br><br><b>' + esc_(u.name) + '</b><br><span style="color:#555">' + esc_(u.username) + '</span></td></tr></table></body></html>';
-  const blob = HtmlService.createHtmlOutput(html).getAs('application/pdf').setName(letterNo.replace(/\//g, '-') + '_' + r.code + '.pdf');
-  const f = unitFolder_(r.ownerId).createFile(blob);
-  const d = { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: 'Formulir Checklist ' + letterNo.replace(/\//g, '-') + '.pdf', mime: 'application/pdf',
-    size: f.getSize(), fileId: f.getId(), kind: 'checklist', docRequestId: '', uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
-  insert_('Documents', d);
-  uInsert_(r.ownerId, 'Dokumen', d);
-  uInsert_(r.ownerId, 'Checklist', { id: uid_('c'), requestId: r.id, version: version, items: JSON.stringify(items), result: result, checkerId: u.id, checkerName: u.name, letterNo: letterNo, docId: d.id, createdAt: Date.now() });
-  return { letterNo: letterNo, docId: d.id };
-}

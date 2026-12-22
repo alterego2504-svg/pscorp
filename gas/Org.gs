@@ -4,7 +4,8 @@
 const COMPANY_TYPES = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support' };
 
 function companyOut_(c) {
-  return { id: c.id, name: c.name, code: c.code, type: c.type, typeLabel: COMPANY_TYPES[c.type] || c.type, parentId: c.parentId || '', logo: c.logo || '', color: c.color || '', status: c.status || 'active' };
+  return { id: c.id, name: c.name, code: c.code, type: c.type, typeLabel: COMPANY_TYPES[c.type] || c.type, parentId: c.parentId || '', logo: c.logo || '', color: c.color || '', status: c.status || 'active',
+    address: c.address || '', phone: c.phone || '', email: c.email || '', website: c.website || '', hasLogoDoc: !!c.logoDoc };
 }
 
 /** Daftar ringkas unit untuk filter katalog & label (semua pengguna). */
@@ -45,6 +46,8 @@ function hCompanySave_(p, ctx) {
     storage = prepareUnitStorage_(p.type, sheetId, driveFolderId);
   }
   if (p.logo && (String(p.logo).length > 45000 || !/^data:image\/(png|jpeg|webp);base64,|^https:\/\//.test(p.logo))) throw err_('Logo tidak valid atau terlalu besar');
+  if (p.logoDoc && (String(p.logoDoc).length > 45000 || !/^data:image\/(png|jpeg);base64,/.test(p.logoDoc))) throw err_('Logo untuk surat tidak valid atau terlalu besar');
+  ensureHeader_('Companies');
   return withLock_(function () {
     const all = readAll_('Companies');
     if (all.some(function (c) { return c.code === code && c.id !== p.id; })) throw err_('Kode singkat sudah dipakai');
@@ -52,7 +55,9 @@ function hCompanySave_(p, ctx) {
     if (ex && parentId && all.some(function (c) { return c.parentId === ex.id; })) throw err_('Perusahaan ini punya anak, tidak bisa dijadikan anak');
     if (ex && ex.type !== p.type && readAll_('Users').some(function (u) { return u.companyId === ex.id; })) throw err_('Jenis tidak bisa diubah karena sudah ada akun di perusahaan ini');
     const obj = { id: ex ? ex.id : uid_('c'), name: name, code: code, type: p.type, parentId: parentId, logo: p.logo === undefined && ex ? ex.logo : str_(p.logo, 45000),
-      color: str_(p.color, 20), status: p.status === 'disabled' ? 'disabled' : 'active', driveFolderId: driveFolderId, sheetId: sheetId, createdAt: ex ? ex.createdAt : Date.now() };
+      color: str_(p.color, 20), status: p.status === 'disabled' ? 'disabled' : 'active', driveFolderId: driveFolderId, sheetId: sheetId, createdAt: ex ? ex.createdAt : Date.now(),
+      address: str_(p.address, 300), phone: str_(p.phone, 60), email: str_(p.email, 120), website: str_(p.website, 120),
+      logoDoc: p.logoDoc === undefined && ex ? ex.logoDoc : (p.logo === '' ? '' : str_(p.logoDoc, 45000)) };
     if (ex && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId) &&
       (readAll_('Requests').some(function (r) { return r.ownerId === ex.id; }) || readAll_('SupportOrders').some(function (o) { return o.supportId === ex.id; }))) {
       throw err_('Unit ini sudah punya data. Mengganti Spreadsheet/folder akan memutus data lama — salin data secara manual lalu hubungi pengembang.', 'VALIDATION');

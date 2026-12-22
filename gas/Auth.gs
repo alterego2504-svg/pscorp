@@ -67,13 +67,24 @@ function authenticate_(token) {
     const co = company_(u.companyId);
     if (!co || co.status === 'disabled') throw err_('Perusahaan Anda dinonaktifkan', 'AUTH');
   }
+  // remote workspace: sesi remote hanya berlaku selama kunci aktif; pemilik akun diblokir sementara
+  let user = u;
+  if (s.actorId) {
+    if (u.remoteToken !== token || Number(u.remoteUntil) < now) { cache.remove(key); throw err_('Remote workspace sudah berakhir', 'REMOTE_END'); }
+    if (Number(u.remoteUntil) - now < REMOTE_IDLE_MS - 5 * 60 * 1000) extendRemote_(u.id, token);
+    user = Object.assign({}, u, { name: u.name + ' (oleh ' + s.actorName + ')', realName: u.name, actorId: s.actorId, actorName: s.actorName });
+  } else if (u.remoteBy && Number(u.remoteUntil) > now) {
+    const e = err_('Akun Anda sedang dibuka sementara oleh ' + u.remoteName + ' melalui remote workspace. Anda bisa memakai akun lagi setelah selesai.', 'REMOTE_LOCK');
+    e.data = { by: u.remoteName, until: Number(u.remoteUntil) };
+    throw e;
+  }
   if (now - Number(s.lastSeen || 0) > 10 * 60 * 1000) {
     // sliding session: diperpanjang selama aplikasi dipakai
     const row = findBy_('Sessions', 'token', token);
     if (row) { row.lastSeen = now; row.expiresAt = now + sessionMs_(); update_('Sessions', row); s = row; }
   }
   cache.put(key, JSON.stringify(s), 300);
-  return { user: u, session: s };
+  return { user: user, session: s };
 }
 
 function revokeSession_(s) {

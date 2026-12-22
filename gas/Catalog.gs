@@ -37,12 +37,26 @@ function hCategoryDelete_(p) {
 }
 
 /* ---------- Layanan ---------- */
+/** Formulir besar (mis. ribuan pilihan KBLI) disimpan terpecah di kolom fields..fields4. */
+const FIELD_CHUNK = 45000;
+function svcFields_(s) {
+  const t = function (x) { return String(x == null ? '' : x).replace(/^~/, ''); };
+  return parseJson_(String(s.fields || '') + t(s.fields2) + t(s.fields3) + t(s.fields4), []);
+}
+function splitFields_(json) {
+  if (json.length > FIELD_CHUNK * 4) throw err_('Formulir terlalu besar (maks. ±180.000 karakter). Kurangi jumlah/panjang pilihan.', 'VALIDATION');
+  // potongan lanjutan diawali "~" agar Spreadsheet tidak mengubahnya jadi angka/tanggal/rumus
+  const parts = [];
+  for (let i = 0; i < 4; i++) { const x = json.slice(i * FIELD_CHUNK, (i + 1) * FIELD_CHUNK); parts.push(i && x ? '~' + x : x); }
+  return parts;
+}
+
 function serviceOut_(s) {
   const owner = company_(s.ownerId);
   return {
     id: s.id, ownerId: s.ownerId, kind: owner ? owner.type : '', categoryId: s.categoryId, name: s.name, subtitle: s.subtitle,
     description: s.description, icon: s.icon || 'document', color: s.color || 'blue', jenisDefault: s.jenisDefault || '',
-    fields: parseJson_(s.fields, []), requirements: parseJson_(s.requirements, []), active: isTrue_(s.active),
+    fields: svcFields_(s), requirements: parseJson_(s.requirements, []), active: isTrue_(s.active),
     sort: Number(s.sort) || 0, updatedAt: s.updatedAt
   };
 }
@@ -79,11 +93,13 @@ function sanitizeFields_(fields) {
     if (f.placeholder) o.placeholder = str_(f.placeholder, 200);
     if (f.required && type !== 'section' && type !== 'info') o.required = true;
     if (f.summary && OPTION_TYPES.indexOf(type) >= 0) o.summary = true;
+    if (f.letter && type !== 'section' && type !== 'info' && type !== 'file') o.letter = true;
     ['min', 'max', 'maxLength', 'minSelect', 'maxSelect'].forEach(function (k) {
       if (f[k] !== '' && f[k] !== null && f[k] !== undefined && !isNaN(Number(f[k]))) o[k] = Number(f[k]);
     });
     if (OPTION_TYPES.indexOf(type) >= 0) {
       const vals = {};
+      if ((f.options || []).length > 3000) throw err_('Maksimal 3.000 pilihan per isian (' + (f.label || id) + ')', 'VALIDATION');
       o.options = (f.options || []).map(function (x) {
         const v = str_(x.value, 100);
         if (!v || vals[v]) return null;
@@ -124,6 +140,8 @@ function hServiceSave_(p, ctx) {
   if (!canManageService_(ctx.user, owner.id)) throw err_('Anda tidak berhak mengelola layanan unit ini', 'FORBIDDEN');
   const fields = sanitizeFields_(s.fields || []);
   const reqs = sanitizeRequirements_(s.requirements || []);
+  const parts = splitFields_(JSON.stringify(fields));
+  ensureHeader_('Services');
   return withLock_(function () {
     const now = Date.now();
     const ex = s.id ? findBy_('Services', 'id', s.id) : null;
@@ -131,10 +149,10 @@ function hServiceSave_(p, ctx) {
     const obj = {
       id: ex ? ex.id : uid_('s'), ownerId: owner.id, categoryId: str_(s.categoryId, 40), name: name, subtitle: str_(s.subtitle, 120),
       description: str_(s.description, 3000), icon: ICONS.indexOf(s.icon) >= 0 ? s.icon : 'document', color: COLORS.indexOf(s.color) >= 0 ? s.color : 'blue',
-      jenisDefault: str_(s.jenisDefault, 60), fields: JSON.stringify(fields), requirements: JSON.stringify(reqs),
+      jenisDefault: str_(s.jenisDefault, 60), fields: parts[0], fields2: parts[1], fields3: parts[2], fields4: parts[3], requirements: JSON.stringify(reqs),
       active: s.active !== false, sort: Number(s.sort) || 0, createdAt: ex ? ex.createdAt : now, updatedAt: now
     };
-    if (obj.fields.length > 49000 || obj.requirements.length > 49000) throw err_('Formulir terlalu besar (batas sel 50.000 karakter)');
+    if (obj.requirements.length > 49000) throw err_('Data persyaratan terlalu besar (batas sel 50.000 karakter)');
     if (ex) { Object.assign(ex, obj); update_('Services', ex); } else insert_('Services', obj);
     log_(ctx.user.id, 'service_save', obj.name);
     return serviceOut_(obj);

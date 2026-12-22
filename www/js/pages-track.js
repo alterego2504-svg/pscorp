@@ -25,7 +25,7 @@ var PageTrack = {
         (!q || [x.code, x.clientName, x.serviceName, x.createdByName, x.requesterName, x.fromArea, x.toArea].join(' ').toLowerCase().indexOf(q) >= 0);
     });
     var statuses = isSo ? SO_STATUSES : REQ_STATUSES;
-    v.innerHTML = '<div class="head"><h2>Tracking</h2></div>' +
+    v.innerHTML = '' +
       (canSeeSupportTab() ? '<div class="chips"><button class="chip' + (!isSo ? ' on' : '') + '" data-t="req" type="button">' + ic('clipboard', 'sm') + ' Layanan</button><button class="chip' + (isSo ? ' on' : '') + '" data-t="so" type="button">' + ic('truck', 'sm') + ' Support</button></div>' : '') +
       '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari kode, klien, layanan…" value="' + esc(st.q) + '"></div>' +
       '<div class="chips"><button class="chip' + (!st.status ? ' on' : '') + '" data-s="" type="button">Semua (' + all.length + ')</button>' +
@@ -118,37 +118,57 @@ var PageRequest = {
       formDlg('Batalkan pengajuan', [{ key: 'note', label: 'Alasan pembatalan', type: 'textarea', required: true }], 'Batalkan').then(function (r) { if (r) act('cancel', { note: r.note }, { status: 'Dibatalkan' }, 'Pengajuan dibatalkan'); });
     } }));
     if (bar.children.length) A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Tindakan'), bar));
-    // checklist
-    var items = clone(d.checklist || []);
-    var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Checklist'),
-      el('span', { class: 'muted' }, items.filter(function (i) { return i.status === 'lengkap'; }).length + ' dari ' + items.length + ' berkas')));
+    // checklist: centang = diterima → Lengkap / Tidak lengkap / Tidak berlaku + alasan
+    var CK_ST = [['lengkap', 'Lengkap'], ['kurang', 'Tidak lengkap'], ['na', 'Tidak berlaku']];
+    var CK_RES = { lengkap: 'Lengkap', perbaikan: 'Perlu Perbaikan', belum: 'Belum Lengkap', layak: 'Lengkap', kurang: 'Perlu Perbaikan' };
+    var items = clone(d.checklist || []).map(function (i) { if (i.received === undefined) i.received = !!i.status; return i; });
+    var cnt = el('span', { class: 'muted' });
+    var recount = function () { cnt.textContent = items.filter(function (i) { return i.received; }).length + ' dari ' + items.length + ' diterima'; };
+    var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Checklist pemeriksaan'), cnt));
+    recount();
     items.forEach(function (it) {
-      var row = el('div', { class: 'check-item' }, el('div', { class: 'ic', html: ic('file'), style: 'display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--navy);flex:none' }),
-        el('div', { class: 'grow' }, el('div', { class: 'b' }, it.label), it.note && !can.check ? el('div', { class: 'sm muted' }, it.note) : null));
+      var stTxt = function () { return it.received ? ((CK_ST.find(function (x) { return x[0] === it.status; }) || [0, 'Diterima'])[1]) : 'Belum diterima'; };
       if (can.check) {
-        var seg = el('div', { class: 'seg' }, [['lengkap', 'Lengkap'], ['kurang', 'Kurang'], ['na', 'N/A']].map(function (o) {
-          return el('button', { type: 'button', class: (it.status === o[0] ? 'on ' : '') + o[0], onclick: function () { it.status = it.status === o[0] ? '' : o[0]; $$('button', seg).forEach(function (b) { b.classList.toggle('on', b.textContent === o[1] && it.status === o[0]); }); } }, o[1]);
-        }));
-        row.lastChild.append(el('input', { value: it.note || '', placeholder: 'Catatan', style: 'margin-top:6px;padding:8px 10px', oninput: function (e) { it.note = e.target.value; } }));
-        row.append(seg);
-      } else row.append(el('span', { html: it.status ? stChip(it.status === 'lengkap' ? 'lengkap' : it.status === 'kurang' ? 'Hold' : 'Dibatalkan', { lengkap: 'Lengkap', kurang: 'Kurang', na: 'N/A' }[it.status]) : '<span class="muted sm">Belum diperiksa</span>' }));
-      ck.append(row);
+        var sel = el('select', { 'aria-label': 'Status ' + it.label, onchange: function (e) { it.status = e.target.value; } }, el('option', { value: '' }, '— Status —'),
+          CK_ST.map(function (o) { return el('option', { value: o[0], selected: it.status === o[0] }, o[1]); }));
+        var stWrap = el('div', { class: 'ck-st' }, sel);
+        var box = el('input', { type: 'checkbox', checked: it.received, onchange: function (e) {
+          it.received = e.target.checked; if (!it.received) { it.status = ''; sel.value = ''; } else if (!it.status) { it.status = 'lengkap'; sel.value = 'lengkap'; }
+          stWrap.hidden = !it.received; row.classList.toggle('on', it.received); recount();
+        } });
+        stWrap.hidden = !it.received;
+        var row = el('div', { class: 'ck-row' + (it.received ? ' on' : '') },
+          el('label', { class: 'ck-head' }, box, el('span', { class: 'b' }, it.label), el('small', { class: 'muted' }, 'Diterima')),
+          el('div', { class: 'ck-body' }, stWrap, el('input', { class: 'ck-note', value: it.note || '', placeholder: 'Detail / alasan (opsional)', oninput: function (e) { it.note = e.target.value; } })));
+        ck.append(row);
+      } else {
+        var tone = !it.received ? 'Dibatalkan' : it.status === 'lengkap' ? 'lengkap' : it.status === 'kurang' ? 'Hold' : 'Menunggu';
+        ck.append(el('div', { class: 'check-item' }, el('div', { class: 'ic', html: ic(it.received ? 'check' : 'file'), style: 'display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--navy);flex:none' }),
+          el('div', { class: 'grow' }, el('div', { class: 'b' }, it.label), it.note ? el('div', { class: 'sm muted' }, it.note) : null),
+          el('span', { html: (it.received || d.checkDone) ? stChip(tone, stTxt()) : '<span class="muted sm">Belum diperiksa</span>' })));
+      }
     });
     if (!items.length) ck.append(el('p', { class: 'muted' }, 'Tidak ada daftar persyaratan untuk layanan ini.'));
     if (can.check) {
       ck.append(el('div', { class: 'row mt' },
         el('button', { class: 'btn soft', type: 'button', onclick: function () { act('check.save', { items: items }, null, 'Checklist disimpan'); } }, 'Simpan'),
         el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Selesaikan pemeriksaan', onclick: function () {
-          formDlg('Selesaikan pemeriksaan', [{ key: 'result', label: 'Kesimpulan', type: 'select', options: [['layak', 'Layak diproses → minta izin Direktur'], ['kurang', 'Perlu dilengkapi']] },
-            { key: 'note', label: 'Catatan', type: 'textarea' }], 'Selesaikan & buat surat').then(function (r) {
-            if (r) act('check.finish', { items: items, result: r.result, note: r.note }, { checkDone: true, checkResult: r.result, needsApproval: r.result === 'layak' && !d.dirApproved }, 'Pemeriksaan selesai — surat Formulir Checklist dibuat');
+          var miss = items.filter(function (i) { return !i.received || i.status === 'kurang'; }).length;
+          formDlg('Selesaikan pemeriksaan', [
+            { key: 'result', label: 'Hasil pemeriksaan', type: 'select', value: miss ? 'perbaikan' : 'lengkap', options: [['lengkap', 'Lengkap → minta izin proses Direktur'], ['perbaikan', 'Perlu Perbaikan'], ['belum', 'Belum Lengkap']] },
+            { key: 'note', label: 'Catatan pemeriksa (tampil di surat)', type: 'textarea' }], 'Selesaikan & buat surat').then(function (r) {
+            if (!r) return;
+            var go = function () { act('check.finish', { items: items, result: r.result, note: r.note }, { checkDone: true, checkResult: r.result, needsApproval: r.result === 'lengkap' && !d.dirApproved }, 'Pemeriksaan selesai — surat checklist (PDF & Word) dibuat'); };
+            if (r.result === 'lengkap' && miss) confirmDlg(miss + ' persyaratan belum diterima / tidak lengkap. Tetap tandai Lengkap? (mis. dokumen dikirim di luar aplikasi)', 'Ya, tandai Lengkap', { danger: false }).then(function (ok) { if (ok) go(); });
+            else go();
           });
         } })));
     }
     (d.checklists || []).forEach(function (x) {
+      var dl = function (id, ext, mime) { return el('button', { class: 'btn sm soft', type: 'button', onclick: function (e) { downloadDoc({ id: id, name: x.letterNo.replace(/\//g, '-') + '.' + ext, mime: mime }, e.currentTarget); } }, ext === 'pdf' ? 'PDF' : 'Word'); };
       ck.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
-        el('div', { class: 'grow' }, el('div', { class: 't' }, 'Formulir Checklist v' + x.version), el('div', { class: 's' }, x.letterNo + ' · ' + x.checkerName + ' · ' + (x.result === 'layak' ? 'Layak' : 'Perlu dilengkapi'))),
-        el('button', { class: 'iconbtn', type: 'button', html: ic('download', 'sm'), onclick: function (e) { downloadDoc({ id: x.docId, name: x.letterNo + '.pdf', mime: 'application/pdf' }, e.currentTarget); } })));
+        el('div', { class: 'grow' }, el('div', { class: 't' }, 'Surat Checklist v' + x.version), el('div', { class: 's' }, x.letterNo + ' · ' + x.checkerName + ' · ' + (CK_RES[x.result] || x.result))),
+        el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, dl(x.docId, 'pdf', 'application/pdf'), x.docxId ? dl(x.docxId, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') : null)));
     });
     B.append(ck);
     // dokumen & permintaan susulan
@@ -337,7 +357,7 @@ var PageDash = {
     v.innerHTML = '<div class="card between"><div><div class="b" style="font-size:20px">' + fmtIso(st.from) + ' – ' + fmtIso(st.to) + '</div><div class="muted">Diperbarui ' + fmtDate(DB.since + 3000, true) + '</div></div>' +
       '<button class="btn soft" id="flt" type="button">' + ic('filter', 'sm') + ' Filter</button></div>' +
       '<div class="between mt mb"><h2 style="margin:0">Statistik periode terpilih</h2><span class="muted">' + esc(st.unit ? (comp(st.unit) || {}).name : 'Semua unit') + '</span></div>' +
-      '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:20px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
+      '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:16px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
       cards.map(function (c, i) { return '<div class="stat' + (i === cards.length - 1 && cards.length % 2 ? ' wide' : '') + '" data-s="' + c[0] + '">' + ic(c[1]) + '<span class="b">' + c[0] + '</span><b>' + (cp[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' +
       '<div class="card mt"><div class="between" id="cum" style="cursor:pointer"><span class="row b">' + ic('grid') + ' Statistik kumulatif</span><span class="muted">' + all.length + ' ' + (isSo ? 'pesanan' : 'pengajuan') + ' ' + ic(st.cum ? 'up' : 'down', 'sm') + '</span></div>' +
       (st.cum ? '<div class="stats mt">' + cards.map(function (c) { return '<div class="stat">' + ic(c[1]) + '<span>' + c[0] + '</span><b>' + (ca[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' : '') + '</div>' +
@@ -408,16 +428,44 @@ var PageAccount = {
       '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
       '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi UI</dt><dd>' + esc(CFG.UI_VERSION || '-') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
       '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' perintah</dd></dl>' +
+      '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
       '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
       (u.role === 'dir_uk' || u.role === 'superadmin' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Builder layanan</a>' : '') +
-      '<button class="btn danger" id="lo" type="button">' + ic('logout', 'sm') + ' Keluar</button></div></div>' +
+      (u.remote ? '<button class="btn danger" id="rx" type="button">' + ic('logout', 'sm') + ' Keluar remote</button>' : '<button class="btn danger" id="lo" type="button">' + ic('logout', 'sm') + ' Keluar</button>') + '</div></div>' +
+      (u.remote ? '<div class="card"><h3>Remote workspace</h3><p class="muted">Anda sedang bertindak atas nama <b>' + esc(u.name) + '</b>. Semua tindakan tercatat sebagai "' + esc(u.name) + ' (oleh ' + esc(u.remote.actorName) + ')". Ganti password tidak tersedia selama remote.</p></div>' :
       '<form class="card" id="pf"><h3>Ganti password</h3><div class="fld"><label class="lbl">Password lama</label><input name="o" type="password" required></div>' +
       '<div class="fld"><label class="lbl">Password baru (min. 6)</label><input name="n" type="password" minlength="6" required></div><button class="btn primary" id="pb">Simpan password</button>' +
-      '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form></div>';
-    $('#lo', v).onclick = function () { confirmDlg('Keluar dari PSCorp di perangkat ini?', 'Keluar').then(function (ok) { if (ok) App.logout(); }); };
+      '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form>') +
+      (!u.remote && (u.role === 'dir_uu' || u.role === 'superadmin') ? '<div class="card" id="rw" style="grid-column:1/-1"><div class="between"><h3 style="margin:0">' + ic('users', 'sm') + ' Remote workspace</h3><span class="muted sm" id="rwn"></span></div>' +
+        '<p class="sm muted">' + (u.role === 'superadmin' ? 'Masuk ke ruang kerja akun mana pun untuk membantu.' : 'Masuk ke ruang kerja Marketing / Admin di perusahaan Anda dan anak perusahaannya.') +
+        ' Pemilik akun diberi notifikasi dan terkunci sementara sampai Anda keluar (otomatis terbuka setelah 30 menit tanpa aktivitas).</p><input type="search" id="rwq" placeholder="Cari nama, peran, atau perusahaan…" style="margin:6px 0 10px"><div id="rwl">' + loadingHtml() + '</div></div>' : '') +
+      '</div>';
+    $('#dk', v).onchange = function (e) { App.setDark(e.target.checked); };
+    if ($('#lo', v)) $('#lo', v).onclick = function () { confirmDlg('Keluar dari PSCorp di perangkat ini?', 'Keluar').then(function (ok) { if (ok) App.logout(); }); };
+    if ($('#rx', v)) $('#rx', v).onclick = function (e) { busy(e.currentTarget, true); Remote.stop(); };
+    if ($('#rw', v)) {
+      var all = [], box = $('#rwl', v);
+      var drawRw = function () {
+        var q = $('#rwq', v).value.toLowerCase().trim();
+        var list = all.filter(function (t) { return !q || (t.name + ' ' + t.username + ' ' + t.roleLabel + ' ' + t.companyName).toLowerCase().indexOf(q) >= 0; });
+        box.innerHTML = list.length ? '' : '<p class="muted">Tidak ada akun.</p>';
+        list.slice(0, 80).forEach(function (t) {
+          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:13px;border-width:2px' }, initials(t.name)),
+            el('div', { class: 'grow' }, el('div', { class: 't' }, t.name), el('div', { class: 's' }, t.roleLabel + ' · ' + (t.companyName || '-') + (t.remoteBy && !t.remoteMine ? ' · sedang dibuka ' + t.remoteBy : ''))),
+            el('button', { class: 'btn sm ' + (t.remoteMine ? 'primary' : 'soft'), type: 'button', disabled: !!(t.remoteBy && !t.remoteMine), onclick: function (e) {
+              var b = e.currentTarget;
+              confirmDlg('Masuk ke ruang kerja ' + t.name + ' (' + t.roleLabel + ')? ' + t.name + ' akan menerima notifikasi dan akunnya terkunci sementara sampai Anda keluar remote.', 'Masuk', { title: 'Remote workspace', danger: false })
+                .then(function (ok) { if (!ok) return; busy(b, true); return Remote.start(t); }).catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });
+            } }, t.remoteMine ? 'Lanjutkan' : 'Masuk')));
+        });
+        $('#rwn', v).textContent = all.length + ' akun';
+      };
+      $('#rwq', v).oninput = drawRw;
+      API.call('remote.targets').then(function (l) { all = l; drawRw(); }).catch(function (e) { box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; });
+    }
     $('#rs', v).onclick = function () { Sync.run(true).then(function () { toast('Data disinkronkan', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); };
     $('#tn', v).onclick = function () { API.call('notif.test').then(function () { toast('Notifikasi tes dikirim', 'ok'); setTimeout(Sync.check, 1500); }).catch(function (e) { toast(e.message, 'err'); }); };
-    $('#pf', v).onsubmit = function (e) {
+    if ($('#pf', v)) $('#pf', v).onsubmit = function (e) {
       e.preventDefault(); var b = $('#pb', v); busy(b, true);
       API.call('auth.changePassword', { oldPassword: e.target.o.value, newPassword: e.target.n.value }).then(function () { toast('Password diganti', 'ok'); e.target.reset(); })
         .catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });

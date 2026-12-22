@@ -4,12 +4,12 @@
  */
 /** Database PUSAT: master data + indeks ringkas lintas unit (cepat untuk daftar, dashboard, sinkron). */
 const SHEETS = {
-  Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt'],
-  Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt'],
-  Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked'],
+  Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt', 'address', 'phone', 'email', 'website', 'logoDoc'],
+  Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt', 'remoteBy', 'remoteName', 'remoteUntil', 'remoteToken'],
+  Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked', 'actorId', 'actorName'],
   Devices: ['deviceId', 'userId', 'platform', 'fcmToken', 'updatedAt'],
   Categories: ['id', 'name', 'sort'],
-  Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt'],
+  Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt', 'fields2', 'fields3', 'fields4'],
   Favorites: ['userId', 'serviceId'],
   Clients: ['id', 'companyId', 'name', 'address', 'createdAt'],
   Carts: ['userId', 'data', 'updatedAt'],
@@ -33,7 +33,7 @@ const UNIT_SHEETS = {
       'summary', 'answers', 'status', 'checklist', 'checkDone', 'checkResult', 'dirApproved', 'dirApprovedBy', 'dirApprovedAt', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt'],
     Riwayat: ['id', 'requestId', 'at', 'by', 'byName', 'action', 'status', 'note'],
     Dokumen: ['id', 'requestIds', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt'],
-    Checklist: ['id', 'requestId', 'version', 'items', 'result', 'checkerId', 'checkerName', 'letterNo', 'docId', 'createdAt'],
+    Checklist: ['id', 'requestId', 'version', 'items', 'result', 'checkerId', 'checkerName', 'letterNo', 'docId', 'createdAt', 'docxId'],
     PermintaanDokumen: ['id', 'requestId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
     Siklus: ['id', 'requestId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt']
   },
@@ -120,6 +120,23 @@ function rowValues_(name, obj) {
     if (typeof v === 'string' && /^[=+\-@]/.test(v) && v.length > 1 && isNaN(Number(v))) return "'" + v; // cegah formula injection
     return v;
   });
+}
+
+/** Kolom baru ditambahkan di akhir; tulis ulang judul kolom bila sheet lama belum memilikinya (dicek sekali per 6 jam). */
+function ensureHeader_(name) {
+  const c = CacheService.getScriptCache(), k = 'hdr_' + name + '_' + SHEETS[name].length;
+  if (c.get(k)) return;
+  const sh = sheet_(name), cols = SHEETS[name];
+  if (sh.getMaxColumns() < cols.length) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
+  const cur = sh.getRange(1, 1, 1, cols.length).getValues()[0];
+  if (cols.some(function (h, i) { return cur[i] !== h; })) sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
+  c.put(k, '1', 21600);
+}
+function uEnsureHeader_(companyId, name) {
+  const cols = unitCols_(companyId, name), sh = uSheet_(companyId, name);
+  if (sh.getMaxColumns() < cols.length) sh.insertColumnsAfter(sh.getMaxColumns(), cols.length - sh.getMaxColumns());
+  const cur = sh.getRange(1, 1, 1, cols.length).getValues()[0];
+  if (cols.some(function (h, i) { return cur[i] !== h; })) sh.getRange(1, 1, 1, cols.length).setValues([cols]).setFontWeight('bold');
 }
 
 function insert_(name, obj) {

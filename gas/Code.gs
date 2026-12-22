@@ -56,6 +56,9 @@ function routes_() {
     'settings.get': { roles: R_SUPER, fn: hSettingsGet_ },
     'settings.save': { roles: R_SUPER, fn: hSettingsSave_ },
     'logs.list': { roles: R_SUPER, fn: hLogs_ },
+    'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
+    'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
+    'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
     'cron.run': { roles: R_SUPER, fn: function () { return { expired: expireCycles_(true) }; } }
   };
 }
@@ -71,6 +74,7 @@ function runOne_(routes, action, payload, base) {
       if (!base.auth) base.auth = authenticate_(base.token);
       if (route.roles !== R_ALL && route.roles.indexOf(base.auth.user.role) < 0) throw err_('Akses ditolak', 'FORBIDDEN');
       ctx.user = base.auth.user; ctx.session = base.auth.session;
+      if (ctx.session.actorId && REMOTE_BLOCKED.indexOf(action) >= 0) throw err_('Tidak tersedia saat remote workspace', 'FORBIDDEN');
     }
     const data = route.fn(payload || {}, ctx);
     return { ok: true, data: data === undefined ? null : data };
@@ -124,10 +128,10 @@ function hSync_(p, ctx) {
   const now = Date.now();
   const v = dataVersion_();
   const meta = ctx.meta || {};
-  if (meta.device && (meta.fcm || since === 0)) withLock_(function () { bindDevice_(meta.device, u.id, meta.platform, meta.fcm); });
+  if (meta.device && !ctx.session.actorId && (meta.fcm || since === 0)) withLock_(function () { bindDevice_(meta.device, u.id, meta.platform, meta.fcm); });
   try { expireCycles_(false); } catch (e) { console.warn(e); }
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
-  const out = { now: now, v: v, full: !since, me: pubUser_(u), cfg: publicSettings_() };
+  const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
   if (changed('Companies')) out.companies = publicCompanies_();
   if (changed('Categories')) out.categories = categories_();
   if (changed('Services')) out.services = servicesFor_(u);
