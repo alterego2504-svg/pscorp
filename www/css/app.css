@@ -622,3 +622,6 @@ html.dark .sbar.scrolling::-webkit-scrollbar-thumb{background:rgba(143,179,255,.
 .ptop.has-media::after{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:linear-gradient(180deg,rgba(0,0,0,.45) 0%,rgba(0,0,0,.05) 42%,rgba(0,0,0,0) 60%,rgba(0,0,0,.25) 100%)}
 .ptop.has-media>.ulogo,.ptop.has-media>.kat,.ptop.has-media>.nm{position:relative;z-index:1}
 .ptop.has-media>.fav{z-index:2}
+/* video kartu: tak terlihat sampai benar-benar berputar (tanpa ikon ▶ bawaan Android) */
+.ptop video.pmedia.pending{opacity:0}
+.ptop video.pmedia{transition:opacity .25s}

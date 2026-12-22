@@ -26,6 +26,7 @@ function serviceCard(s, opts) {
 /* ---------- Media kartu layanan (hanya kartu Beranda): foto dari link, video pendek berulang ---------- */
 var SvcMedia = {
   urls: {},
+  BLANK: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
   /** Link berbagi Google Drive → alamat gambar langsung (sama dengan normalisasi di server). */
   photo: function (u) {
     u = String(u || '').trim();
@@ -37,8 +38,8 @@ var SvcMedia = {
     if (s.photoUrl) out += '<img class="pmedia" src="' + esc(SvcMedia.photo(s.photoUrl)) + '" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" onerror="SvcMedia.fail(this)">';
     if (s.video) {
       var url = SvcMedia.urls['svv_' + s.id + '_' + (s.video.ver || 0)];
-      out += '<video class="pmedia" muted loop playsinline autoplay preload="' + (url ? 'auto' : 'none') + '" data-svid="' + esc(s.id) + '" data-ver="' + esc(String(s.video.ver || 0)) + '"' +
-        (url ? ' src="' + url + '"' : ' hidden') + '></video>';
+      out += '<video class="pmedia pending" poster="' + SvcMedia.BLANK + '" muted loop playsinline autoplay disablepictureinpicture disableremoteplayback preload="' + (url ? 'auto' : 'none') + '" data-svid="' + esc(s.id) + '" data-ver="' + esc(String(s.video.ver || 0)) + '"' +
+        (url ? ' src="' + url + '"' : '') + '></video>';
     }
     return out;
   },
@@ -61,17 +62,24 @@ var SvcMedia = {
       });
     }).then(function (blob) { return (SvcMedia.urls[key] = URL.createObjectURL(blob)); });
   },
-  /** Simpan elemen video yang sudah berjalan sebelum halaman digambar ulang… */
+  /** Kumpulan video yang sudah pernah tampil (tetap disimpan walau kartunya sedang tidak tampil,
+   *  mis. pindah kategori), supaya saat kembali tidak dimuat ulang / mulai dari awal. Maks. 12 video. */
+  pool: {}, order: [],
   stash: function (root) {
-    var keep = {};
-    $$('video.pmedia', root).forEach(function (vd) { if (vd.src && !vd.hidden) keep[vd.dataset.svid + '_' + vd.dataset.ver] = vd; });
-    return keep;
+    $$('video.pmedia', root).forEach(function (vd) {
+      if (!vd.src || !vd._shown) return;
+      var k = vd.dataset.svid + '_' + vd.dataset.ver;
+      if (!SvcMedia.pool[k]) SvcMedia.order.push(k);
+      SvcMedia.pool[k] = vd;
+    });
+    while (SvcMedia.order.length > 12) { var o = SvcMedia.order.shift(); var ov = SvcMedia.pool[o]; delete SvcMedia.pool[o]; if (ov && !ov.isConnected) { ov.removeAttribute('src'); ov.load(); } }
+    return SvcMedia.pool;
   },
-  /** …lalu pasang kembali di kartu yang sama, sehingga video tidak berkedip atau mulai dari awal. */
-  restore: function (root, keep) {
+  /** Pasang kembali video yang sama di kartunya; lanjut berputar dari posisi terakhir. */
+  restore: function (root) {
     $$('video.pmedia', root).forEach(function (nv) {
-      var old = keep[nv.dataset.svid + '_' + nv.dataset.ver];
-      if (!old) return;
+      var old = SvcMedia.pool[nv.dataset.svid + '_' + nv.dataset.ver];
+      if (!old || old === nv) return;
       nv.replaceWith(old);
       var pr = old.play(); if (pr && pr.catch) pr.catch(function () { /* abaikan */ });
     });
@@ -85,7 +93,10 @@ var SvcMedia = {
         var v = en.target._vid;
         if (!v || !v.isConnected) { io.unobserve(en.target); return; }
         if (!en.isIntersecting) { try { v.pause(); } catch (e) { /* abaikan */ } return; }
-        var go = function () { v.hidden = false; var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* autoplay diblok: biarkan foto/warna */ }); };
+        var go = function () {
+          if (!v._shown) v.addEventListener('playing', function () { v.classList.remove('pending'); v._shown = true; }, { once: true });
+          var pr = v.play(); if (pr && pr.catch) pr.catch(function () { /* autoplay diblok: biarkan foto/warna */ });
+        };
         if (v.src) return go();
         if (v._loading) return;
         v._loading = true;
@@ -136,7 +147,7 @@ var PageHome = {
       cats.map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" type="button">' + esc(c.name) + '</button>'; }).join('') + '</div></div>' +
       (slice.length ? '<div class="sec svc-sec"><div class="pgrid">' + slice.map(function (s) { return serviceCard(s, { media: true }); }).join('') + '</div></div>' : emptyHtml('search', DB.services.length ? 'Layanan tidak ditemukan' : 'Belum ada layanan. Superadmin/Direktur Unit Kerja dapat menambahkannya.'));
     var qi = $('#q', v);
-    SvcMedia.restore(v, liveVids);
+    SvcMedia.restore(v);
     SvcMedia.mount(v);
     // kategori: gulir ke samping (roda mouse di laptop juga menggulir ke samping)
     var chips = $('.chips', v);
