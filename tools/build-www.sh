@@ -12,7 +12,9 @@ rm -rf "$OUT"; mkdir -p "$OUT"; cp -r www/. "$OUT/"
 # REPO (owner/nama) dipakai untuk memeriksa rilis APK/EXE terbaru di GitHub Releases
 printf "window.PS_CONFIG = { API_URL: '%s', UI_VERSION: '%s', REPO: '%s' };\n" "$GAS_URL" "$VER" "${GITHUB_REPOSITORY:-}" > "$OUT/js/config.js"
 sed -i "s/__VERSION__/${VER}/" "$OUT/sw.js"
-python3 - "$OUT" "$VER" <<'PY'
+# Windows runner: "python3" hanya alias Store yang gagal → pakai python yang benar-benar jalan
+PY=python3; "$PY" -c "" 2>/dev/null || PY=python
+"$PY" - "$OUT" "$VER" <<'PY'
 import json, os, sys
 out, ver = sys.argv[1], int(sys.argv[2])
 files = sorted(os.path.relpath(os.path.join(d, f), out).replace(os.sep, '/') for d, _, fs in os.walk(out) for f in fs if f != 'version.json')
