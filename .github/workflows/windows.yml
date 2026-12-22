@@ -21,6 +21,10 @@ jobs:
         with:
           dotnet-version: '8.0.x'
 
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      
       - name: Versi & konfigurasi
         env:
           GAS_URL: ${{ secrets.GAS_URL }}
