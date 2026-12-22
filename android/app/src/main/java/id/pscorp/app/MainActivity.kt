@@ -69,7 +69,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         lock = AppLock(this, root, legacyLock)
-        hideNavBar()
+        navBarStyle()
 
         loader = WebViewAssetLoader.Builder()
             .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(this))
@@ -137,16 +137,18 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         if (::bridge.isInitialized) bridge.emit("resume", "")
         if (::lock.isInitialized) lock.check()
-        hideNavBar()
+        navBarStyle()
     }
 
-    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) hideNavBar() }
+    override fun onWindowFocusChanged(hasFocus: Boolean) { super.onWindowFocusChanged(hasFocus); if (hasFocus) navBarStyle() }
 
-    /** Sembunyikan tombol navigasi bawaan HP; muncul sementara bila layar digeser dari tepi bawah. */
-    private fun hideNavBar() {
+    /** Tombol navigasi bawaan HP tetap tampil (seperti Shopee/Tokopedia); menu aplikasi berada di atasnya.
+     *  Latar bar dibuat putih dengan tombol gelap agar menyatu dengan menu bawah aplikasi. */
+    private fun navBarStyle() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
-        c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        c.hide(WindowInsetsCompat.Type.navigationBars())
+        c.show(WindowInsetsCompat.Type.navigationBars())
+        window.navigationBarColor = Color.WHITE
+        c.isAppearanceLightNavigationBars = true
     }
 
     /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */

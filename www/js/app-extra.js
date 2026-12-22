@@ -85,7 +85,7 @@ var Updater = {
       var notes = String(rel.body || '').replace(/\r/g, '').trim().slice(0, 600);
       modal({ mini: true, title: 'Versi baru tersedia', body: el('div', null,
         el('p', { class: 'cmsg' }, 'PSCorp versi ' + tag + ' sudah tersedia (versi Anda ' + cur + '). Unduh lalu pasang untuk mendapatkan fitur & perbaikan terbaru. Data dan login Anda tetap aman.'),
-        notes ? el('div', { class: 'note mt', style: 'white-space:pre-line;max-height:180px;overflow:auto;font-size:13px' }, notes) : null,
+        notes ? el('div', { class: 'note mt', style: 'white-space:pre-line;max-height:180px;overflow:auto;font-size:12px' }, notes) : null,
         el('p', { class: 'xs muted mt' }, a.name + ' · ' + fmtSize(a.size))),
         actions: [{ label: 'Nanti', onClick: function (c) { LS.set('upd_skip', tag); c(); } },
           { label: 'Unduh sekarang', cls: 'primary', onClick: function (c) { c(); Native.call('openExternal', { url: a.browser_download_url }); toast(Native.kind === 'android' ? 'Unduhan dimulai. Setelah selesai, ketuk file untuk memasang.' : 'Unduhan dimulai. Jalankan file setup setelah selesai.', 'ok'); } }] });

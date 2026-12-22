@@ -20,7 +20,7 @@ function infoCard(i, opt) {
   card.append(el('div', { class: 'row', style: 'align-items:flex-start;flex-wrap:nowrap;gap:12px' },
     el('div', { class: 'info-ic', html: ic(INFO_TARGET_IC[i.target] || 'megaphone') }),
     el('div', { class: 'grow', style: 'min-width:0' },
-      el('div', { class: 'b', style: 'font-size:16px' }, i.title),
+      el('div', { class: 'b', style: 'font-size:15px' }, i.title),
       el('div', { class: 'xs muted' }, (i.ownerName || 'PSCorp') + ' · ' + (i.createdByName || '') + ' · ' + fmtDate(i.createdAt, true) + (i.pending ? ' · menunggu sinyal' : '')),
       opt.noTarget ? null : el('span', { class: 'info-tg' }, (INFO_TARGET_LABEL[i.target] || '') + (i.target !== 'all' && i.targetLabel ? ': ' + i.targetLabel : ''))),
     i.canDelete && !i.pending ? el('button', { class: 'iconbtn danger', type: 'button', title: 'Hapus', html: ic('trash', 'sm'), onclick: function () {

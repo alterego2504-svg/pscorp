@@ -65,7 +65,7 @@ var PageBuilder = {
     function prev() { var c = clone(svc); c.kind = (comp(c.ownerId) || {}).type; prevBox.innerHTML = serviceCard(c, { noFav: true }); }
     function drawInfo() {
       var icons = el('div', { class: 'icons' }, Object.keys(BIG).map(function (k) {
-        return el('button', { type: 'button', class: svc.icon === k ? 'on' : '', title: k, html: '<svg class="i" viewBox="0 0 24 24"><path d="' + BIG[k] + '"/></svg>', onclick: function () { svc.icon = k; dirty = true; draw(); } });
+        return el('button', { type: 'button', class: svc.icon === k ? 'on' : '', title: k, html: '<svg class="i" viewBox="0 0 256 256"><path d="' + BIG[k] + '"/></svg>', onclick: function () { svc.icon = k; dirty = true; draw(); } });
       }));
       var sw = el('div', { class: 'swatches' }, COLORS.map(function (k) { return el('button', { type: 'button', class: 'g-' + k + (svc.color === k ? ' on' : ''), title: k, onclick: function () { svc.color = k; dirty = true; draw(); } }); }));
       prev();

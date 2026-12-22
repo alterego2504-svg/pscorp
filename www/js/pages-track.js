@@ -86,7 +86,7 @@ var PageRequest = {
       }).catch(function (e) { toast(e.message, 'err'); if (Router.cur && Router.cur.el === v) reload(); });
     };
     v.append(el('div', { class: 'card' }, el('div', { class: 'between' },
-      el('div', null, el('div', { class: 'b', style: 'font-size:20px' }, d.clientName), el('div', { class: 'muted' }, (c.code || c.name || '') + ' · ' + d.serviceName)),
+      el('div', null, el('div', { class: 'b', style: 'font-size:19px' }, d.clientName), el('div', { class: 'muted' }, (c.code || c.name || '') + ' · ' + d.serviceName)),
       el('div', { html: reqBadge(d) })), d.loading ? el('div', { class: 'xs muted mt' }, 'Memuat detail…') : null));
     var lay = el('div', { class: 'layout2 mt' }), A = el('div'), B = el('div');
     lay.append(A, B); v.append(lay);
@@ -302,7 +302,7 @@ var PageOrder = {
       }).catch(function (e) { toast(e.message, 'err'); if (Router.cur && Router.cur.el === v) Router.paint(Router.cur); });
     };
     v.innerHTML = '';
-    v.append(el('div', { class: 'card' }, el('div', { class: 'between' }, el('div', null, el('div', { class: 'b', style: 'font-size:20px' }, d.serviceName), el('div', { class: 'muted' }, (d.clientName || '') + ' · ' + d.code)), el('div', { html: stChip(d.status) }))));
+    v.append(el('div', { class: 'card' }, el('div', { class: 'between' }, el('div', null, el('div', { class: 'b', style: 'font-size:19px' }, d.serviceName), el('div', { class: 'muted' }, (d.clientName || '') + ' · ' + d.code)), el('div', { html: stChip(d.status) }))));
     var lay = el('div', { class: 'layout2 mt' }), A = el('div'), B = el('div'); lay.append(A, B); v.append(lay);
     var li = function (icn, t, s) { return el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(icn) }), el('div', { class: 'grow' }, el('div', { class: 't' }, t), el('div', { class: 's' }, s || ''))); };
     A.append(el('div', { class: 'card' }, el('h3', null, 'Rute pengantaran'), el('div', { class: 'list' },
@@ -390,10 +390,10 @@ var PageDash = {
     var units = DB.companies.filter(function (c) { return all.some(function (x) { return [x.ownerId, x.companyId, x.supportId, x.requesterCompanyId].indexOf(c.id) >= 0; }); });
     var q = st.q.toLowerCase();
     var rows = per.filter(function (x) { return !q || (x.clientName || '').toLowerCase().indexOf(q) >= 0 || (x.serviceName || '').toLowerCase().indexOf(q) >= 0; });
-    v.innerHTML = '<div class="card between"><div><div class="b" style="font-size:20px">' + fmtIso(st.from) + ' – ' + fmtIso(st.to) + '</div><div class="muted">Diperbarui ' + fmtDate(DB.since + 3000, true) + '</div></div>' +
+    v.innerHTML = '<div class="card between"><div><div class="b" style="font-size:14px">' + fmtIso(st.from) + ' – ' + fmtIso(st.to) + '</div><div class="muted">Diperbarui ' + fmtDate(DB.since + 3000, true) + '</div></div>' +
       '<button class="btn soft" id="flt" type="button">' + ic('filter', 'sm') + ' Filter</button></div>' +
       '<div class="between mt mb"><h2 style="margin:0">Statistik periode terpilih</h2><span class="muted">' + esc(st.unit ? (comp(st.unit) || {}).name : 'Semua unit') + '</span></div>' +
-      '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:16px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
+      '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:15px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
       cards.map(function (c, i) { return '<div class="stat' + (i === cards.length - 1 && cards.length % 2 ? ' wide' : '') + '" data-s="' + c[0] + '">' + ic(c[1]) + '<span class="b">' + c[0] + '</span><b>' + (cp[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' +
       (function () {
         if (isSo) return '';
@@ -473,7 +473,7 @@ var PageAccount = {
     v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="av-edit">' +
       '<button type="button" class="avatar big" id="avb" title="' + (u.remote ? 'Foto profil' : 'Ganti foto profil') + '">' + avatarHtml(u.name, DB.photo) + '</button>' +
       (u.remote ? '' : '<span class="av-cam" aria-hidden="true">' + ic('camera', 'sm') + '</span>') + '</div>' +
-      '<div><div class="b" style="font-size:20px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
+      '<div><div class="b" style="font-size:19px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
       '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '"><span id="appv">' + APP_VERSION + '</span> <span class="muted xs">(' + build + ')</span>' + (Native.available ? ' <button type="button" class="linkbtn" id="updc">Periksa pembaruan</button>' : '') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
       '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd></dl>' +
       '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
@@ -554,7 +554,7 @@ var PageAccount = {
         var list = all.filter(function (t) { return !q || (t.name + ' ' + t.username + ' ' + t.roleLabel + ' ' + t.companyName).toLowerCase().indexOf(q) >= 0; });
         box.innerHTML = list.length ? '' : '<p class="muted">Tidak ada akun.</p>';
         list.slice(0, 80).forEach(function (t) {
-          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:13px;border-width:2px', html: avatarHtml(t.name, t.photo) }),
+          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:12px;border-width:2px', html: avatarHtml(t.name, t.photo) }),
             el('div', { class: 'grow' }, el('div', { class: 't' }, t.name), el('div', { class: 's' }, t.roleLabel + ' · ' + (t.companyName || '-') + (t.remoteBy && !t.remoteMine ? ' · sedang dibuka ' + t.remoteBy : ''))),
             el('button', { class: 'btn sm ' + (t.remoteMine ? 'primary' : 'soft'), type: 'button', disabled: !!(t.remoteBy && !t.remoteMine), onclick: function (e) {
               var b = e.currentTarget;

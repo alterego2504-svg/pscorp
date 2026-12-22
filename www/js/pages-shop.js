@@ -59,7 +59,7 @@ var PageHome = {
       }).join('') + '</div>' : '') +
       '<div class="chips"><button class="chip heart' + (st.fav ? ' on' : '') + '" data-favf="1" type="button">' + ic('heart', 'sm') + '</button>' +
       cats.map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" type="button">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
-      '<div class="between mb"><h2 style="margin:0;font-size:24px">Pilihan layanan</h2><div class="pager"><span class="muted">' + shown.length + ' layanan</span>' +
+      '<div class="between mb"><h2 style="margin:0;font-size:23px">Pilihan layanan</h2><div class="pager"><span class="muted">' + shown.length + ' layanan</span>' +
       '<button class="iconbtn" data-pg="-1" type="button"' + (st.page ? '' : ' disabled') + '>' + ic('left', 'sm') + '</button>' +
       '<button class="iconbtn" data-pg="1" type="button"' + (st.page < pages - 1 ? '' : ' disabled') + '>' + ic('right', 'sm') + '</button></div></div>' +
       (slice.length ? '<div class="pgrid">' + slice.map(function (s) { return serviceCard(s); }).join('') + '</div>' : emptyHtml('search', DB.services.length ? 'Layanan tidak ditemukan' : 'Belum ada layanan. Superadmin/Direktur Unit Kerja dapat menambahkannya.'));
@@ -107,7 +107,7 @@ var PageService = {
       el('div', { class: 'xs b', style: 'color:var(--brand);letter-spacing:.08em' }, (c.code || '') + (cat ? ' · ' + cat.toUpperCase() : '')),
       el('h2', { style: 'margin:4px 0' }, s.name), s.subtitle ? el('div', { class: 'muted' }, s.subtitle) : null,
       el('hr', { style: 'border:0;border-top:1px solid var(--line2);margin:16px 0' }),
-      jenis ? el('div', null, el('div', { class: 'muted sm' }, 'Jenis pengajuan'), el('div', { class: 'b', style: 'font-size:18px' }, jenis)) : null,
+      jenis ? el('div', null, el('div', { class: 'muted sm' }, 'Jenis pengajuan'), el('div', { class: 'b', style: 'font-size:17px' }, jenis)) : null,
       s.description ? el('p', { class: 'sm', style: 'white-space:pre-line' }, s.description) : null,
       cycle ? el('div', { class: 'note mt' }, 'Pengajuan siklus berikutnya untuk ' + cycle.clientName + '. Data klien dikunci.') : null,
       !orderable ? el('div', { class: 'note mt' }, s.kind === 'support' ? 'Layanan support dipesan oleh Marketing, Admin Unit Usaha, atau Admin Unit Kerja.' : 'Pengajuan dibuat oleh Marketing atau Admin Unit Usaha.') : null));
@@ -258,7 +258,7 @@ var PageCart = {
       colA.append(el('div', { class: 'card' },
         el('div', { class: 'row', style: 'flex-wrap:nowrap;align-items:flex-start' },
           direct ? null : el('input', { type: 'checkbox', checked: it.checked !== false, onchange: function (e) { it.checked = e.target.checked; Cart.save(); } }),
-          el('div', { class: 'grow' }, el('div', { class: 'b', style: 'font-size:18px' }, s.name), el('div', { class: 'muted' }, (c.code || '') + (s.subtitle ? ' · ' + s.subtitle : '')))),
+          el('div', { class: 'grow' }, el('div', { class: 'b', style: 'font-size:17px' }, s.name), el('div', { class: 'muted' }, (c.code || '') + (s.subtitle ? ' · ' + s.subtitle : '')))),
         el('div', { class: 'between', style: 'border-top:1px solid var(--line2);margin-top:12px;padding-top:12px' },
           el('span', { class: 'muted' }, [it.jenis, it.summary].filter(String).join(' · ') || '—'),
           direct ? null : el('div', { class: 'row', style: 'flex-wrap:nowrap;flex:none' },
@@ -404,7 +404,7 @@ var PageMonitoring = {
       '<div class="between mb"><h2 style="margin:0">Hasil layanan</h2><span class="muted">' + list.length + ' hasil</span></div>' +
       (list.length ? '<div class="mgrid">' + list.map(function (x) {
         var y = x.y, c = comp(y.ownerId) || {}, canSubmit = REQUESTERS.indexOf(role()) >= 0 && y.status === 'aktif' && (role() === 'admin_uu' || y.createdBy === DB.me.id);
-        return '<div class="card mcard" data-req="' + esc(y.requestId) + '"><div class="between" style="align-items:flex-start"><div><div class="b" style="font-size:18px">' + esc(y.clientName) + '</div>' +
+        return '<div class="card mcard" data-req="' + esc(y.requestId) + '"><div class="between" style="align-items:flex-start"><div><div class="b" style="font-size:17px">' + esc(y.clientName) + '</div>' +
           '<div class="b">' + esc(y.serviceName) + '</div><div class="muted">' + esc(c.code || '') + ' · ' + esc(y.createdByName) + '</div></div>' + stChip(x.b[0], x.b[1]) + '</div>' +
           '<div class="row2 mt"><span class="muted">Berlaku hingga</span><b>' + fmtIso(y.validUntil) + '</b></div>' +
           '<div class="row2"><span class="muted">Siklus berikutnya</span><b>' + esc(y.name) + ' · ' + fmtIso(y.dueDate) + '</b></div>' +

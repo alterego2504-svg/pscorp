@@ -1,19 +1,15 @@
 /* PSCorp — navigasi per peran, rute, boot. */
 'use strict';
 var NAVS = {
-  marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task']],
-  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['home', 'Beranda', 'home'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task']],
-  dir_uk: [['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['layanan', 'Layanan', 'store'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
-  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task']],
-  team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task']],
-  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
+  // 4 menu pertama = menu utama di HP; sisanya masuk "Lainnya". Di laptop semua tampil di atas.
+  marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
+  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
+  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store']],
+  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
+  team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
 };
-// menu Informasi untuk semua peran (sebelum MyTask)
-Object.keys(NAVS).forEach(function (k) {
-  var n = NAVS[k], i = n.findIndex(function (x) { return x[0] === 'tasks'; });
-  var item = ['info', 'Informasi', 'megaphone'];
-  if (k === 'superadmin') n.splice(n.length - 1, 0, item); else if (i >= 0) n.splice(i, 0, item); else n.push(item);
-});
+var NAV_MAIN = 4;
 NAVS.admin_uu = NAVS.marketing;
 NAVS.admin_uk = NAVS.dir_uk;
 
@@ -59,19 +55,40 @@ var App = {
     var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track' };
     var cur = alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
-    var html = items.map(function (n) {
-      return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '" title="' + esc(n[1]) + '" aria-label="' + esc(n[1]) + '">' + ic(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
-    }).join('');
-    $('#bottomnav').innerHTML = html; $('#topnav').innerHTML = html;
+    var link = function (n) {
+      return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '" title="' + esc(n[1]) + '" aria-label="' + esc(n[1]) + '">' + icNav(n[2]) + '<span class="nl">' + esc(n[1]) + '</span>' + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
+    };
+    $('#topnav').innerHTML = items.map(link).join('');
+    // HP: maksimal 5 tombol → 4 menu utama + "Lainnya"
+    var main = items.length > 5 ? items.slice(0, NAV_MAIN) : items, rest = items.length > 5 ? items.slice(NAV_MAIN) : [];
+    var restOn = rest.some(function (n) { return n[0] === cur; });
+    $('#bottomnav').innerHTML = main.map(link).join('') + (rest.length ? '<a href="#" id="navMore" class="' + (restOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya">' + icNav('more') + '<span class="nl">Lainnya</span>' +
+      (rest.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>' : '');
+    var more = $('#navMore');
+    if (more) more.onclick = function (e) { e.preventDefault(); App.moreSheet(rest, cur); };
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
     $('#greet').textContent = greeting();
     $('#uname').textContent = u.name;
-    $('#urole').innerHTML = '<b style="font-size:15px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
+    $('#urole').innerHTML = '<b style="font-size:14px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
     $('#btnAvatar').innerHTML = avatarHtml(u.name, DB.photo);
     Remote.banner();
     $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
     App.badges();
+  },
+  /** Lembar "Lainnya" (HP): daftar menu sisa, muncul dari bawah. */
+  moreSheet: function (rest, cur) {
+    var close = function () { back.classList.remove('in'); setTimeout(function () { back.remove(); }, 200); };
+    var back = el('div', { class: 'mback msheet-back', onclick: function (e) { if (e.target === back) close(); } });
+    var sh = el('div', { class: 'msheet', role: 'dialog', 'aria-label': 'Menu lainnya' }, el('div', { class: 'sh-grab' }), el('div', { class: 'sh-t' }, 'Menu lainnya'));
+    var g = el('div', { class: 'sh-grid' });
+    rest.forEach(function (n) {
+      g.append(el('a', { href: '#/' + n[0], class: 'sh-it' + (cur === n[0] ? ' on' : ''), html: '<span class="sh-ic">' + icNav(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</span><span>' + esc(n[1]) + '</span>', onclick: close }));
+    });
+    sh.append(g); back.append(sh); $('#modalRoot').append(back);
+    App.badges();
+    requestAnimationFrame(function () { back.classList.add('in'); });
+    back._close = close;
   },
   badges: function () {
     var set = function (sel, n) { $$(sel).forEach(function (b) { b.hidden = !n; b.textContent = n > 99 ? '99+' : n; }); };
