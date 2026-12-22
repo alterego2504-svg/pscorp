@@ -7,7 +7,7 @@ var NAVS = {
   dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store']],
   admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone']],
-  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings']]
 };
 var NAV_MAIN = 4;
 NAVS.admin_uu = NAVS.marketing;

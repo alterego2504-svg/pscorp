@@ -410,8 +410,7 @@ var PageDash = {
       '<div class="scroll-x"><table class="tbl"><thead><tr><th>' + (isSo ? 'Rute' : 'Nama perusahaan klien') + '</th><th>Layanan</th><th>Status</th></tr></thead><tbody>' +
       (rows.length ? rows.slice(0, 300).map(function (x) {
         return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? x.fromArea + ' → ' + x.toArea : x.clientName) + '</td><td>' + esc(x.serviceName) + '</td><td>' + stChip(x.status) + '</td></tr>';
-      }).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Tidak ada data pada periode ini</td></tr>') + '</tbody></table></div></div>' +
-      (r === 'superadmin' || r === 'dir_uu' ? '<p class="mt"><a class="btn soft" href="#/tasks">' + ic('task', 'sm') + ' MyTask</a></p>' : '');
+      }).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Tidak ada data pada periode ini</td></tr>') + '</tbody></table></div></div>';
     var qi = $('#q', v);
     qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageDash.render(v); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
     if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(NAVS[role()] && NAVS[role()].some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
