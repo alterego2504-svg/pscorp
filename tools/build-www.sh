@@ -2,6 +2,7 @@
 # Menyiapkan paket UI (dipakai PWA/GitHub Pages, APK, dan EXE).
 #   GAS_URL=https://script.google.com/macros/s/XXX/exec tools/build-www.sh [folder-output]
 set -euo pipefail
+export PYTHONUTF8=1
 cd "$(dirname "$0")/.."
 OUT="${1:-dist/www}"
 : "${GAS_URL:?Set GAS_URL (URL /exec Web App GAS)}"
@@ -19,5 +20,5 @@ import json, os, sys
 out, ver = sys.argv[1], int(sys.argv[2])
 files = sorted(os.path.relpath(os.path.join(d, f), out).replace(os.sep, '/') for d, _, fs in os.walk(out) for f in fs if f != 'version.json')
 json.dump({"version": ver, "files": files}, open(os.path.join(out, 'version.json'), 'w'))
-print(f"UI versi {ver}: {len(files)} file → {out}")
+print(f"UI versi {ver}: {len(files)} file -> {out}")
 PY
