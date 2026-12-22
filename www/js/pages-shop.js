@@ -36,7 +36,9 @@ var PageHome = {
     var supportOnly = params && params[0] === 'support';
     var st = v._st = v._st || { unit: '', cat: '', fav: false, q: '', page: 0 };
     var list = DB.services.filter(function (s) { return s.active && (supportOnly ? s.kind === 'support' : true); });
-    var units = DB.companies.filter(function (c) { return list.some(function (s) { return s.ownerId === c.id; }); });
+    // banner unit pemilik layanan: semua Unit Kerja aktif (bertambah otomatis saat Superadmin menambah unit)
+    var units = DB.companies.filter(function (c) { return c.status !== 'disabled' && (supportOnly ? c.type === 'support' : (c.type === 'kerja' || c.type === 'support')); })
+      .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'kerja' ? -1 : 1) || String(a.code || a.name).localeCompare(String(b.code || b.name)); });
     var cats = DB.categories.filter(function (c) { return list.some(function (s) { return s.categoryId === c.id; }); });
     var q = st.q.toLowerCase();
     var shown = list.filter(function (s) {
@@ -50,7 +52,11 @@ var PageHome = {
     v.innerHTML =
       (supportOnly ? '<div class="head"><h2>Layanan Support</h2><div class="grow"></div>' + (role() === 'dir_uk' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Kelola layanan unit</a>' : '') + '</div>' : '') +
       '<div class="search mb">' + ic('search') + '<input id="q" type="search" placeholder="Cari layanan atau unit kerja" value="' + esc(st.q) + '"></div>' +
-      (units.length > 1 ? '<div class="units">' + units.map(function (c) { return '<div class="unit' + (st.unit === c.id ? ' on' : '') + '" data-unit="' + c.id + '" title="' + esc(c.name) + '">' + unitLogo(c, 'code') + '</div>'; }).join('') + '</div>' : '') +
+      (units.length ? '<div class="ubanners" id="ubn">' + units.map(function (c) {
+        var n = list.filter(function (s) { return s.ownerId === c.id; }).length;
+        return '<button type="button" class="ub' + (st.unit === c.id ? ' on' : '') + '" data-unit="' + c.id + '" title="' + esc(c.name) + ' · ' + n + ' layanan">' +
+          '<span class="ub-logo">' + unitLogo(c, 'code') + '</span><span class="ub-name">' + esc(c.name || c.code) + '</span></button>';
+      }).join('') + '</div>' : '') +
       '<div class="chips"><button class="chip heart' + (st.fav ? ' on' : '') + '" data-favf="1" type="button">' + ic('heart', 'sm') + '</button>' +
       cats.map(function (c) { return '<button class="chip' + (st.cat === c.id ? ' on' : '') + '" data-cat="' + c.id + '" type="button">' + esc(c.name) + '</button>'; }).join('') + '</div>' +
       '<div class="between mb"><h2 style="margin:0;font-size:24px">Pilihan layanan</h2><div class="pager"><span class="muted">' + shown.length + ' layanan</span>' +
@@ -58,6 +64,13 @@ var PageHome = {
       '<button class="iconbtn" data-pg="1" type="button"' + (st.page < pages - 1 ? '' : ' disabled') + '>' + ic('right', 'sm') + '</button></div></div>' +
       (slice.length ? '<div class="pgrid">' + slice.map(function (s) { return serviceCard(s); }).join('') + '</div>' : emptyHtml('search', DB.services.length ? 'Layanan tidak ditemukan' : 'Belum ada layanan. Superadmin/Direktur Unit Kerja dapat menambahkannya.'));
     var qi = $('#q', v);
+    var ub = $('#ubn', v);
+    if (ub) {
+      ub.scrollLeft = st.ubx || 0;
+      ub.onscroll = function () { st.ubx = ub.scrollLeft; };
+      // roda mouse di laptop menggulir banner ke samping
+      ub.addEventListener('wheel', function (e) { if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && ub.scrollWidth > ub.clientWidth) { e.preventDefault(); ub.scrollLeft += e.deltaY; } }, { passive: false });
+    }
     qi.oninput = function () { st.q = qi.value; st.page = 0; clearTimeout(st.t); st.t = setTimeout(function () { PageHome.render(v, params); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
     v.onclick = function (e) {
       var t = e.target.closest('[data-fav],[data-unit],[data-cat],[data-favf],[data-pg],.pcard');

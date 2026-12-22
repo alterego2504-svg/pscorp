@@ -461,7 +461,7 @@ var PageOrg = {
             el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Telepon'), el('input', { value: c.phone || '', inputmode: 'tel', placeholder: '0251-…', oninput: function (e) { c.phone = e.target.value; } })),
             el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email'), el('input', { value: c.email || '', type: 'email', placeholder: 'nama@domain.com', oninput: function (e) { c.email = e.target.value; } }))),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Website'), el('input', { value: c.website || '', placeholder: 'www.domain.co.id', oninput: function (e) { c.website = e.target.value; } })),
-          c.logo && c.id && !c.hasLogoDoc && !c.logoDoc ? el('div', { class: 'note warn' }, 'Unggah ulang logo agar logo tampil di surat checklist.') : null);
+          c.logo && c.id && !c.hasLogoDoc && !c.logoDoc ? el('div', { class: 'note warn' }, 'Unggah ulang logo agar logo tampil di surat checklist.') : '');
       }
       var logoPrev = el('div', { class: 'unit', style: 'cursor:default', html: unitLogo(c, 'code') });
       var f = el('div', null,
