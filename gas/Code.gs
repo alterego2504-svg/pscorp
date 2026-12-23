@@ -182,7 +182,13 @@ function hSync_(p, ctx) {
   if (changed('SupportOrders')) {
     out.orders = readAll_('SupportOrders').filter(function (o) { return Number(o.updatedAt) >= since && canSeeOrder_(u, o); }).map(orderOut_);
   }
-  if (changed('Cycles') || changed('Requests')) out.cycles = monitoringFor_(u);
+  // pencocokan berkala: daftar ID yang masih ada, agar data yang dihapus (mis. langsung di spreadsheet) ikut hilang di perangkat
+  if (p.ids) {
+    out.reqIds = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r); }).map(function (r) { return r.id; });
+    out.orderIds = readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o); }).map(function (o) { return o.id; });
+    out.cycles = monitoringFor_(u);
+  }
+  if (!p.ids && (changed('Cycles') || changed('Requests'))) out.cycles = monitoringFor_(u);
   out.notifs = notifsOf_(u.id, since ? since - 60000 : 0);
   out.unread = readAll_('Notifications').filter(function (n) { return n.userId === u.id && !isTrue_(n.read); }).length;
   out.tasks = myTasks_(u);

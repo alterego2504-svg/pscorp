@@ -68,7 +68,15 @@ var PageRequest = {
       LS.set('det_' + id, d);
       DB.requests[id] = Object.assign(DB.requests[id] || {}, d, { answers: undefined, history: undefined, documents: undefined, checklist: undefined, infos: undefined });
       if (Router.cur && Router.cur.el === v) PageRequest.paint(v, d);
-    }).catch(function (e) { if (!cached && !row) v.innerHTML = emptyHtml('alert', e.message); else toast(e.network ? 'Offline — menampilkan data tersimpan' : e.message, e.network ? '' : 'err'); });
+    }).catch(function (e) {
+      // sudah dihapus di server: buang juga dari perangkat
+      if (!e.network && /tidak ditemukan/i.test(e.message || '') && !(row && row.pending)) {
+        delete DB.requests[id]; LS.del('det_' + id); changed('requests');
+        v.innerHTML = emptyHtml('alert', 'Pengajuan ini sudah dihapus.');
+        return;
+      }
+      if (!cached && !row) v.innerHTML = emptyHtml('alert', e.message); else toast(e.network ? 'Offline — menampilkan data tersimpan' : e.message, e.network ? '' : 'err');
+    });
   },
   paint: function (v, d) {
     var c = comp(d.ownerId) || {}, can = d.can || {};

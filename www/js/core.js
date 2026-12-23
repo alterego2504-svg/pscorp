@@ -214,7 +214,10 @@ var Sync = {
     if (!S.token) return Promise.resolve();
     if (Sync.running) return Sync.running;
     Sync.setDot('busy');
-    Sync.running = API.call('sync', { since: full ? 0 : DB.since }).then(function (d) {
+    // tiap 30 menit (dan sekali saat aplikasi dibuka) cocokkan daftar ID dengan server
+    var ids = !full && Date.now() - (Sync.idsAt || 0) > 30 * 60000;
+    Sync.running = API.call('sync', { since: full ? 0 : DB.since, ids: ids ? 1 : 0 }).then(function (d) {
+      if (ids) Sync.idsAt = Date.now();
       Sync.merge(d); Sync.setDot(''); $('#offline').hidden = true; Lock.hide();
     }).catch(function (e) {
       Sync.setDot(e.network ? 'err' : '');
@@ -231,6 +234,8 @@ var Sync = {
       Object.keys(DB.requests).forEach(function (k) { if (!DB.requests[k].pending) delete DB.requests[k]; });
       Object.keys(DB.orders).forEach(function (k) { if (!DB.orders[k].pending) delete DB.orders[k]; });
     }
+    if (d.reqIds) Sync.prune(DB.requests, d.reqIds, 'det_');
+    if (d.orderIds) Sync.prune(DB.orders, d.orderIds, 'ord_');
     (d.requests || []).forEach(function (r) { DB.requests[r.id] = r; });
     (d.orders || []).forEach(function (o) { DB.orders[o.id] = o; });
     if (d.notifs) {
@@ -241,6 +246,14 @@ var Sync = {
     if (d.unread !== undefined) DB.unread = d.unread;
     DB.since = Number(d.now) - 3000; DB.v = Number(d.v) || DB.v;
     changed('sync');
+  },
+  /** Buang data tersimpan yang sudah tidak ada di server (kecuali yang masih menunggu terkirim). */
+  prune: function (map, ids, cacheKey) {
+    var keep = {}; ids.forEach(function (id) { keep[id] = 1; });
+    Object.keys(map).forEach(function (k) {
+      if (keep[k] || map[k].pending || /^(tmp|lu)/.test(k)) return;
+      delete map[k]; LS.del(cacheKey + k);
+    });
   },
   check: function () {
     if (!S.token || document.visibilityState !== 'visible') return;
