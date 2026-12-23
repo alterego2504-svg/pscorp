@@ -59,6 +59,43 @@ var PageTrack = {
   }
 };
 
+/* ================= Hapus permanen (Superadmin) ================= */
+function purgeDialog(d, btn) {
+  busy(btn, true);
+  API.call('req.purge', { id: d.id, dry: true }).then(function (x) {
+    busy(btn, false);
+    var code = el('input', { placeholder: 'Ketik kode pengajuan di sini', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
+    var why = el('input', { placeholder: 'mis. Data uji coba', maxlength: 300 });
+    var body = el('div', null,
+      el('div', { class: 'note dz-note' }, icEl('alert', 'sm'), ' Tindakan ini ', el('b', null, 'tidak bisa dibatalkan'), ' dari aplikasi.'),
+      el('div', { class: 'list mt' }, el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'grow' },
+        el('div', { class: 't' }, x.code + ' · ' + (x.clientName || '-')),
+        el('div', { class: 's' }, x.serviceName + ' · ' + x.status + ' · dibuat ' + (x.createdByName || '-') + ', ' + fmtDate(x.createdAt))))),
+      el('div', { class: 'b mt', style: 'font-size:12px' }, 'Yang ikut terhapus:'),
+      el('ul', { class: 'sm', style: 'margin:4px 0 0;padding-left:18px;line-height:1.7' },
+        el('li', null, 'Riwayat aktivitas: ' + x.history + ' catatan'),
+        el('li', null, 'Dokumen: ' + x.documents + ' file → dipindah ke Sampah Google Drive (bisa dipulihkan 30 hari)'),
+        el('li', null, 'Checklist & surat formulir: ' + x.checklist),
+        el('li', null, 'Permintaan dokumen: ' + x.docRequests),
+        el('li', null, 'Siklus Monitoring: ' + x.cycles),
+        el('li', null, 'Informasi terkait: ' + x.infos),
+        el('li', null, 'Notifikasi terkait: ' + x.notifications)),
+      el('div', { class: 'fld mt' }, el('label', { class: 'lbl' }, 'Alasan (wajib)'), why),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Ketik ', el('b', null, x.code), ' untuk konfirmasi'), code));
+    var close = modal({ title: 'Hapus permanen pengajuan?', body: body, actions: [{ label: 'Batal' }, { label: 'Hapus permanen', cls: 'btn-dz', onClick: function (c, ev) {
+      var b = ev.currentTarget; busy(b, true);
+      API.call('req.purge', { id: d.id, code: code.value.trim(), reason: why.value.trim() }).then(function () {
+        c(); delete DB.requests[d.id]; LS.del('det_' + d.id); changed('requests');
+        toast('Pengajuan ' + x.code + ' dihapus permanen', 'ok');
+        Router.go('track'); Sync.run().catch(function () {});
+      }).catch(function (e) { busy(b, false); check(); toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); });
+    } }] });
+    var ok = $$('#modalRoot .mback:last-child .mact .btn').pop();
+    function check() { ok.disabled = !(code.value.trim() === x.code && why.value.trim()); }
+    code.oninput = check; why.oninput = check; check();
+  }).catch(function (e) { busy(btn, false); toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); });
+}
+
 /* ================= Detail pengajuan ================= */
 var PageRequest = {
   render: function (v, params) {
@@ -256,6 +293,13 @@ var PageRequest = {
     if (d.cycle) A.append(el('div', { class: 'card' }, el('h3', null, 'Siklus berikutnya'), el('dl', { class: 'kv', html: '<dt>Siklus</dt><dd>' + esc(d.cycle.name) + '</dd><dt>Jatuh tempo</dt><dd>' + fmtIso(d.cycle.dueDate) +
       '</dd><dt>Berlaku hingga</dt><dd>' + fmtIso(d.cycle.validUntil) + '</dd><dt>Status</dt><dd>' + stChip(d.cycle.status, cycleBadge(d.cycle)[1]) + '</dd>' })));
     if (d.prevCycle) A.append(el('div', { class: 'note mt' }, 'Pengajuan ini adalah siklus "' + d.prevCycle.name + '" dari ', el('a', { href: '#/req/' + d.prevCycle.requestId }, 'pengajuan sebelumnya'), '.'));
+    // zona berbahaya: hapus permanen (khusus Superadmin, bukan status Selesai, bukan mode remote)
+    if (role() === 'superadmin' && !(DB.me && DB.me.remote) && d.status !== 'Selesai' && !d.loading) {
+      v.append(el('div', { class: 'card mt danger-zone' },
+        el('div', { class: 'b dz-t' }, 'Zona berbahaya · khusus Superadmin'),
+        el('p', { class: 'sm muted', style: 'margin:6px 0 10px' }, 'Menghapus pengajuan beserta seluruh data terkait. Gunakan hanya untuk data uji coba atau salah input.'),
+        el('button', { class: 'btn sm btn-dz', type: 'button', onclick: function (ev) { purgeDialog(d, ev.currentTarget); } }, icEl('trash', 'sm'), ' Hapus permanen…')));
+    }
   }
 };
 

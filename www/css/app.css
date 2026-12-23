@@ -625,3 +625,12 @@ html.dark .sbar.scrolling::-webkit-scrollbar-thumb{background:rgba(143,179,255,.
 /* video kartu: tak terlihat sampai benar-benar berputar (tanpa ikon ▶ bawaan Android) */
 .ptop video.pmedia.pending{opacity:0}
 .ptop video.pmedia{transition:opacity .25s}
+
+/* ===== Zona berbahaya (hapus permanen, Superadmin) ===== */
+.danger-zone{border:1.5px solid #e5a3a3!important;background:#fff7f7!important}
+.danger-zone .dz-t{color:#b42318;font-size:13px}
+.btn-dz{background:#b42318!important;color:#fff!important;border-color:#b42318!important}
+.btn-dz:disabled{opacity:.45}
+.dz-note{background:#fff1f0;border-color:#f3b4b4;color:#8a1c12;padding:10px 12px}
+html.dark .danger-zone{background:#2a1416!important;border-color:#7a2a2a!important}
+html.dark .dz-note{background:#2a1416;color:#f3b4b4;border-color:#7a2a2a}
