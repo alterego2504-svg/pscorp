@@ -84,6 +84,7 @@ function formDlg(title, fields, okLabel) {
   return new Promise(function (res) {
     var vals = {}, done = false;
     var body = el('div', null, fields.map(function (f) {
+      if (f.type === 'note') return el('div', { class: 'note warn', style: 'margin-bottom:12px;padding:10px 12px' }, f.text);
       vals[f.key] = f.value || '';
       var inp;
       if (f.type === 'select') inp = el('select', { onchange: function (e) { vals[f.key] = e.target.value; } }, f.options.map(function (o) { return el('option', { value: o[0], selected: o[0] === f.value }, o[1]); }));
@@ -94,7 +95,7 @@ function formDlg(title, fields, okLabel) {
       return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f.label, f.required ? el('span', { class: 'req' }, ' *') : null), f.help ? el('div', { class: 'help' }, f.help) : null, inp);
     }));
     modal({ title: title, body: body, onClose: function () { if (!done) res(null); }, actions: [{ label: 'Batal' }, { label: okLabel || 'Simpan', cls: 'primary', onClick: function (c) {
-      var miss = fields.find(function (f) { return f.required && !String(vals[f.key] || '').trim(); });
+      var miss = fields.find(function (f) { return f.key && f.required && !String(vals[f.key] || '').trim(); });
       if (miss) return toast(miss.label + ' wajib diisi', 'err');
       done = true; res(vals); c();
     } }] });

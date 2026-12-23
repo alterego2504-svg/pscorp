@@ -2,7 +2,7 @@
  * Requests.gs — keranjang, checkout, alur status pengajuan Unit Kerja, checklist, dokumen susulan, siklus/monitoring.
  *
  * Status: Pemberkasan → Proses ⇄ Hold → Kembali Proses → Selesai → (Tidak Aktif)
- *         Pemberkasan → Ditolak / Dibatalkan
+ *         Pemberkasan → Dibatalkan (oleh Unit Kerja atau Unit Usaha, tercatat pihaknya)
  * Satu persetujuan: izin proses Direktur Unit Usaha (Direktur induk untuk anak perusahaan).
  * Proses darurat: Admin Unit Kerja boleh memproses tanpa izin, tetapi Selesai menunggu izin.
  */
@@ -31,13 +31,31 @@ function needsApproval_(r) {
 }
 
 function requestOut_(r) {
-  return {
+  const out = {
     id: r.id, code: r.code, serviceId: r.serviceId, serviceName: r.serviceName, ownerId: r.ownerId, companyId: r.companyId, approverId: r.approverId,
     clientName: r.clientName, createdBy: r.createdBy, createdByName: r.createdByName, jenis: r.jenis,
     summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: normResult_(r.checkResult), dirApproved: isTrue_(r.dirApproved),
     emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
-    createdAt: r.createdAt, updatedAt: r.updatedAt, archiveState: r.archiveState || '', archiveLabel: r.archiveLabel || '', archivedAt: r.archivedAt || ''
+    createdAt: r.createdAt, updatedAt: r.updatedAt, archiveState: r.archiveState || '', archiveLabel: r.archiveLabel || '', archivedAt: r.archivedAt || '',
+    cancel: cancelInfo_(r)
   };
+  if (out.status === ST.TOLAK) out.status = ST.BATAL;   // istilah tunggal: "Dibatalkan"
+  return out;
+}
+
+/** Siapa yang membatalkan (pihak Unit Kerja = penerima kerja, Unit Usaha = pengaju kerja). */
+function cancelInfo_(r) {
+  if (r.status !== ST.BATAL && r.status !== ST.TOLAK) return null;
+  if (r.cancelSide) return { side: r.cancelSide, unit: r.cancelUnit || '', by: r.cancelByName || '', note: r.cancelNote || '' };
+  if (r.status === ST.TOLAK) return { side: 'Unit Kerja', unit: (company_(r.ownerId) || {}).name || '', by: '', note: '' };
+  return { side: '', unit: '', by: '', note: '' };
+}
+function cancelSideOf_(u, r) { return isOwnerAdmin_(u, r) ? 'Unit Kerja' : 'Unit Usaha'; }
+/** Pembatalan (final): Pemberkasan → kedua pihak; Proses / Hold / Kembali Proses → hanya Unit Kerja. */
+function canCancel_(u, r) {
+  if (r.status === ST.BERKAS) return isOwnerAdmin_(u, r) || isApprover_(u, r) || isRequesterSide_(u, r);
+  if ([ST.PROSES, ST.HOLD, ST.KEMBALI].indexOf(r.status) >= 0) return isOwnerAdmin_(u, r);
+  return false;
 }
 
 function getVisibleRequest_(u, id) {
@@ -280,8 +298,7 @@ function hRequestGet_(p, ctx) {
       check: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
       approve: isApprover_(u, r) && needsApproval_(r),
       emergency: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
-      reject: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
-      cancel: (isOwnerAdmin_(u, r) || isApprover_(u, r)) && r.status === ST.BERKAS,
+      cancel: canCancel_(u, r),
       hold: isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI),
       resume: isOwnerAdmin_(u, r) && r.status === ST.HOLD,
       finish: isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI),
@@ -340,20 +357,17 @@ function hRequestAct_(p, ctx) {
           notice = [to_(r, u, ['senderDir'], 'Proses darurat menunggu izin Anda', r.serviceName + ' · ' + r.clientName + ' — ' + note),
             to_(r, u, ['sender', 'senderAdmins', 'ownerDir'], 'Diproses (darurat)', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
           break;
-        case 'reject':
-          need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
-          if (!note) throw err_('Alasan penolakan wajib diisi', 'VALIDATION');
-          r.status = ST.TOLAK;
-          addHistory_(r, u, 'Pengajuan ditolak', note);
-          notice = [to_(r, u, SIDE_ALL, 'Pengajuan ditolak', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
-          break;
-        case 'cancel':
-          need((isOwnerAdmin_(u, r) || isApprover_(u, r)) && r.status === ST.BERKAS);
+        case 'reject':   // tindakan lama (antrean offline versi sebelumnya) → diperlakukan sebagai pembatalan
+        case 'cancel': {
+          need(canCancel_(u, r));
+          const fromStatus = r.status;
           if (!note) throw err_('Alasan pembatalan wajib diisi', 'VALIDATION');
-          r.status = ST.BATAL;
-          addHistory_(r, u, 'Pengajuan dibatalkan', note);
-          notice = [to_(r, u, SIDE_ALL, 'Pengajuan dibatalkan', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
+          const side = cancelSideOf_(u, r), unitName = (company_(u.companyId) || {}).name || '';
+          r.status = ST.BATAL; r.cancelSide = side; r.cancelUnit = unitName; r.cancelByName = u.name; r.cancelNote = note;
+          addHistory_(r, u, 'Dibatalkan oleh ' + side + ' (' + unitName + ')' + (fromStatus !== ST.BERKAS ? ' saat ' + fromStatus : ''), note);
+          notice = [to_(r, u, SIDE_ALL, 'Pengajuan dibatalkan oleh ' + side, r.serviceName + ' · ' + r.clientName + ' — ' + note)];
           break;
+        }
         case 'hold':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
           if (!note) throw err_('Jelaskan masalahnya', 'VALIDATION');

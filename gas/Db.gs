@@ -15,7 +15,7 @@ const SHEETS = {
   Carts: ['userId', 'data', 'updatedAt'],
   Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
     'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt',
-    'archiveState', 'archiveLabel', 'archivedAt'],
+    'archiveState', 'archiveLabel', 'archivedAt', 'cancelSide', 'cancelUnit', 'cancelByName', 'cancelNote'],
   Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt', 'archived'],
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],

@@ -1,6 +1,6 @@
 /* PSCorp — Tracking (pengajuan & pesanan support), detail, Dashboard, MyTask, Notifikasi, Akun, Login. */
 'use strict';
-var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai', 'Tidak Aktif', 'Ditolak', 'Dibatalkan'];
+var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai', 'Tidak Aktif', 'Dibatalkan'];
 var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
 function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
@@ -137,6 +137,12 @@ var PageRequest = {
     lay.append(A, B); v.append(lay);
     // data pengajuan
     var ans = d.answers || [];
+    if (d.status === 'Dibatalkan' && d.cancel) {
+      var cx = d.cancel;
+      A.append(el('div', { class: 'note err mt', style: 'padding:10px 12px' },
+        el('b', null, 'Dibatalkan' + (cx.side ? ' oleh ' + cx.side : '')), (cx.unit ? ' · ' + cx.unit : '') + (cx.by ? ' · ' + cx.by : ''),
+        cx.note ? el('div', { class: 'sm', style: 'margin-top:4px' }, 'Alasan: ' + cx.note) : null));
+    }
     if (d.archiveState === 'diarsip') A.append(el('div', { class: 'note mt', html: ic('hdd', 'sm') + ' <b>Berkas diarsipkan ke harddisk</b> (label: ' + esc(d.archiveLabel) + ', ' + fmtDate(d.archivedAt) + '). Data & riwayat tetap tersedia; dokumen hubungi Superadmin.' }));
     else if (d.archiveState === 'siap') A.append(el('div', { class: 'note mt', html: ic('archive', 'sm') + ' Berkas sedang disiapkan untuk backup ke harddisk.' }));
     A.append(el('div', { class: 'card' }, el('h3', null, 'Data pengajuan'),
@@ -168,11 +174,13 @@ var PageRequest = {
     if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu izin Direktur Unit Usaha' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
     if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: Direktur Unit Usaha belum memberi izin proses.'));
     if (can.recordCycle) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('calendar', 'sm') + ' Catat siklus berikutnya', onclick: function () { finishDlg(d, act, 'cycle.record'); } }));
-    if (can.reject) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('x', 'sm') + ' Tolak', onclick: function () {
-      formDlg('Tolak pengajuan', [{ key: 'note', label: 'Alasan penolakan', type: 'textarea', required: true }], 'Tolak').then(function (r) { if (r) act('reject', { note: r.note }, { status: 'Ditolak' }, 'Pengajuan ditolak'); });
-    } }));
     if (can.cancel) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('trash', 'sm') + ' Batalkan', onclick: function () {
-      formDlg('Batalkan pengajuan', [{ key: 'note', label: 'Alasan pembatalan', type: 'textarea', required: true }], 'Batalkan').then(function (r) { if (r) act('cancel', { note: r.note }, { status: 'Dibatalkan' }, 'Pengajuan dibatalkan'); });
+      var side = (role() === 'admin_uk' || role() === 'dir_uk') ? 'Unit Kerja' : 'Unit Usaha';
+      formDlg('Batalkan pengajuan', [
+        { type: 'note', text: 'Pembatalan bersifat final. Pengajuan tidak bisa dilanjutkan dan harus diajukan ulang. Untuk menghentikan sementara, gunakan Hold.' },
+        { key: 'note', label: 'Alasan pembatalan (tercatat: dibatalkan oleh ' + side + ')', type: 'textarea', required: true }], 'Batalkan').then(function (r) {
+        if (r) act('cancel', { note: r.note }, { status: 'Dibatalkan', cancel: { side: side, unit: (comp(DB.me.companyId) || {}).name || '', by: DB.me.name, note: r.note } }, 'Pengajuan dibatalkan');
+      });
     } }));
     if (bar.children.length) A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Tindakan'), bar));
     // checklist: centang = diterima → Lengkap / Tidak lengkap / Tidak berlaku + alasan
@@ -434,7 +442,7 @@ var PageDash = {
     var inUnit = function (x) { return !st.unit || x.ownerId === st.unit || x.companyId === st.unit || x.supportId === st.unit || x.requesterCompanyId === st.unit; };
     var all = (isSo ? orderList() : reqList()).filter(function (x) { return !x.pending && inUnit(x); });
     var per = all.filter(function (x) { return x.createdAt >= from && x.createdAt <= to; });
-    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s === 'Ditolak' ? 'Dibatalkan' : s); };
+    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s); };
     var count = function (list) { var o = {}; list.forEach(function (x) { var k = bucket(x.status); o[k] = (o[k] || 0) + 1; }); return o; };
     var cp = count(per), ca = count(all);
     var cards = isSo ? [['Menunggu', 'clock'], ['Terjadwal', 'calendar'], ['Berjalan', 'truck'], ['Selesai', 'check'], ['Dibatalkan', 'x']]
