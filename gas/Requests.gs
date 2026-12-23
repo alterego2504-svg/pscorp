@@ -3,8 +3,8 @@
  *
  * Status: Pemberkasan → Proses ⇄ Hold → Kembali Proses → Selesai → (Tidak Aktif)
  *         Pemberkasan → Dibatalkan (oleh Unit Kerja atau Unit Usaha, tercatat pihaknya)
- * Satu persetujuan: izin proses Direktur Unit Usaha (Direktur induk untuk anak perusahaan).
- * Proses darurat: Admin Unit Kerja boleh memproses tanpa izin, tetapi Selesai menunggu izin.
+ * Satu persetujuan: Persetujuan Direktur Unit Usaha (Direktur induk untuk anak perusahaan).
+ * Proses darurat: Admin Unit Kerja boleh memproses tanpa persetujuan, tetapi Selesai menunggu Persetujuan Direktur.
  */
 const ST = { BERKAS: 'Pemberkasan', PROSES: 'Proses', HOLD: 'Hold', KEMBALI: 'Kembali Proses', SELESAI: 'Selesai', NONAKTIF: 'Tidak Aktif', TOLAK: 'Ditolak', BATAL: 'Dibatalkan' };
 const RUNNING = [ST.PROSES, ST.HOLD, ST.KEMBALI];
@@ -179,7 +179,8 @@ function hCheckout_(p, ctx) {
     let cycle = null;
     if (p.cycleId) {
       cycle = findBy_('Cycles', 'id', p.cycleId);
-      if (!cycle || cycle.status !== 'aktif') throw err_('Siklus tidak tersedia untuk diajukan');
+      // siklus Tidak Aktif (lewat jatuh tempo) boleh diajukan kembali → riwayat berlanjut
+      if (!cycle || (cycle.status !== 'aktif' && cycle.status !== 'tidak_aktif')) throw err_('Siklus tidak tersedia untuk diajukan');
       const prev = getVisibleRequest_(u, cycle.requestId);
       if (!isRequesterSide_(u, prev)) throw err_('Siklus ini bukan milik Anda', 'FORBIDDEN');
       if (items.length !== 1 || items[0].serviceId !== prev.serviceId) throw err_('Siklus hanya untuk layanan yang sama');
@@ -252,8 +253,18 @@ function hCheckout_(p, ctx) {
       });
       deleteRows_('Documents', plan.map(function (x) { return x.d; }));
       if (cycle) {
+        const wasInactive = cycle.status === 'tidak_aktif';
         cycle.status = 'terjadwal'; cycle.nextRequestId = created[0].id; update_('Cycles', cycle);
         uPatch_(cycle.ownerId, 'Siklus', cycle.id, { status: cycle.status, nextRequestId: cycle.nextRequestId });
+        if (wasInactive) {
+          // pengajuan asal kembali "Selesai" (siklusnya dilanjutkan); riwayat mencatat pengajuan kembali
+          const prevR = findBy_('Requests', 'id', cycle.requestId);
+          if (prevR) {
+            if (prevR.status === ST.NONAKTIF) { prevR.status = ST.SELESAI; prevR.updatedAt = now; saveRequest_(prevR, {}); }
+            addHistory_(prevR, u, 'Siklus ' + cycle.name + ' diajukan kembali setelah lewat jatuh tempo', 'Pengajuan lanjutan: ' + created[0].code);
+          }
+          addHistory_(created[0], u, 'Pengajuan kembali siklus ' + cycle.name + ' (sebelumnya Tidak Aktif)', 'Jatuh tempo ' + cycle.dueDate);
+        }
       }
       const cart = findBy_('Carts', 'userId', u.id);
       if (cart && !p.direct) { cart.data = JSON.stringify({ client: {}, items: [], docs: [] }); cart.updatedAt = now; update_('Carts', cart); }
@@ -332,29 +343,31 @@ function hRequestAct_(p, ctx) {
           const items = cleanChecklist_(p.items, d);
           const result = normResult_(p.result);
           if (!result) throw err_('Pilih hasil pemeriksaan', 'VALIDATION');
+          const noNote = items.filter(function (i) { return i.received && (i.status === 'perbaikan' || i.status === 'belum') && !String(i.note || '').trim(); });
+          if (noNote.length) throw err_('Isi detail / alasan untuk item "' + noNote[0].label + '" (' + CHECK_STATUS[noNote[0].status] + ')', 'VALIDATION');
           patch.checklist = JSON.stringify(items);
           r.checkDone = true; r.checkResult = result;
           const letter = createChecklistLetter_(r, d, items, result, note, u);
           addHistory_(r, u, 'Pemeriksaan selesai: ' + CHECK_RESULT[result], (note ? note + ' · ' : '') + letter.letterNo);
-          if (result === 'lengkap' && !isTrue_(r.dirApproved)) notice = [to_(r, u, ['senderDir'], 'Izin proses diperlukan', r.serviceName + ' · ' + r.clientName + ' — berkas lengkap'),
-            to_(r, u, ['sender', 'senderAdmins', 'ownerDir'], 'Pemeriksaan selesai: Lengkap', r.serviceName + ' · ' + r.clientName + ' — menunggu izin proses Direktur')];
+          if (result === 'lengkap' && !isTrue_(r.dirApproved)) notice = [to_(r, u, ['senderDir'], 'Persetujuan Direktur diperlukan', r.serviceName + ' · ' + r.clientName + ' — berkas lengkap'),
+            to_(r, u, ['sender', 'senderAdmins', 'ownerDir'], 'Pemeriksaan selesai: Lengkap', r.serviceName + ' · ' + r.clientName + ' — menunggu Persetujuan Direktur')];
           else if (result === 'lengkap') notice = [to_(r, u, ['sender', 'senderAdmins', 'senderDir', 'ownerDir'], 'Pemeriksaan selesai: Lengkap', r.serviceName + ' · ' + r.clientName)];
           else notice = [to_(r, u, ['sender', 'senderAdmins', 'senderDir', 'ownerDir'], 'Berkas ' + CHECK_RESULT[result].toLowerCase(), r.serviceName + ' · ' + r.clientName + (note ? ' — ' + note : ''))];
           break;
         }
         case 'approve':
-          need(isApprover_(u, r) && needsApproval_(r), 'Pengajuan ini tidak menunggu izin Anda');
+          need(isApprover_(u, r) && needsApproval_(r), 'Pengajuan ini tidak menunggu persetujuan Anda');
           r.dirApproved = true; patch.dirApprovedBy = u.name; patch.dirApprovedAt = now;
           if (r.status === ST.BERKAS) r.status = ST.PROSES;
-          addHistory_(r, u, 'Izin proses diberikan Direktur', note);
-          notice = [to_(r, u, SIDE_ALL, 'Izin proses diberikan', r.serviceName + ' · ' + r.clientName + ' — oleh ' + u.name)];
+          addHistory_(r, u, 'Persetujuan Direktur diberikan', note);
+          notice = [to_(r, u, SIDE_ALL, 'Persetujuan Direktur diberikan', r.serviceName + ' · ' + r.clientName + ' — oleh ' + u.name)];
           break;
         case 'emergency':
           need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
           if (!note) throw err_('Alasan proses darurat wajib diisi', 'VALIDATION');
           r.status = ST.PROSES; r.emergency = true;
-          addHistory_(r, u, 'Diproses darurat tanpa izin Direktur', note);
-          notice = [to_(r, u, ['senderDir'], 'Proses darurat menunggu izin Anda', r.serviceName + ' · ' + r.clientName + ' — ' + note),
+          addHistory_(r, u, 'Diproses darurat tanpa Persetujuan Direktur', note);
+          notice = [to_(r, u, ['senderDir'], 'Proses darurat menunggu persetujuan Anda', r.serviceName + ' · ' + r.clientName + ' — ' + note),
             to_(r, u, ['sender', 'senderAdmins', 'ownerDir'], 'Diproses (darurat)', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
           break;
         case 'reject':   // tindakan lama (antrean offline versi sebelumnya) → diperlakukan sebagai pembatalan
@@ -383,7 +396,7 @@ function hRequestAct_(p, ctx) {
           break;
         case 'finish':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
-          need(isTrue_(r.dirApproved), 'Belum bisa Selesai: Direktur Unit Usaha belum memberi izin proses');
+          need(isTrue_(r.dirApproved), 'Belum bisa Selesai: belum ada Persetujuan Direktur Unit Usaha');
           r.status = ST.SELESAI;
           addHistory_(r, u, 'Selesai', note);
           recordCycle_(r, p, u);
@@ -427,7 +440,7 @@ function hRequestAct_(p, ctx) {
   });
 }
 
-/** Item checklist: diterima (centang) → status Lengkap / Tidak lengkap / Tidak berlaku + alasan. */
+/** Item checklist: diterima (centang) → status Lengkap / Perlu Perbaikan / Belum Lengkap + alasan. */
 function cleanChecklist_(items, d) {
   const base = parseJson_(d.checklist, []);
   const byId = {};
@@ -437,7 +450,7 @@ function cleanChecklist_(items, d) {
     .map(function (b) {
       const i = byId[b.id] || b;
       const received = i.received === undefined ? !!i.status : !!i.received;
-      return { id: b.id, label: b.label, received: received, status: received && CHECK_STATUS[i.status] ? i.status : '', note: str_(i.note, 300) };
+      return { id: b.id, label: b.label, received: received, status: received ? normItemSt_(i.status) : '', note: str_(i.note, 300) };
     });
 }
 

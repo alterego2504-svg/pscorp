@@ -199,7 +199,7 @@ function slaDigest_() {
   });
   Object.keys(byApprover).forEach(function (cid) {
     notifyUsers_(usersWhere_(function (u) { return u.role === 'dir_uu' && u.companyId === cid; }),
-      'Pengingat izin proses', byApprover[cid] + ' pengajuan menunggu izin proses Anda lebih dari ' + days + ' hari.', 'tasks');
+      'Pengingat Persetujuan Direktur', byApprover[cid] + ' pengajuan menunggu persetujuan Anda lebih dari ' + days + ' hari.', 'tasks');
   });
 }
 

@@ -96,7 +96,7 @@ function myTasks_(u) {
   reqs.forEach(function (r) { byId[r.id] = r; });
   if (u.role === 'dir_uu') {
     reqs.filter(function (r) { return isApprover_(u, r) && needsApproval_(r); }).forEach(function (r) {
-      add('izin', (isTrue_(r.emergency) ? 'Izin proses (darurat): ' : 'Izin proses: ') + r.serviceName, r.clientName + ' · ' + r.createdByName, 'req/' + r.id, r.updatedAt);
+      add('izin', (isTrue_(r.emergency) ? 'Persetujuan Direktur (darurat): ' : 'Persetujuan Direktur: ') + r.serviceName, r.clientName + ' · ' + r.createdByName, 'req/' + r.id, r.updatedAt);
     });
   }
   if (u.role === 'marketing' || u.role === 'admin_uu') {
@@ -133,7 +133,7 @@ function myTasks_(u) {
     const waitDir = reqs.filter(needsApproval_).length;
     const hold = reqs.filter(function (r) { return r.status === ST.HOLD; }).length;
     if (waitCheck) add('ringkas', waitCheck + ' pengajuan menunggu pemeriksaan', 'Semua Unit Kerja', 'track', now);
-    if (waitDir) add('ringkas', waitDir + ' pengajuan menunggu izin Direktur', 'Semua Unit Usaha', 'track', now);
+    if (waitDir) add('ringkas', waitDir + ' pengajuan menunggu Persetujuan Direktur', 'Semua Unit Usaha', 'track', now);
     if (hold) add('ringkas', hold + ' pengajuan berstatus Hold', 'Semua unit', 'track', now);
   }
   leaveTasks_(u).concat(maintTasks_(u)).forEach(function (x) { t.push(x); });

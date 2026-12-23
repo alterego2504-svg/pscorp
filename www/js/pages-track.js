@@ -4,20 +4,20 @@ var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai'
 var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
 function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
-/** Penanda ringan: pemeriksaan / izin proses melewati batas hari (Pengaturan → slaDays). */
+/** Penanda ringan: pemeriksaan / Persetujuan Direktur melewati batas hari (Pengaturan → slaDays). */
 function slaLate(r) {
   if (!r || r.pending) return null;
   var days = Number(DB.cfg && DB.cfg.slaDays) || 3, lim = days * 864e5, now = Date.now();
   if (r.status === 'Pemberkasan' && !r.checkDone && now - Number(r.createdAt) > lim) return { kind: 'check', days: Math.floor((now - Number(r.createdAt)) / 864e5), label: 'Belum diperiksa' };
-  if (r.needsApproval && now - Number(r.updatedAt || r.createdAt) > lim) return { kind: 'approve', days: Math.floor((now - Number(r.updatedAt || r.createdAt)) / 864e5), label: 'Menunggu izin' };
+  if (r.needsApproval && now - Number(r.updatedAt || r.createdAt) > lim) return { kind: 'approve', days: Math.floor((now - Number(r.updatedAt || r.createdAt)) / 864e5), label: 'Menunggu persetujuan' };
   return null;
 }
 function reqBadge(r) {
   var extra = '';
   var late = slaLate(r);
   if (late) extra += ' <span class="st sla" title="' + late.label + ' lebih dari ' + (Number(DB.cfg && DB.cfg.slaDays) || 3) + ' hari">' + ic('clock', 'sm') + ' ' + late.days + ' hari</span>';
-  if (r.needsApproval) extra = ' <span class="st st-Menunggu">' + (r.emergency ? 'Darurat · menunggu izin' : 'Menunggu izin Direktur') + '</span>';
-  else if (r.emergency && !r.dirApproved) extra = ' <span class="st st-Menunggu">Menunggu izin Direktur</span>';
+  if (r.needsApproval) extra = ' <span class="st st-Menunggu">' + (r.emergency ? 'Darurat · menunggu persetujuan' : 'Menunggu Persetujuan Direktur') + '</span>';
+  else if (r.emergency && !r.dirApproved) extra = ' <span class="st st-Menunggu">Menunggu Persetujuan Direktur</span>';
   return stChip(r.status) + extra;
 }
 
@@ -96,6 +96,60 @@ function purgeDialog(d, btn) {
   }).catch(function (e) { busy(btn, false); toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); });
 }
 
+/* ================= Koreksi Superadmin ================= */
+var FIX_EDITABLE = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses'];
+function fixButtons(d) {
+  var out = [], b = function (icon, label, fn) { return el('button', { class: 'btn sm', type: 'button', onclick: function (ev) { fn(d, ev.currentTarget); } }, icEl(icon, 'sm'), ' ' + label); };
+  if (FIX_EDITABLE.indexOf(d.status) >= 0) out.push(b('edit', 'Ubah isian layanan…', fixAnswersDlg));
+  if (d.status === 'Dibatalkan') out.push(b('history', 'Pulihkan dari Dibatalkan…', fixStatusDlg));
+  if (d.status === 'Selesai') out.push(b('history', 'Batalkan status Selesai…', fixStatusDlg));
+  return out;
+}
+function fixDone(d, res, msg) {
+  if (res) { DB.requests[d.id] = Object.assign(DB.requests[d.id] || {}, res); changed('requests'); }
+  LS.del('det_' + d.id);
+  toast(msg, 'ok');
+  if (Router.cur) Router.paint(Router.cur);
+  Sync.run().catch(function () {});
+}
+function fixErr(btn, e) { busy(btn, false); toast(e.network ? 'Butuh sinyal untuk koreksi' : e.message, 'err'); }
+function fixAnswersDlg(d, btn) {
+  var s = svcById(d.serviceId);
+  if (!s) return toast('Layanan pengajuan ini tidak ditemukan', 'err');
+  var init = {};
+  (d.answers || []).forEach(function (a) { if (a.type !== 'section') init[a.id] = a.value; });
+  // isian file tidak dikoreksi di sini (tetap file lama)
+  var fields = (s.fields || []).map(function (f) { return f.type === 'file' ? { id: f.id, type: 'info', label: f.label, help: 'File tidak diubah lewat koreksi.' } : f; });
+  var wrap = el('div', { class: 'fix-form' }), form = renderForm(fields, wrap, { initial: init, uid: 'fx' + d.id });
+  modal({ title: 'Ubah isian layanan', sticky: true, body: el('div', null,
+    el('div', { class: 'note warn', style: 'margin-bottom:12px;padding:10px 12px' }, d.code + ' · ' + d.serviceName + '. Hanya untuk membetulkan salah pilih/isi; layanan tidak bisa diganti.'), wrap),
+    actions: [{ label: 'Batal' }, { label: 'Simpan koreksi', cls: 'primary', onClick: function (close, ev) {
+      var v = form.validate(); if (!v.ok) return toast('Periksa isian yang ditandai', 'err');
+      var b = ev.currentTarget; busy(b, true);
+      API.call('req.fix', { id: d.id, act: 'answers', answers: form.values() }).then(function (res) { close(); fixDone(d, res, 'Isian dikoreksi'); })
+        .catch(function (e) { if (e.data && e.data.errors) form.showErrors(e.data.errors); fixErr(b, e); });
+    } }] });
+}
+function fixStatusDlg(d, btn) {
+  busy(btn, true);
+  API.call('req.fix', { id: d.id, act: 'info' }).then(function (x) {
+    busy(btn, false);
+    var restore = d.status === 'Dibatalkan';
+    if (!restore && !x.can.unfinish) return toast('Tidak bisa dikoreksi: ' + (x.unfinishWhy || ''), 'err');
+    var to = restore ? x.restoreTo : x.unfinishTo;
+    var msg = restore ? 'Pengajuan ' + d.code + ' kembali ke status "' + to + '", seolah tidak pernah dibatalkan. Catatan pembatalan dihapus dari riwayat.'
+      : 'Pengajuan ' + d.code + ' kembali ke status "' + to + '". Catatan "Selesai" dan siklus berikutnya yang tercatat ikut dihapus.';
+    confirmDlg(msg, restore ? 'Pulihkan' : 'Batalkan Selesai', { title: restore ? 'Pulihkan dari Dibatalkan' : 'Batalkan status Selesai', danger: false }).then(function (ok) {
+      if (!ok) return;
+      busy(btn, true);
+      API.call('req.fix', { id: d.id, act: restore ? 'restore' : 'unfinish' }).then(function (res) {
+        if (!restore && DB.cycles) { DB.cycles = DB.cycles.filter(function (y) { return y.requestId !== d.id; }); changed('cycles'); }
+        fixDone(d, res, 'Status dikoreksi: ' + to);
+      }).catch(function (e) { fixErr(btn, e); });
+    });
+  }).catch(function (e) { fixErr(btn, e); });
+}
+
 /* ================= Detail pengajuan ================= */
 var PageRequest = {
   render: function (v, params) {
@@ -156,13 +210,13 @@ var PageRequest = {
         }).join('') })) : null));
     // aksi
     var bar = el('div', { class: 'row' });
-    if (can.approve) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Beri izin proses', onclick: function () {
-      confirmDlg('Beri izin proses untuk ' + d.serviceName + ' · ' + d.clientName + '?', 'Beri izin').then(function (ok) {
-        if (ok) act('approve', {}, { dirApproved: true, needsApproval: false, status: d.status === 'Pemberkasan' ? 'Proses' : d.status }, 'Izin proses diberikan');
+    if (can.approve) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Beri Persetujuan Direktur', onclick: function () {
+      confirmDlg('Beri Persetujuan Direktur untuk memproses ' + d.serviceName + ' · ' + d.clientName + '?', 'Setujui').then(function (ok) {
+        if (ok) act('approve', {}, { dirApproved: true, needsApproval: false, status: d.status === 'Pemberkasan' ? 'Proses' : d.status }, 'Persetujuan Direktur diberikan');
       });
     } }));
     if (can.emergency) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('bolt', 'sm') + ' Proses darurat', onclick: function () {
-      formDlg('Proses tanpa izin Direktur', [{ key: 'note', label: 'Alasan mendesak', type: 'textarea', required: true, help: 'Direktur Unit Usaha tetap harus memberi izin sebelum status bisa Selesai.' }], 'Proses sekarang')
+      formDlg('Proses tanpa Persetujuan Direktur', [{ key: 'note', label: 'Alasan mendesak', type: 'textarea', required: true, help: 'Direktur Unit Usaha tetap harus memberi persetujuan sebelum status bisa Selesai.' }], 'Proses sekarang')
         .then(function (r) { if (r) act('emergency', { note: r.note }, { status: 'Proses', emergency: true }, 'Diproses (darurat)'); });
     } }));
     if (can.hold) bar.append(el('button', { class: 'btn', type: 'button', html: ic('pause', 'sm') + ' Hold', onclick: function () {
@@ -171,8 +225,8 @@ var PageRequest = {
     if (can.resume) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('play', 'sm') + ' Kembali proses', onclick: function () {
       formDlg('Kembali proses', [{ key: 'note', label: 'Catatan penyelesaian masalah', type: 'textarea' }], 'Lanjutkan').then(function (r) { if (r) act('resume', { note: r.note }, { status: 'Kembali Proses' }, 'Kembali diproses'); });
     } }));
-    if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu izin Direktur Unit Usaha' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
-    if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: Direktur Unit Usaha belum memberi izin proses.'));
+    if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu Persetujuan Direktur Unit Usaha' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
+    if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: belum ada Persetujuan Direktur Unit Usaha.'));
     if (can.recordCycle) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('calendar', 'sm') + ' Catat siklus berikutnya', onclick: function () { finishDlg(d, act, 'cycle.record'); } }));
     if (can.cancel) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('trash', 'sm') + ' Batalkan', onclick: function () {
       var side = (role() === 'admin_uk' || role() === 'dir_uk') ? 'Unit Kerja' : 'Unit Usaha';
@@ -183,10 +237,12 @@ var PageRequest = {
       });
     } }));
     if (bar.children.length) A.prepend(el('div', { class: 'card', style: 'margin-bottom:14px' }, el('h3', null, 'Tindakan'), bar));
-    // checklist: centang = diterima → Lengkap / Tidak lengkap / Tidak berlaku + alasan
-    var CK_ST = [['lengkap', 'Lengkap'], ['kurang', 'Tidak lengkap'], ['na', 'Tidak berlaku']];
+    // checklist: centang = diterima → Lengkap / Perlu Perbaikan / Belum Lengkap (+ alasan wajib selain Lengkap)
+    var CK_ST = [['lengkap', 'Lengkap'], ['perbaikan', 'Perlu Perbaikan'], ['belum', 'Belum Lengkap']];
+    var ckNorm = function (st) { return st === 'kurang' || st === 'na' ? 'belum' : st; };   // data lama
+    var needNote = function (it) { return it.received && (it.status === 'perbaikan' || it.status === 'belum'); };
     var CK_RES = { lengkap: 'Lengkap', perbaikan: 'Perlu Perbaikan', belum: 'Belum Lengkap', layak: 'Lengkap', kurang: 'Perlu Perbaikan' };
-    var items = clone(d.checklist || []).map(function (i) { if (i.received === undefined) i.received = !!i.status; return i; });
+    var items = clone(d.checklist || []).map(function (i) { if (i.received === undefined) i.received = !!i.status; i.status = ckNorm(i.status); return i; });
     var cnt = el('span', { class: 'muted' });
     var recount = function () { cnt.textContent = items.filter(function (i) { return i.received; }).length + ' dari ' + items.length + ' diterima'; };
     // pihak pengaju (Unit Usaha) cukup melihat & mengunduh Surat Formulir Checklist; pemeriksaan dikerjakan Unit Kerja
@@ -197,20 +253,27 @@ var PageRequest = {
     if (!reqSide) items.forEach(function (it) {
       var stTxt = function () { return it.received ? ((CK_ST.find(function (x) { return x[0] === it.status; }) || [0, 'Diterima'])[1]) : 'Belum diterima'; };
       if (can.check) {
-        var sel = el('select', { 'aria-label': 'Status ' + it.label, onchange: function (e) { it.status = e.target.value; } }, el('option', { value: '' }, '— Status —'),
+        var noteIn;
+        var syncNote = function () {
+          var req = needNote(it);
+          noteIn.placeholder = req ? 'Detail / alasan (wajib untuk ' + (it.status === 'perbaikan' ? 'Perlu Perbaikan' : 'Belum Lengkap') + ')' : 'Catatan (opsional)';
+          noteIn.classList.toggle('need', req && !String(it.note || '').trim());
+        };
+        var sel = el('select', { 'aria-label': 'Status ' + it.label, onchange: function (e) { it.status = e.target.value; syncNote(); } }, el('option', { value: '' }, '— Status —'),
           CK_ST.map(function (o) { return el('option', { value: o[0], selected: it.status === o[0] }, o[1]); }));
         var stWrap = el('div', { class: 'ck-st' }, sel);
         var box = el('input', { type: 'checkbox', checked: it.received, onchange: function (e) {
           it.received = e.target.checked; if (!it.received) { it.status = ''; sel.value = ''; } else if (!it.status) { it.status = 'lengkap'; sel.value = 'lengkap'; }
-          stWrap.hidden = !it.received; row.classList.toggle('on', it.received); recount();
+          stWrap.hidden = !it.received; row.classList.toggle('on', it.received); recount(); syncNote();
         } });
         stWrap.hidden = !it.received;
         var row = el('div', { class: 'ck-row' + (it.received ? ' on' : '') },
           el('label', { class: 'ck-head' }, box, el('span', { class: 'b' }, it.label), el('small', { class: 'muted' }, 'Diterima')),
-          el('div', { class: 'ck-body' }, stWrap, el('input', { class: 'ck-note', value: it.note || '', placeholder: 'Detail / alasan (opsional)', oninput: function (e) { it.note = e.target.value; } })));
+          el('div', { class: 'ck-body' }, stWrap, noteIn = el('input', { class: 'ck-note', value: it.note || '', oninput: function (e) { it.note = e.target.value; syncNote(); } })));
+        syncNote();
         ck.append(row);
       } else {
-        var tone = !it.received ? 'Dibatalkan' : it.status === 'lengkap' ? 'lengkap' : it.status === 'kurang' ? 'Hold' : 'Menunggu';
+        var tone = !it.received ? 'Dibatalkan' : it.status === 'lengkap' ? 'lengkap' : it.status === 'perbaikan' ? 'Hold' : 'Menunggu';
         ck.append(el('div', { class: 'check-item' }, el('div', { class: 'ic', html: ic(it.received ? 'check' : 'file'), style: 'display:grid;place-items:center;width:40px;height:40px;border-radius:12px;background:var(--soft);color:var(--navy);flex:none' }),
           el('div', { class: 'grow' }, el('div', { class: 'b' }, it.label), it.note ? el('div', { class: 'sm muted' }, it.note) : null),
           el('span', { html: (it.received || d.checkDone) ? stChip(tone, stTxt()) : '<span class="muted sm">Belum diperiksa</span>' })));
@@ -221,13 +284,15 @@ var PageRequest = {
       ck.append(el('div', { class: 'row mt' },
         el('button', { class: 'btn soft', type: 'button', onclick: function () { act('check.save', { items: items }, null, 'Checklist disimpan'); } }, 'Simpan'),
         el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Selesaikan pemeriksaan', onclick: function () {
-          var miss = items.filter(function (i) { return !i.received || i.status === 'kurang'; }).length;
+          var lack = items.filter(function (i) { return needNote(i) && !String(i.note || '').trim(); });
+          if (lack.length) return toast('Isi detail / alasan untuk "' + lack[0].label + '" (' + (lack[0].status === 'perbaikan' ? 'Perlu Perbaikan' : 'Belum Lengkap') + ')', 'err');
+          var miss = items.filter(function (i) { return !i.received || i.status !== 'lengkap'; }).length;
           formDlg('Selesaikan pemeriksaan', [
-            { key: 'result', label: 'Hasil pemeriksaan', type: 'select', value: miss ? 'perbaikan' : 'lengkap', options: [['lengkap', 'Lengkap → minta izin proses Direktur'], ['perbaikan', 'Perlu Perbaikan'], ['belum', 'Belum Lengkap']] },
+            { key: 'result', label: 'Hasil pemeriksaan', type: 'select', value: miss ? 'perbaikan' : 'lengkap', options: [['lengkap', 'Lengkap → minta Persetujuan Direktur'], ['perbaikan', 'Perlu Perbaikan'], ['belum', 'Belum Lengkap']] },
             { key: 'note', label: 'Catatan pemeriksa (tampil di surat)', type: 'textarea' }], 'Selesaikan & buat surat').then(function (r) {
             if (!r) return;
             var go = function () { act('check.finish', { items: items, result: r.result, note: r.note }, { checkDone: true, checkResult: r.result, needsApproval: r.result === 'lengkap' && !d.dirApproved }, 'Pemeriksaan selesai — surat checklist (PDF & Word) dibuat'); };
-            if (r.result === 'lengkap' && miss) confirmDlg(miss + ' persyaratan belum diterima / tidak lengkap. Tetap tandai Lengkap? (mis. dokumen dikirim di luar aplikasi)', 'Ya, tandai Lengkap', { danger: false }).then(function (ok) { if (ok) go(); });
+            if (r.result === 'lengkap' && miss) confirmDlg(miss + ' persyaratan belum diterima / belum lengkap / perlu perbaikan. Tetap tandai Lengkap? (mis. dokumen dikirim di luar aplikasi)', 'Ya, tandai Lengkap', { danger: false }).then(function (ok) { if (ok) go(); });
             else go();
           });
         } })));
@@ -292,7 +357,7 @@ var PageRequest = {
     var hist = el('div', { class: 'card' }, el('h3', null, 'Riwayat'));
     var hl = el('div', { class: 'list' });
     (d.history || []).forEach(function (h) {
-      hl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(/izin|Selesai|diterima/.test(h.action) ? 'check' : /dikirim/.test(h.action) ? 'send' : /Hold|tolak|batal/i.test(h.action) ? 'alert' : 'clock') }),
+      hl.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(/izin|ersetujuan|Selesai|diterima/.test(h.action) ? 'check' : /dikirim/.test(h.action) ? 'send' : /Hold|tolak|batal/i.test(h.action) ? 'alert' : 'clock') }),
         el('div', { class: 'grow' }, el('div', { class: 't' }, h.action), el('div', { class: 's' }, fmtDate(h.at, true) + ' · ' + h.byName), h.note ? el('div', { class: 'sm' }, h.note) : null)));
     });
     if (!hl.children.length) hl.append(el('p', { class: 'muted' }, d.loading ? 'Memuat…' : 'Belum ada riwayat.'));
@@ -301,6 +366,14 @@ var PageRequest = {
     if (d.cycle) A.append(el('div', { class: 'card' }, el('h3', null, 'Siklus berikutnya'), el('dl', { class: 'kv', html: '<dt>Siklus</dt><dd>' + esc(d.cycle.name) + '</dd><dt>Jatuh tempo</dt><dd>' + fmtIso(d.cycle.dueDate) +
       '</dd><dt>Berlaku hingga</dt><dd>' + fmtIso(d.cycle.validUntil) + '</dd><dt>Status</dt><dd>' + stChip(d.cycle.status, cycleBadge(d.cycle)[1]) + '</dd>' })));
     if (d.prevCycle) A.append(el('div', { class: 'note mt' }, 'Pengajuan ini adalah siklus "' + d.prevCycle.name + '" dari ', el('a', { href: '#/req/' + d.prevCycle.requestId }, 'pengajuan sebelumnya'), '.'));
+    // koreksi Superadmin: membetulkan salah input (tanpa riwayat baru; pemilik & Admin Unit Kerja mendapat notifikasi penanda)
+    if (role() === 'superadmin' && !(DB.me && DB.me.remote) && !d.loading) {
+      var fx = fixButtons(d);
+      if (fx.length) v.append(el('div', { class: 'card mt fix-zone' },
+        el('div', { class: 'b fz-t' }, 'Koreksi · khusus Superadmin'),
+        el('p', { class: 'sm muted', style: 'margin:6px 0 10px' }, 'Untuk membetulkan salah input. Tidak menambah riwayat; pemilik pengajuan dan Admin Unit Kerja mendapat notifikasi penanda.'),
+        el('div', { class: 'fix-btns' }, fx)));
+    }
     // zona berbahaya: hapus permanen (khusus Superadmin, bukan status Selesai, bukan mode remote)
     if (role() === 'superadmin' && !(DB.me && DB.me.remote) && d.status !== 'Selesai' && !d.loading) {
       v.append(el('div', { class: 'card mt danger-zone' },
@@ -461,7 +534,7 @@ var PageDash = {
         if (!late.length) return '';
         var lc = late.filter(function (x) { return slaLate(x).kind === 'check'; }).length;
         return '<div class="note warn mt sla-note" id="slaN" style="cursor:pointer">' + ic('clock', 'sm') + ' <b>' + late.length + ' pengajuan melewati batas ' + (Number(DB.cfg.slaDays) || 3) + ' hari</b> — ' +
-          lc + ' belum diperiksa, ' + (late.length - lc) + ' menunggu izin proses. Ketuk untuk melihat.</div>';
+          lc + ' belum diperiksa, ' + (late.length - lc) + ' menunggu Persetujuan Direktur. Ketuk untuk melihat.</div>';
       })() +
       '<div class="card mt"><div class="between" id="cum" style="cursor:pointer"><span class="row b">' + ic('grid') + ' Statistik kumulatif</span><span class="muted">' + all.length + ' ' + (isSo ? 'pesanan' : 'pengajuan') + ' ' + ic(st.cum ? 'up' : 'down', 'sm') + '</span></div>' +
       (st.cum ? '<div class="stats mt">' + cards.map(function (c) { return '<div class="stat">' + ic(c[1]) + '<span>' + c[0] + '</span><b>' + (ca[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' : '') + '</div>' +

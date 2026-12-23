@@ -495,12 +495,12 @@ var PageMonitoring = {
       '<div class="chips">' + tabs.map(function (t) { return '<button class="chip' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" type="button">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div class="between mb"><h2 style="margin:0">Hasil layanan</h2><span class="muted">' + list.length + ' hasil</span></div>' +
       (list.length ? '<div class="mgrid">' + list.map(function (x) {
-        var y = x.y, c = comp(y.ownerId) || {}, canSubmit = REQUESTERS.indexOf(role()) >= 0 && y.status === 'aktif' && (role() === 'admin_uu' || y.createdBy === DB.me.id);
+        var y = x.y, c = comp(y.ownerId) || {}, canSubmit = REQUESTERS.indexOf(role()) >= 0 && (y.status === 'aktif' || y.status === 'tidak_aktif') && (role() === 'admin_uu' || y.createdBy === DB.me.id);
         return '<div class="card mcard" data-req="' + esc(y.requestId) + '"><div class="between" style="align-items:flex-start"><div><div class="b" style="font-size:17px">' + esc(y.clientName) + '</div>' +
           '<div class="b">' + esc(y.serviceName) + '</div><div class="muted">' + esc(c.code || '') + ' · ' + esc(y.createdByName) + '</div></div>' + stChip(x.b[0], x.b[1]) + '</div>' +
           '<div class="row2 mt"><span class="muted">Berlaku hingga</span><b>' + fmtIso(y.validUntil) + '</b></div>' +
           '<div class="row2"><span class="muted">Siklus berikutnya</span><b>' + esc(y.name) + ' · ' + fmtIso(y.dueDate) + '</b></div>' +
-          (canSubmit ? '<button class="btn primary block mt" data-cycle="' + esc(y.id) + '" data-svc="' + esc(y.serviceId) + '" type="button">Ajukan ' + esc(y.name) + '</button>' : '') + '</div>';
+          (canSubmit ? '<button class="btn primary block mt" data-cycle="' + esc(y.id) + '" data-svc="' + esc(y.serviceId) + '" type="button">' + (y.status === 'tidak_aktif' ? 'Ajukan kembali ' : 'Ajukan ') + esc(y.name) + '</button>' : '') + '</div>';
       }).join('') + '</div>' : emptyHtml('activity', 'Belum ada siklus yang dipantau'));
     var qi = $('#q', v);
     qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageMonitoring.render(v); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };

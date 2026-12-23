@@ -71,7 +71,7 @@ function hRequestPurge_(p, ctx) {
   if (u.role !== 'superadmin' || ctx.session.actorId) throw err_('Hanya Superadmin yang bisa menghapus permanen', 'FORBIDDEN');
   const r = findBy_('Requests', 'id', str_(p.id, 40));
   if (!r) throw err_('Pengajuan tidak ditemukan', 'NOT_FOUND');
-  if (r.status === 'Selesai') throw err_('Pengajuan berstatus Selesai tidak bisa dihapus permanen. Ubah menjadi Tidak Aktif bila perlu.', 'VALIDATION');
+  if (r.status === 'Selesai') throw err_('Pengajuan berstatus Selesai tidak bisa dihapus permanen, karena sudah menjadi catatan pekerjaan yang tuntas.', 'VALIDATION');
   if (p.dry) {
     return Object.assign({ code: r.code, clientName: r.clientName, serviceName: r.serviceName, status: r.status, createdByName: r.createdByName, createdAt: r.createdAt }, purgeRequest_(r, true));
   }
@@ -82,5 +82,127 @@ function hRequestPurge_(p, ctx) {
     const res = purgeRequest_(r, false);
     log_(u.id, 'request_purge', r.code + ' · ' + r.clientName + ' · ' + r.serviceName + ' · alasan: ' + reason + ' · ' + JSON.stringify(res));
     return Object.assign({ ok: true, code: r.code }, res);
+  });
+}
+
+/* =====================================================================
+ * Koreksi Superadmin — membetulkan salah input (human error), BUKAN mencatat.
+ * Tidak ada riwayat baru & tidak ada alasan; hanya notifikasi penanda ke
+ * pemilik pengajuan + Admin Unit Kerja (Superadmin tidak diberi notifikasi).
+ *   answers  : ubah isian (layanan sama). Checklist: item tercentang tetap, item baru masuk.
+ *   restore  : Dibatalkan → status sebelum dibatalkan; entri "Dibatalkan…" dihapus.
+ *   unfinish : Selesai → status sebelum Selesai; entri "Selesai" & siklusnya dihapus.
+ * ===================================================================== */
+function fixEditable_() { return [ST.BERKAS, ST.PROSES, ST.HOLD, ST.KEMBALI]; }
+
+function fixHistory_(r) {
+  try { return uRead_(r.ownerId, 'Riwayat').filter(function (h) { return h.requestId === r.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); }); }
+  catch (e) { return []; }
+}
+function fixDelHistory_(r, ids) {
+  if (!ids.length) return;
+  uDeleteWhere_(r.ownerId, 'Riwayat', function (h) { return h.requestId === r.id && ids.indexOf(h.id) >= 0; });
+}
+/** Status sebelum dibatalkan (dibaca dari entri riwayat pembatalan). */
+function fixCancelFrom_(r) {
+  const h = fixHistory_(r).find(function (x) { return /^(Dibatalkan|Ditolak)/.test(String(x.action)); });
+  const m = h && /saat (.+)$/.exec(String(h.action));
+  const st = m ? m[1].trim() : ST.BERKAS;
+  return { entry: h || null, status: fixEditable_().indexOf(st) >= 0 ? st : ST.BERKAS };
+}
+/** Status sebelum Selesai: entri riwayat terakhir sebelum "Selesai" yang berstatus Proses / Kembali Proses. */
+function fixFinishFrom_(r) {
+  const list = fixHistory_(r);
+  const i = list.findIndex(function (x) { return x.action === 'Selesai'; });
+  const before = i >= 0 ? list.slice(i + 1) : list;
+  const prev = before.find(function (x) { return x.status === ST.PROSES || x.status === ST.KEMBALI; });
+  return { entries: list.filter(function (x) { return x.action === 'Selesai' || /^Siklus berikutnya dicatat/.test(String(x.action)); }), status: prev ? prev.status : ST.PROSES };
+}
+/** Checklist setelah isian berubah: item tercentang tetap, item persyaratan baru masuk sebagai belum diterima. */
+function fixChecklist_(oldList, reqs) {
+  const got = function (i) { return i.received === undefined ? !!i.status : !!i.received; };
+  const want = {};
+  reqs.forEach(function (q) { want[q.id] = q; });
+  const kept = oldList.filter(function (i) { return got(i) || want[i.id]; });
+  const has = {};
+  kept.forEach(function (i) { has[i.id] = 1; });
+  return kept.concat(reqs.filter(function (q) { return !has[q.id]; }).map(function (q) { return { id: q.id, label: q.label, status: '', note: '' }; }));
+}
+
+function fixInfo_(r) {
+  const out = { status: r.status, can: {} };
+  out.can.answers = fixEditable_().indexOf(r.status) >= 0;
+  if (r.status === ST.BATAL || r.status === ST.TOLAK) { out.can.restore = true; out.restoreTo = fixCancelFrom_(r).status; }
+  if (r.status === ST.SELESAI) {
+    const ys = readAll_('Cycles').filter(function (y) { return y.requestId === r.id; });
+    const next = ys.find(function (y) { return y.nextRequestId; });
+    out.can.unfinish = !r.archiveState && !next;
+    out.unfinishTo = fixFinishFrom_(r).status;
+    if (r.archiveState) out.unfinishWhy = 'Sudah masuk proses arsip harddisk.';
+    else if (next) { const n = findBy_('Requests', 'id', next.nextRequestId); out.unfinishWhy = 'Siklusnya sudah diajukan lanjut' + (n ? ' (' + n.code + ')' : '') + '.'; }
+  }
+  return out;
+}
+
+function hRequestFix_(p, ctx) {
+  const u = ctx.user;
+  if (u.role !== 'superadmin' || ctx.session.actorId) throw err_('Hanya Superadmin yang bisa mengoreksi', 'FORBIDDEN');
+  const r0 = findBy_('Requests', 'id', str_(p.id, 40));
+  if (!r0) throw err_('Pengajuan tidak ditemukan', 'NOT_FOUND');
+  if (p.act === 'info') return fixInfo_(r0);
+  return once_(p.opId, function () {
+    let notice = null;
+    const out = withLock_(function () {
+      const r = findBy_('Requests', 'id', r0.id);
+      const patch = {};
+      switch (p.act) {
+        case 'answers': {
+          if (fixEditable_().indexOf(r.status) < 0) throw err_('Isian hanya bisa dikoreksi saat Pemberkasan, Proses, Hold, atau Kembali Proses', 'FORBIDDEN');
+          const s = findBy_('Services', 'id', r.serviceId);
+          if (!s) throw err_('Layanan pengajuan ini sudah tidak ada');
+          const fields = svcFields_(s), d = detailOf_(r);
+          const ans = Object.assign({}, p.answers || {});
+          // isian file tidak diubah lewat koreksi → pakai nilai lama
+          parseJson_(d.answers, []).forEach(function (a) { if (a.type === 'file') ans[a.id] = a.value; });
+          const v = lgValidate_(fields, ans);
+          if (!v.ok) { const e = err_('Periksa isian layanan ' + s.name, 'VALIDATION'); e.data = { errors: v.errors }; throw e; }
+          const reqs = lgRequirements_(parseJson_(s.requirements, []), fields, v.values);
+          patch.answers = JSON.stringify(answersOut_(fields, v));
+          patch.summary = r.summary = summaryOf_(fields, v.values);
+          patch.checklist = JSON.stringify(fixChecklist_(parseJson_(d.checklist, []), reqs));
+          // Pemberkasan yang menunggu Persetujuan Direktur: Direktur mengonfirmasi ulang (tanpa kirim ulang dari Unit Kerja)
+          notice = [to_(r, u, needsApproval_(r) && r.status === ST.BERKAS ? ['sender', 'owner', 'senderDir'] : ['sender', 'owner'], 'Pengajuan dikoreksi Superadmin', r.code + ' · ' + r.serviceName + ' · ' + r.clientName + ' — isian layanan diperbarui')];
+          break;
+        }
+        case 'restore': {
+          if (r.status !== ST.BATAL && r.status !== ST.TOLAK) throw err_('Pengajuan ini tidak berstatus Dibatalkan', 'FORBIDDEN');
+          const f = fixCancelFrom_(r);
+          r.status = f.status; r.cancelSide = ''; r.cancelUnit = ''; r.cancelByName = ''; r.cancelNote = '';
+          if (f.entry) fixDelHistory_(r, [f.entry.id]);
+          notice = [to_(r, u, ['sender', 'owner'], 'Pengajuan dikoreksi Superadmin', r.code + ' · ' + r.serviceName + ' · ' + r.clientName + ' — kembali ke status ' + r.status)];
+          break;
+        }
+        case 'unfinish': {
+          if (r.status !== ST.SELESAI) throw err_('Pengajuan ini tidak berstatus Selesai', 'FORBIDDEN');
+          const info = fixInfo_(r);
+          if (!info.can.unfinish) throw err_('Status Selesai tidak bisa dikoreksi: ' + info.unfinishWhy, 'FORBIDDEN');
+          const f = fixFinishFrom_(r);
+          const ys = readAll_('Cycles').filter(function (y) { return y.requestId === r.id; });
+          deleteRows_('Cycles', ys);
+          uDeleteWhere_(r.ownerId, 'Siklus', function (y) { return y.requestId === r.id; });
+          fixDelHistory_(r, f.entries.map(function (x) { return x.id; }));
+          r.status = f.status; r.cycleState = '';
+          notice = [to_(r, u, ['sender', 'owner'], 'Pengajuan dikoreksi Superadmin', r.code + ' · ' + r.serviceName + ' · ' + r.clientName + ' — kembali ke status ' + r.status)];
+          break;
+        }
+        default: throw err_('Koreksi tidak dikenal');
+      }
+      r.updatedAt = Date.now();
+      saveRequest_(r, patch);
+      return requestOut_(r);
+    });
+    if (notice) sendNotices_(notice);
+    log_(u.id, 'req_fix_' + p.act, r0.code);
+    return out;
   });
 }

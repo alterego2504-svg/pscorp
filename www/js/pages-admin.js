@@ -477,7 +477,7 @@ var PageOrg = {
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email (opsional)'), el('input', { type: 'email', value: u.email, oninput: function (e) { u.email = e.target.value; } })),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Status'), el('select', { onchange: function (e) { u.status = e.target.value; } }, el('option', { value: 'active', selected: u.status === 'active' }, 'Aktif'), el('option', { value: 'disabled', selected: u.status === 'disabled' }, 'Nonaktif (blokir login)'))),
         !u.id ? el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Password awal (kosong = acak)'), el('input', { oninput: function (e) { u.password = e.target.value; } })) : null),
-        u.role === 'dir_uu' ? null : el('p', { class: 'xs muted' }, 'Anak perusahaan Unit Usaha tidak memiliki Direktur; izin proses diberikan Direktur induk.'));
+        u.role === 'dir_uu' ? null : el('p', { class: 'xs muted' }, 'Anak perusahaan Unit Usaha tidak memiliki Direktur; Persetujuan Direktur diberikan Direktur induk.'));
       fillComps();
       var acts = [{ label: 'Batal' }];
       if (u.id) {
@@ -569,7 +569,7 @@ var PageSettings = {
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
-        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number'], ['slaDays', 'Penanda waktu tunggu: pemeriksaan / izin proses lebih dari … hari', 'number']];
+        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number'], ['slaDays', 'Penanda waktu tunggu: pemeriksaan / Persetujuan Direktur lebih dari … hari', 'number']];
       var logo = s.appLogo || '';
       sb.innerHTML = '';
       var form = el('form', { class: 'card' }, el('div', { class: 'grid2' }, F.map(function (f) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f[1]), el('input', { name: f[0], type: f[2], value: s[f[0]] })); })),

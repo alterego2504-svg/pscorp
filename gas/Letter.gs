@@ -9,7 +9,9 @@ function idDate_(ms) {
   return Number(p[2]) + ' ' + ID_MONTHS[Number(p[1]) - 1] + ' ' + p[0];
 }
 
-const CHECK_STATUS = { lengkap: 'Lengkap', kurang: 'Tidak lengkap', na: 'Tidak berlaku' };
+const CHECK_STATUS = { lengkap: 'Lengkap', perbaikan: 'Perlu Perbaikan', belum: 'Belum Lengkap' };
+/** Status per item: data lama "Tidak lengkap" / "Tidak berlaku" dianggap Belum Lengkap. */
+function normItemSt_(s) { return CHECK_STATUS[s] ? s : (s === 'kurang' || s === 'na' ? 'belum' : ''); }
 const CHECK_RESULT = { lengkap: 'Lengkap', perbaikan: 'Perlu Perbaikan', belum: 'Belum Lengkap' };
 function normResult_(x) { return x === 'layak' ? 'lengkap' : (CHECK_RESULT[x] ? x : (x === 'kurang' ? 'perbaikan' : '')); }
 
@@ -149,7 +151,7 @@ function checklistDocx_(L) {
   const th = function (t, w) { return wc_(wp_(T(t, { b: true, sz: 10, color: 'FFFFFF' }), { al: 'center' }), { w: w, fill: ac }); };
   const rows = [{ header: true, h: 380, cells: [th('No', cwid[0]), th('Persyaratan', cwid[1]), th('Diterima', cwid[2]), th('Status', cwid[3]), th('Catatan', cwid[4])] }];
   L.items.forEach(function (it, n) {
-    const rec = !!it.received, st = rec ? (CHECK_STATUS[it.status] || '—') : 'Belum diterima';
+    const rec = !!it.received, st = rec ? (CHECK_STATUS[normItemSt_(it.status)] || '—') : 'Belum diterima';
     const stc = !rec ? 'B42335' : it.status === 'lengkap' ? '15803D' : it.status === 'kurang' ? 'C2410C' : mute;
     rows.push({ h: 400, cells: [
       wc_(wp_(T(String(n + 1), { sz: 9.5 }), { al: 'center' }), { w: cwid[0], fill: n % 2 ? light : null }),
@@ -258,7 +260,7 @@ function checklistHtml_(L) {
   const ac = '#' + hex_(L.color, '934541');
   const rows = L.items.map(function (i, n) {
     return '<tr><td style="text-align:center">' + (n + 1) + '</td><td>' + esc_(i.label) + '</td><td style="text-align:center">' + (i.received ? '&#9745;' : '&#9744;') + '</td><td>' +
-      (i.received ? (CHECK_STATUS[i.status] || '-') : 'Belum diterima') + '</td><td>' + esc_(i.note) + '</td></tr>';
+      (i.received ? (CHECK_STATUS[normItemSt_(i.status)] || '-') : 'Belum diterima') + '</td><td>' + esc_(i.note) + '</td></tr>';
   }).join('');
   const ident = L.identity.map(function (p) { return '<tr><td style="width:32%;font-weight:bold">' + esc_(p[0]) + '</td><td>: ' + esc_(p[1]) + '</td></tr>'; }).join('');
   return '<html><body style="font-family:Arial,sans-serif;font-size:10pt;color:#1f2937">' +

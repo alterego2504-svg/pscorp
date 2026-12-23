@@ -69,6 +69,7 @@ function routes_() {
     'info.delete': { roles: R_ALL, fn: hInfoDelete_ },
     'service.video': { roles: R_BUILDER, fn: hServiceVideo_ },
     'req.purge': { roles: R_SUPER, fn: hRequestPurge_ },
+    'req.fix': { roles: R_SUPER, fn: hRequestFix_ },
     'service.videoGet': { roles: R_ALL, fn: hServiceVideoGet_ },
     'leave.list': { roles: R_ALL, fn: hLeaveList_ },
     'leave.create': { roles: R_ALL, fn: hLeaveCreate_ },
