@@ -107,10 +107,12 @@ var PageLeave = {
     v.append(cal);
 
     function cell(n) {
-      var we = !LV.wk(n), list = byDay[n] || [], mine = list.filter(function (l) { return l.mine; });
-      var c = el('button', { type: 'button', class: 'lv-c' + (we ? ' we' : '') + (n === today ? ' today' : '') + (st.sel.indexOf(n) >= 0 ? ' sel' : '') + (mine.length ? ' has t-' + mine[0].type + (mine[0].status === 'pending' ? ' pend' : '') : ''),
+      var hn = HOL.map(DB.me && DB.me.companyId)[n];
+      var we = !LV.wk(n) || !!hn, list = byDay[n] || [], mine = list.filter(function (l) { return l.mine; });
+      var c = el('button', { type: 'button', class: 'lv-c' + (we ? ' we' : '') + (hn ? ' hol' : '') + (n === today ? ' today' : '') + (st.sel.indexOf(n) >= 0 ? ' sel' : '') + (mine.length ? ' has t-' + mine[0].type + (mine[0].status === 'pending' ? ' pend' : '') : ''),
         disabled: we, 'aria-label': LV.label(n) });
       c.append(el('span', { class: 'dn' }, String(n % 100)));
+      if (hn) { c.title = hn; c.append(el('span', { class: 'hol-n' }, hn)); }
       var others = list.filter(function (l) { return !l.mine; });
       if (others.length) {
         var dots = el('span', { class: 'lv-dots' });
@@ -218,6 +220,114 @@ var PageLeave = {
       } }] });
       var okBtn = $('#modalRoot .mback:last-child .mact .btn.primary');
       check();
+    }
+  }
+};
+
+/* ================= Kalender hari libur (Superadmin) =================
+ * Libur nasional (semua unit) & libur internal (semua unit atau unit tertentu).
+ * Dipakai untuk hitungan hari kerja: penanda SLA, rekap Dashboard, dan pengajuan cuti. */
+var HOL_TYPES = { nasional: 'Libur nasional', internal: 'Libur internal' };
+var PageHolidays = {
+  keep: true,
+  render: function (v) {
+    if (role() !== 'superadmin') { v.innerHTML = emptyHtml('lock', 'Hanya Superadmin yang mengatur hari libur.'); return; }
+    var st = v._st = v._st || { ym: Math.floor(LV.todayLocal() / 100), sel: [] };
+    var today = LV.todayLocal(), hol = {};
+    (DB.holidays || []).forEach(function (h) { (hol[h.day] = hol[h.day] || []).push(h); });
+    v.innerHTML = '';
+    v.append(el('div', { class: 'head' }, el('a', { class: 'iconbtn', href: '#/settings', html: ic('left', 'sm') }), el('h2', null, 'Kalender hari libur')));
+    v.append(el('p', { class: 'sm muted', style: 'margin:0 0 10px' }, 'Hari libur tidak dihitung sebagai hari kerja (penanda SLA, rekap Dashboard, cuti) dan tampil di kalender Cuti & Kegiatan. Ketuk tanggal untuk memilih, lalu tekan Tambah libur.'));
+    var cal = el('div', { class: 'card lv-cal' });
+    var y = Math.floor(st.ym / 100), m = st.ym % 100;
+    var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; PageHolidays.render(v); };
+    cal.append(el('div', { class: 'between mb' },
+      el('button', { class: 'iconbtn', type: 'button', html: ic('left', 'sm'), onclick: function () { go(-1); } }),
+      el('div', { class: 'b', style: 'font-size:15px' }, LV_BULAN[m - 1] + ' ' + y),
+      el('button', { class: 'iconbtn', type: 'button', html: ic('right', 'sm'), onclick: function () { go(1); } })));
+    var grid = el('div', { class: 'lv-grid' });
+    ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (h, i) { grid.append(el('div', { class: 'lv-h' + (i > 4 ? ' we' : '') }, h)); });
+    var first = y * 10000 + m * 100 + 1, lead = (LV.d(first).getUTCDay() + 6) % 7;
+    for (var i = 0; i < lead; i++) grid.append(el('div', { class: 'lv-c pad' }));
+    for (var n = first; Math.floor(n / 100) === st.ym; n = LV.add(n, 1)) grid.append(cell(n));
+    cal.append(grid);
+    v.append(cal);
+    function cell(n) {
+      var list = hol[n] || [], we = !LV.wk(n);
+      var c = el('button', { type: 'button', class: 'lv-c' + (we ? ' we' : '') + (n === today ? ' today' : '') + (list.length ? ' hol' : '') + (st.sel.indexOf(n) >= 0 ? ' sel' : ''), 'aria-label': LV.label(n) });
+      c.append(el('span', { class: 'dn' }, String(n % 100)));
+      if (list.length) c.append(el('span', { class: 'hol-n' }, list[0].name));
+      c.onclick = function () {
+        if (list.length) return holInfo(list);
+        var k = st.sel.indexOf(n);
+        if (k >= 0) st.sel.splice(k, 1); else st.sel.push(n);
+        PageHolidays.render(v);
+      };
+      return c;
+    }
+    if (st.sel.length) v.append(el('div', { class: 'card mt between' },
+      el('span', { class: 'b' }, st.sel.length + ' tanggal dipilih'),
+      el('div', { class: 'row', style: 'gap:8px' },
+        el('button', { class: 'btn sm', type: 'button', onclick: function () { st.sel = []; PageHolidays.render(v); } }, 'Batal'),
+        el('button', { class: 'btn primary sm', type: 'button', onclick: function () { holForm(st.sel.slice().sort(), null); } }, icEl('plus', 'sm'), ' Tambah libur'))));
+    var month = (DB.holidays || []).filter(function (h) { return Math.floor(h.day / 100) === st.ym; }).sort(function (a, b) { return a.day - b.day; });
+    var lc = el('div', { class: 'card mt' }, el('h3', { style: 'margin:0 0 8px' }, 'Libur bulan ini'));
+    if (!month.length) lc.append(el('p', { class: 'muted', style: 'margin:0' }, 'Belum ada hari libur di bulan ini.'));
+    var ul = el('div', { class: 'list' });
+    month.forEach(function (h) { ul.append(holRow(h)); });
+    lc.append(ul);
+    v.append(lc);
+
+    function unitLabel(h) {
+      if (h.type !== 'internal') return 'Semua unit';
+      if (!h.unitIds.length) return 'Semua unit';
+      return h.unitIds.map(function (id) { return (comp(id) || {}).name || '?'; }).join(', ');
+    }
+    function holRow(h) {
+      return el('div', { class: 'li', onclick: function () { holInfo([h]); } }, el('div', { class: 'ic', html: ic('calendar') }),
+        el('div', { class: 'grow' }, el('div', { class: 't' }, h.name), el('div', { class: 's' }, LV.label(h.day) + ' · ' + HOL_TYPES[h.type] + ' · ' + unitLabel(h))));
+    }
+    function holInfo(list) {
+      var close = modal({ title: LV.label(list[0].day), body: el('div', { class: 'list' }, list.map(function (h) {
+        return el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'grow' }, el('div', { class: 't' }, h.name), el('div', { class: 's' }, HOL_TYPES[h.type] + ' · ' + unitLabel(h))),
+          el('button', { class: 'iconbtn', type: 'button', title: 'Ubah', html: ic('edit', 'sm'), onclick: function () { close(); holForm([h.day], h); } }),
+          el('button', { class: 'iconbtn danger', type: 'button', title: 'Hapus', html: ic('trash', 'sm'), onclick: function () {
+            confirmDlg('Hapus hari libur "' + h.name + '" (' + LV.label(h.day) + ')?', 'Hapus').then(function (ok) {
+              if (!ok) return;
+              API.call('holiday.delete', { id: h.id }).then(function (r) { DB.holidays = r; changed('holidays'); close(); toast('Hari libur dihapus', 'ok'); PageHolidays.render(v); })
+                .catch(function (e) { toast(e.network ? 'Butuh sinyal' : e.message, 'err'); });
+            });
+          } }));
+      })) });
+    }
+    function holForm(days, h) {
+      var f = { name: h ? h.name : '', type: h ? h.type : 'nasional', units: h ? h.unitIds.slice() : [] };
+      var unitBox = el('div');
+      var drawUnits = function () {
+        unitBox.innerHTML = '';
+        if (f.type !== 'internal') return;
+        var btn = el('button', { type: 'button', class: 'psel' + (f.units.length ? '' : ' ph') }, f.units.length ? f.units.length + ' unit dipilih' : 'Semua unit (bawaan)');
+        btn.onclick = function () {
+          Pick.multi({ anchor: btn, title: 'Berlaku untuk unit', selected: f.units.slice(),
+            items: DB.companies.map(function (c) { return { value: c.id, label: c.name + ' · ' + (c.typeLabel || '') }; }), done: function (vs) { f.units = vs.filter(String); drawUnits(); } });
+        };
+        unitBox.append(el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku untuk'), el('div', { class: 'help' }, 'Kosongkan untuk semua unit.'), btn));
+      };
+      var body = el('div', null,
+        el('p', { class: 'sm muted', style: 'margin-top:0' }, days.map(LV.label).join(', ')),
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama hari libur', el('span', { class: 'req' }, ' *')),
+          el('input', { value: f.name, maxlength: 100, placeholder: 'mis. Tahun Baru Imlek', oninput: function (e) { f.name = e.target.value; } })),
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jenis'),
+          el('select', { onchange: function (e) { f.type = e.target.value; drawUnits(); } }, Object.keys(HOL_TYPES).map(function (k) { return el('option', { value: k, selected: k === f.type }, HOL_TYPES[k]); }))),
+        unitBox);
+      drawUnits();
+      modal({ title: h ? 'Ubah hari libur' : 'Tambah hari libur', body: body, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (c, ev) {
+        if (!f.name.trim()) return toast('Nama hari libur wajib diisi', 'err');
+        var b = ev.currentTarget; busy(b, true);
+        API.call('holiday.save', { id: h ? h.id : '', days: days, name: f.name.trim(), type: f.type, unitIds: f.units }).then(function (r) {
+          DB.holidays = r; changed('holidays'); c(); st.sel = []; toast('Hari libur disimpan', 'ok'); PageHolidays.render(v);
+        }).catch(function (e) { busy(b, false); toast(e.network ? 'Butuh sinyal' : e.message, 'err'); });
+      } }] });
     }
   }
 };

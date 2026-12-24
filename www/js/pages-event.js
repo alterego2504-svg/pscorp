@@ -96,16 +96,19 @@ var PageEvents = {
     v.append(cal);
 
     function cell(n) {
-      var list = byDay[n] || [];
-      var c = el('button', { type: 'button', class: 'lv-c ev-c' + (n === today ? ' today' : '') + (st.sel === n ? ' sel' : '') + (list.length ? ' has-ev' : ''), 'aria-label': LV.label(n) });
+      var list = byDay[n] || [], hn = HOL.map(DB.me && DB.me.companyId)[n];
+      var c = el('button', { type: 'button', class: 'lv-c ev-c' + (hn ? ' hol' : '') + (n === today ? ' today' : '') + (st.sel === n ? ' sel' : '') + (list.length ? ' has-ev' : ''), 'aria-label': LV.label(n) });
       c.append(el('span', { class: 'dn' }, String(n % 100)));
       if (list.length) c.append(el('span', { class: 'ev-n' }, list.length > 1 ? list.length + ' kegiatan' : 'kegiatan'));
+      else if (hn) { c.title = hn; c.append(el('span', { class: 'hol-n' }, hn)); }
       c.onclick = function () { st.sel = st.sel === n ? 0 : n; PageEvents.paint(v, d); };
       return c;
     }
 
     var items = st.sel ? (byDay[st.sel] || []) : (d.items || []).filter(function (e) { return Math.floor(e.endDay / 100) >= st.ym && Math.floor(e.startDay / 100) <= st.ym; });
     var lc = el('div', { class: 'card mt' }, el('h3', { style: 'margin:0 0 8px' }, st.sel ? LV.label(st.sel) : 'Bulan ini'));
+    var hm = HOL.map(DB.me && DB.me.companyId), hols = Object.keys(hm).map(Number).filter(function (n) { return st.sel ? n === st.sel : Math.floor(n / 100) === st.ym; }).sort();
+    if (hols.length) lc.append(el('div', { class: 'xs', style: 'color:#b42318;margin:-2px 0 8px' }, 'Libur: ' + hols.map(function (n) { return (n % 100) + ' ' + LV_BULAN[Math.floor(n / 100) % 100 - 1].slice(0, 3) + ' ' + hm[n]; }).join(' · ')));
     if (!items.length) lc.append(el('p', { class: 'muted', style: 'margin:0' }, st.sel ? 'Tidak ada kegiatan di tanggal ini.' : 'Tidak ada kegiatan di bulan ini.'));
     var ul = el('div', { class: 'list' });
     items.forEach(function (e) { ul.append(evRow(e, today)); });

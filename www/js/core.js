@@ -199,6 +199,27 @@ function deviceLabel() {
   return br + (os ? ' di ' + os : '') + (pwa ? ' (terpasang sebagai aplikasi)' : '');
 }
 var saveT = null;
+/* ---------- Hari libur & hari kerja (sama dengan Holiday.gs di server) ---------- */
+var HOL = {
+  /** Peta yyyymmdd → nama libur yang berlaku untuk unit (kosong = semua unit). */
+  map: function (unitId) {
+    var m = {};
+    (DB.holidays || []).forEach(function (h) { if (h.type !== 'internal' || !h.unitIds.length || !unitId || h.unitIds.indexOf(unitId) >= 0) m[h.day] = h.name; });
+    return m;
+  },
+  /** Lama dalam hari kerja (Senin–Jumat, tanpa hari libur), zona WIB. */
+  workDays: function (from, to, unitId) {
+    from = Number(from); to = Number(to);
+    if (!from || !to || to <= from) return 0;
+    var hol = HOL.map(unitId), TZ = 7 * 3600e3, ms = 0;
+    for (var s = Math.floor((from + TZ) / 864e5) * 864e5 - TZ, n = 0; s < to && n < 4000; n++, s += 864e5) {
+      var d = new Date(s + TZ + 12 * 3600e3), day = d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(), w = d.getUTCDay();
+      if (w === 0 || w === 6 || hol[day]) continue;
+      ms += Math.max(0, Math.min(to, s + 864e5) - Math.max(from, s));
+    }
+    return ms / 864e5;
+  }
+};
 function saveDb() { clearTimeout(saveT); saveT = setTimeout(function () { LS.set('db', DB); }, 150); }
 function changed(what) { DB.rev++; saveDb(); Bus.emit('data', what || 'all'); }
 
@@ -229,7 +250,7 @@ var Sync = {
   },
   merge: function (d) {
     if (d.photo !== undefined) DB.photo = d.photo;
-    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'cycles', 'tasks', 'cartDocs', 'infos'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
+    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
     if (d.cart !== undefined && !Cart.dirty) DB.cart = d.cart;
     if (d.full) {
       Object.keys(DB.requests).forEach(function (k) { if (!DB.requests[k].pending) delete DB.requests[k]; });

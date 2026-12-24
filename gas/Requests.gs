@@ -37,7 +37,8 @@ function requestOut_(r) {
     summary: r.summary, status: r.status, checkDone: isTrue_(r.checkDone), checkResult: normResult_(r.checkResult), dirApproved: isTrue_(r.dirApproved),
     emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
     createdAt: r.createdAt, updatedAt: r.updatedAt, archiveState: r.archiveState || '', archiveLabel: r.archiveLabel || '', archivedAt: r.archivedAt || '',
-    cancel: cancelInfo_(r)
+    cancel: cancelInfo_(r),
+    checkedAt: Number(r.checkedAt) || 0, lengkapAt: Number(r.lengkapAt) || 0, finishedAt: Number(r.finishedAt) || 0
   };
   if (out.status === ST.TOLAK) out.status = ST.BATAL;   // istilah tunggal: "Dibatalkan"
   return out;
@@ -226,6 +227,7 @@ function hCheckout_(p, ctx) {
       });
       Object.keys(totals).forEach(function (k) { if (totals[k] > maxBytes) throw err_('Total dokumen satu pengajuan melebihi ' + getSettings_().uploadMaxMB + ' MB', 'VALIDATION'); });
       insertMany_('Requests', created);
+      insertMany_('Actions', created.map(function (r) { return { id: uid_('ac'), requestId: r.id, act: 'submit', userId: u.id, userName: u.name, role: u.role, companyId: u.companyId || '', at: now }; }));
       const companyName = (company_(u.companyId) || {}).name || '';
       const byOwner = {};
       created.forEach(function (r) { (byOwner[r.ownerId] = byOwner[r.ownerId] || []).push(r); });
@@ -347,6 +349,9 @@ function hRequestAct_(p, ctx) {
           if (noNote.length) throw err_('Isi detail / alasan untuk item "' + noNote[0].label + '" (' + CHECK_STATUS[noNote[0].status] + ')', 'VALIDATION');
           patch.checklist = JSON.stringify(items);
           r.checkDone = true; r.checkResult = result;
+          if (!r.checkedAt) { r.checkedAt = now; r.checkedByName = u.name; }   // pemeriksaan pertama (dasar SLA & rekap)
+          if (result === 'lengkap') r.lengkapAt = now;
+          logAct_(r, u, 'check', now);
           const letter = createChecklistLetter_(r, d, items, result, note, u);
           addHistory_(r, u, 'Pemeriksaan selesai: ' + CHECK_RESULT[result], (note ? note + ' · ' : '') + letter.letterNo);
           if (result === 'lengkap' && !isTrue_(r.dirApproved)) notice = [to_(r, u, ['senderDir'], 'Persetujuan Direktur diperlukan', r.serviceName + ' · ' + r.clientName + ' — berkas lengkap'),
@@ -358,14 +363,17 @@ function hRequestAct_(p, ctx) {
         case 'approve':
           need(isApprover_(u, r) && needsApproval_(r), 'Pengajuan ini tidak menunggu persetujuan Anda');
           r.dirApproved = true; patch.dirApprovedBy = u.name; patch.dirApprovedAt = now;
-          if (r.status === ST.BERKAS) r.status = ST.PROSES;
+          r.approvedAt = now; r.approvedByName = u.name;
+          if (r.status === ST.BERKAS) { r.status = ST.PROSES; r.startedAt = now; }
+          logAct_(r, u, 'approve', now);
           addHistory_(r, u, 'Persetujuan Direktur diberikan', note);
           notice = [to_(r, u, SIDE_ALL, 'Persetujuan Direktur diberikan', r.serviceName + ' · ' + r.clientName + ' — oleh ' + u.name)];
           break;
         case 'emergency':
           need(isOwnerAdmin_(u, r) && r.status === ST.BERKAS);
           if (!note) throw err_('Alasan proses darurat wajib diisi', 'VALIDATION');
-          r.status = ST.PROSES; r.emergency = true;
+          r.status = ST.PROSES; r.emergency = true; r.startedAt = now;
+          logAct_(r, u, 'emergency', now);
           addHistory_(r, u, 'Diproses darurat tanpa Persetujuan Direktur', note);
           notice = [to_(r, u, ['senderDir'], 'Proses darurat menunggu persetujuan Anda', r.serviceName + ' · ' + r.clientName + ' — ' + note),
             to_(r, u, ['sender', 'senderAdmins', 'ownerDir'], 'Diproses (darurat)', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
@@ -376,6 +384,9 @@ function hRequestAct_(p, ctx) {
           const fromStatus = r.status;
           if (!note) throw err_('Alasan pembatalan wajib diisi', 'VALIDATION');
           const side = cancelSideOf_(u, r), unitName = (company_(u.companyId) || {}).name || '';
+          if (r.holdAt) { r.holdMs = Number(r.holdMs || 0) + workDays_(r.holdAt, now, r.ownerId) * 864e5; r.holdAt = ''; }
+          r.cancelledAt = now;
+          logAct_(r, u, 'cancel', now);
           r.status = ST.BATAL; r.cancelSide = side; r.cancelUnit = unitName; r.cancelByName = u.name; r.cancelNote = note;
           addHistory_(r, u, 'Dibatalkan oleh ' + side + ' (' + unitName + ')' + (fromStatus !== ST.BERKAS ? ' saat ' + fromStatus : ''), note);
           notice = [to_(r, u, SIDE_ALL, 'Pengajuan dibatalkan oleh ' + side, r.serviceName + ' · ' + r.clientName + ' — ' + note)];
@@ -384,20 +395,24 @@ function hRequestAct_(p, ctx) {
         case 'hold':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
           if (!note) throw err_('Jelaskan masalahnya', 'VALIDATION');
-          r.status = ST.HOLD;
+          r.status = ST.HOLD; r.holdAt = now;   // hitungan lama pengerjaan berhenti
+          logAct_(r, u, 'hold', now);
           addHistory_(r, u, 'Hold', note);
           notice = [to_(r, u, SIDE_ALL, 'Pengajuan di-hold', r.serviceName + ' · ' + r.clientName + ' — ' + note)];
           break;
         case 'resume':
           need(isOwnerAdmin_(u, r) && r.status === ST.HOLD);
           r.status = ST.KEMBALI;
+          if (r.holdAt) { r.holdMs = Number(r.holdMs || 0) + workDays_(r.holdAt, now, r.ownerId) * 864e5; r.holdAt = ''; }
+          logAct_(r, u, 'resume', now);
           addHistory_(r, u, 'Kembali diproses', note);
           notice = [to_(r, u, SIDE_ALL, 'Pengajuan kembali diproses', r.serviceName + ' · ' + r.clientName)];
           break;
         case 'finish':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
           need(isTrue_(r.dirApproved), 'Belum bisa Selesai: belum ada Persetujuan Direktur Unit Usaha');
-          r.status = ST.SELESAI;
+          r.status = ST.SELESAI; r.finishedAt = now; r.finishedByName = u.name;
+          logAct_(r, u, 'finish', now);
           addHistory_(r, u, 'Selesai', note);
           recordCycle_(r, p, u);
           notice = [to_(r, u, SIDE_ALL, 'Pengajuan selesai', r.serviceName + ' · ' + r.clientName)];
@@ -413,6 +428,7 @@ function hRequestAct_(p, ctx) {
           if (!name) throw err_('Nama dokumen wajib diisi', 'VALIDATION');
           const q = { id: uid_('q'), requestId: r.id, ownerId: r.ownerId, name: name, note: note, status: 'diminta', createdBy: u.id, createdAt: now, updatedAt: now };
           insert_('DocRequests', q);
+          logAct_(r, u, 'docreq', now);
           uInsert_(r.ownerId, 'PermintaanDokumen', q);
           addHistory_(r, u, 'Meminta dokumen susulan: ' + name, note);
           notice = [to_(r, u, ['sender', 'senderAdmins'], 'Dokumen susulan diminta', name + ' · ' + r.clientName), to_(r, u, ['senderDir'], 'Dokumen susulan diminta (info)', name + ' · ' + r.clientName)];

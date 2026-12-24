@@ -40,6 +40,7 @@ function routes_() {
 
     'dash.get': { roles: R_ALL, fn: hDashboard_ },
     'dash.export': { roles: R_ALL, fn: hExport_ },
+    'dash.rekap': { roles: R_ALL, fn: hRekap_ },
     'notif.read': { roles: R_ALL, fn: hNotifRead_ },
     'notif.test': { roles: R_ALL, fn: hNotifTest_ },
 
@@ -72,6 +73,9 @@ function routes_() {
     'req.fix': { roles: R_SUPER, fn: hRequestFix_ },
     'service.videoGet': { roles: R_ALL, fn: hServiceVideoGet_ },
     'event.list': { roles: R_ALL, fn: hEventList_ },
+    'holiday.list': { roles: R_ALL, fn: hHolidayList_ },
+    'holiday.save': { roles: R_SUPER, fn: hHolidaySave_ },
+    'holiday.delete': { roles: R_SUPER, fn: hHolidayDelete_ },
     'event.targets': { roles: R_ALL, fn: hEventTargets_ },
     'event.save': { roles: R_ALL, fn: hEventSave_ },
     'event.delete': { roles: R_ALL, fn: hEventDelete_ },
@@ -171,6 +175,7 @@ function hSync_(p, ctx) {
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Infos')) out.infos = infosFor_(u);
+  if (changed('Holidays')) out.holidays = holidaysFor_(u);
   if (changed('Companies')) out.companies = publicCompanies_();
   if (changed('Categories')) out.categories = categories_();
   if (changed('Services')) out.services = servicesFor_(u);

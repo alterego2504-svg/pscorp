@@ -672,3 +672,12 @@ html.dark .ev-guest{background:#3d2e12;color:#f5c77a}
 .inv-op .li>input[type=checkbox]{margin-top:2px}
 .inv-op-cond{margin-top:8px;max-width:200px;position:relative}
 .inv-op-cond .psel{min-height:38px;padding:7px 36px 7px 12px;font-size:13px;border-radius:11px}
+/* Hari libur di kalender */
+.lv-c.hol{background:#fdecec!important;border-color:#f3b4b4!important}
+.lv-c.hol .dn{color:#b42318}
+.hol-n{margin-top:auto;font-size:8px;font-weight:700;line-height:1.05;color:#b42318;text-align:center;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:break-word}
+.lv-c.hol.sel{outline:2px solid var(--navy)}
+html.dark .lv-c.hol{background:#3a1d1d!important;border-color:#6b2a2a!important}html.dark .lv-c.hol .dn,html.dark .hol-n{color:#f5a3a3}
+.lv-c.hol{opacity:1}
+#rk .stat b{font-size:18px;white-space:nowrap}#rk .stat .b{font-size:12.5px;line-height:1.25}
+.rk-avg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rk-i{background:var(--bg2);border-radius:12px;padding:10px 12px}.rk-i b{display:block;font-size:19px;margin-top:2px}

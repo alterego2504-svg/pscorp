@@ -562,14 +562,14 @@ var PageSettings = {
   keep: true, live: false,
   render: function (v) {
     var st = v._st = v._st || { tab: 'umum' };
-    var tabs = [['umum', 'Umum'], ['kat', 'Kategori'], ['sesi', 'Sesi login'], ['log', 'Log aktivitas']];
+    var tabs = [['umum', 'Umum'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi login'], ['log', 'Log aktivitas']];
     v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div><div class="chips">' + tabs.map(function (t) { return '<button class="chip' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" type="button">' + t[1] + '</button>'; }).join('') + '</div><div id="sb">' + loadingHtml() + '</div>';
     var sb = $('#sb', v);
-    v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; PageSettings.render(v); } };
+    v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; if (t.dataset.tab === 'libur') return Router.go('holidays'); st.tab = t.dataset.tab; PageSettings.render(v); };
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
-        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number'], ['slaDays', 'Penanda waktu tunggu: pemeriksaan / Persetujuan Direktur lebih dari … hari', 'number']];
+        ['pollSeconds', 'Interval cek perubahan (detik, min. 20)', 'number'], ['uploadMaxMB', 'Batas dokumen per pengajuan (MB)', 'number'], ['dueSoonDays', 'Monitoring "Segera berakhir" (hari sebelum jatuh tempo)', 'number'], ['archiveYears', 'Arsip: pengajuan lebih tua dari … tahun layak dipindah ke harddisk', 'number'], ['slaDays', 'Penanda waktu tunggu: pemeriksaan / Persetujuan Direktur lebih dari … hari kerja', 'number']];
       var logo = s.appLogo || '';
       sb.innerHTML = '';
       var form = el('form', { class: 'card' }, el('div', { class: 'grid2' }, F.map(function (f) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, f[1]), el('input', { name: f[0], type: f[2], value: s[f[0]] })); })),

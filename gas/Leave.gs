@@ -104,6 +104,8 @@ function hLeaveCreate_(p, ctx) {
     const today = todayNum_();
     days.forEach(function (d) {
       if (!isWeekday_(d)) throw err_(dayLabel_(d) + ' bukan hari kerja (Senin–Jumat)', 'VALIDATION');
+      const hol = holMap_(u.companyId)[d];
+      if (hol) throw err_(dayLabel_(d) + ' adalah hari libur (' + hol + ')', 'VALIDATION');
       if (type === 'cuti' && d < addDays_(today, 3)) throw err_('Cuti diajukan paling lambat 3 hari sebelumnya (paling cepat ' + dayLabel_(addDays_(today, 3)) + ')', 'VALIDATION');
       if (type === 'khusus' && d < today) throw err_('Izin khusus diajukan untuk hari ini atau ke depan', 'VALIDATION');
       if (type === 'sakit' && d > today) throw err_('Izin sakit dicatat untuk hari ini atau hari yang sudah lewat', 'VALIDATION');

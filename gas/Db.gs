@@ -15,7 +15,8 @@ const SHEETS = {
   Carts: ['userId', 'data', 'updatedAt'],
   Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
     'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt',
-    'archiveState', 'archiveLabel', 'archivedAt', 'cancelSide', 'cancelUnit', 'cancelByName', 'cancelNote'],
+    'archiveState', 'archiveLabel', 'archivedAt', 'cancelSide', 'cancelUnit', 'cancelByName', 'cancelNote',
+    'checkedAt', 'checkedByName', 'lengkapAt', 'approvedAt', 'approvedByName', 'startedAt', 'holdAt', 'holdMs', 'finishedAt', 'finishedByName', 'cancelledAt'],
   Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt', 'archived'],
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
@@ -25,6 +26,8 @@ const SHEETS = {
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],
   Logs: ['ts', 'userId', 'action', 'detail'],
+  Holidays: ['id', 'day', 'name', 'type', 'unitIds', 'createdBy', 'createdAt', 'deleted'],
+  Actions: ['id', 'requestId', 'act', 'userId', 'userName', 'role', 'companyId', 'at'],
   Ops: ['opId', 'userId', 'result', 'createdAt'],
   Uploads: ['id', 'userId', 'data', 'createdAt'],
   Avatars: ['userId', 'data', 'updatedAt'],
@@ -61,7 +64,7 @@ const UNIT_SHEETS = {
 };
 
 /** Tabel kecil yang sering dibaca → di-cache 2 menit. */
-const CACHED_TABLES = ['Users', 'Settings', 'Services', 'Categories', 'Companies', 'Vehicles', 'Devices', 'Leaves', 'AssetMaint'];
+const CACHED_TABLES = ['Users', 'Settings', 'Services', 'Categories', 'Companies', 'Vehicles', 'Devices', 'Leaves', 'AssetMaint', 'Holidays'];
 let _ss = null;
 const _mem = {};
 
@@ -120,7 +123,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint'];
+  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays'];
 
 function bust_(name) {
   delete _mem[name];

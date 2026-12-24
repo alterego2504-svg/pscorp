@@ -61,6 +61,7 @@ function purgeRequest_(r, dry) {
     try { uPatch_(y.ownerId, 'Siklus', y.id, { status: y.status, nextRequestId: '' }); } catch (e) { /* abaikan */ }
   });
   deleteRows_('DocRequests', readAll_('DocRequests').filter(function (x) { return x.requestId === id; }));
+  deleteRows_('Actions', readAll_('Actions').filter(function (a) { return a.requestId === id; }));
   deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return String(n.link) === 'req/' + id; }));
   deleteRows_('Requests', [r]);
   return out;
@@ -177,7 +178,9 @@ function hRequestFix_(p, ctx) {
         case 'restore': {
           if (r.status !== ST.BATAL && r.status !== ST.TOLAK) throw err_('Pengajuan ini tidak berstatus Dibatalkan', 'FORBIDDEN');
           const f = fixCancelFrom_(r);
-          r.status = f.status; r.cancelSide = ''; r.cancelUnit = ''; r.cancelByName = ''; r.cancelNote = '';
+          r.status = f.status; r.cancelSide = ''; r.cancelUnit = ''; r.cancelByName = ''; r.cancelNote = ''; r.cancelledAt = '';
+          if (r.status === ST.HOLD) r.holdAt = Date.now();
+          unlogAct_(r, 'cancel');
           if (f.entry) fixDelHistory_(r, [f.entry.id]);
           notice = [to_(r, u, ['sender', 'owner'], 'Pengajuan dikoreksi Superadmin', r.code + ' · ' + r.serviceName + ' · ' + r.clientName + ' — kembali ke status ' + r.status)];
           break;
@@ -191,7 +194,8 @@ function hRequestFix_(p, ctx) {
           deleteRows_('Cycles', ys);
           uDeleteWhere_(r.ownerId, 'Siklus', function (y) { return y.requestId === r.id; });
           fixDelHistory_(r, f.entries.map(function (x) { return x.id; }));
-          r.status = f.status; r.cycleState = '';
+          r.status = f.status; r.cycleState = ''; r.finishedAt = ''; r.finishedByName = '';
+          unlogAct_(r, 'finish');
           notice = [to_(r, u, ['sender', 'owner'], 'Pengajuan dikoreksi Superadmin', r.code + ' · ' + r.serviceName + ' · ' + r.clientName + ' — kembali ke status ' + r.status)];
           break;
         }

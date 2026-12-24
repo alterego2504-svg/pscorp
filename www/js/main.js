@@ -38,6 +38,7 @@ Router.add(/^inv$/, PageInv);
 Router.add(/^asset\/(.+)$/, PageAsset);
 Router.add(/^scan$/, PageScan);
 Router.add(/^info\/new(?:\/(.+))?$/, PageInfoNew);
+Router.add(/^holidays$/, PageHolidays);
 Router.add(/^events$/, PageEvents);
 Router.add(/^events\/new$/, PageEventForm);
 Router.add(/^events\/edit\/(.+)$/, PageEventForm);

@@ -4,18 +4,18 @@ var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai'
 var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
 function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
-/** Penanda ringan: pemeriksaan / Persetujuan Direktur melewati batas hari (Pengaturan → slaDays). */
+/** Penanda ringan dalam HARI KERJA: pemeriksaan / Persetujuan Direktur melewati batas (Pengaturan → slaDays). */
 function slaLate(r) {
   if (!r || r.pending) return null;
-  var days = Number(DB.cfg && DB.cfg.slaDays) || 3, lim = days * 864e5, now = Date.now();
-  if (r.status === 'Pemberkasan' && !r.checkDone && now - Number(r.createdAt) > lim) return { kind: 'check', days: Math.floor((now - Number(r.createdAt)) / 864e5), label: 'Belum diperiksa' };
-  if (r.needsApproval && now - Number(r.updatedAt || r.createdAt) > lim) return { kind: 'approve', days: Math.floor((now - Number(r.updatedAt || r.createdAt)) / 864e5), label: 'Menunggu persetujuan' };
+  var lim = Number(DB.cfg && DB.cfg.slaDays) || 3, now = Date.now(), w;
+  if (r.status === 'Pemberkasan' && !r.checkDone && (w = HOL.workDays(r.createdAt, now, r.ownerId)) > lim) return { kind: 'check', days: Math.floor(w), label: 'Belum diperiksa' };
+  if (r.needsApproval && (w = HOL.workDays(r.lengkapAt || r.updatedAt || r.createdAt, now, r.approverId)) > lim) return { kind: 'approve', days: Math.floor(w), label: 'Menunggu persetujuan' };
   return null;
 }
 function reqBadge(r) {
   var extra = '';
   var late = slaLate(r);
-  if (late) extra += ' <span class="st sla" title="' + late.label + ' lebih dari ' + (Number(DB.cfg && DB.cfg.slaDays) || 3) + ' hari">' + ic('clock', 'sm') + ' ' + late.days + ' hari</span>';
+  if (late) extra += ' <span class="st sla" title="' + late.label + ' lebih dari ' + (Number(DB.cfg && DB.cfg.slaDays) || 3) + ' hari kerja">' + ic('clock', 'sm') + ' ' + late.days + ' hari kerja</span>';
   if (r.needsApproval) extra = ' <span class="st st-Menunggu">' + (r.emergency ? 'Darurat · menunggu persetujuan' : 'Menunggu Persetujuan Direktur') + '</span>';
   else if (r.emergency && !r.dirApproved) extra = ' <span class="st st-Menunggu">Menunggu Persetujuan Direktur</span>';
   return stChip(r.status) + extra;
@@ -509,12 +509,13 @@ var PageDash = {
   keep: true,
   render: function (v) {
     var now = new Date();
-    var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), unit: '', q: '', cum: false };
+    var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), unit: '', q: '', cum: false, basis: 'created' };
     var r = role(), isSo = r === 'admin_us';
     var from = new Date(st.from + 'T00:00:00').getTime(), to = new Date(st.to + 'T23:59:59').getTime();
     var inUnit = function (x) { return !st.unit || x.ownerId === st.unit || x.companyId === st.unit || x.supportId === st.unit || x.requesterCompanyId === st.unit; };
     var all = (isSo ? orderList() : reqList()).filter(function (x) { return !x.pending && inUnit(x); });
-    var per = all.filter(function (x) { return x.createdAt >= from && x.createdAt <= to; });
+    var fin = !isSo && st.basis === 'finished';
+    var per = all.filter(function (x) { var t = fin ? Number(x.finishedAt) || 0 : x.createdAt; return t > 0 && t >= from && t <= to; });
     var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s); };
     var count = function (list) { var o = {}; list.forEach(function (x) { var k = bucket(x.status); o[k] = (o[k] || 0) + 1; }); return o; };
     var cp = count(per), ca = count(all);
@@ -525,6 +526,8 @@ var PageDash = {
     var rows = per.filter(function (x) { return !q || (x.clientName || '').toLowerCase().indexOf(q) >= 0 || (x.serviceName || '').toLowerCase().indexOf(q) >= 0; });
     v.innerHTML = '<div class="card between"><div><div class="b" style="font-size:14px">' + fmtIso(st.from) + ' – ' + fmtIso(st.to) + '</div><div class="muted">Diperbarui ' + fmtDate(DB.since + 3000, true) + '</div></div>' +
       '<button class="btn soft" id="flt" type="button">' + ic('filter', 'sm') + ' Filter</button></div>' +
+      (isSo ? '' : '<div class="row mt" style="gap:6px;align-items:center"><span class="xs muted">Dasar periode:</span>' +
+        [['created', 'Diajukan'], ['finished', 'Selesai']].map(function (b) { return '<button class="chip' + (st.basis === b[0] ? ' on' : '') + '" data-basis="' + b[0] + '" type="button">' + b[1] + '</button>'; }).join('') + '</div>') +
       '<div class="between mt mb"><h2 style="margin:0">Statistik periode terpilih</h2><span class="muted">' + esc(st.unit ? (comp(st.unit) || {}).name : 'Semua unit') + '</span></div>' +
       '<div class="stats"><div class="stat total">' + ic(isSo ? 'truck' : 'clipboard') + '<span class="b" style="font-size:15px">Total ' + (isSo ? 'Pesanan' : 'Pengajuan') + '</span><b>' + per.length + '</b></div>' +
       cards.map(function (c, i) { return '<div class="stat' + (i === cards.length - 1 && cards.length % 2 ? ' wide' : '') + '" data-s="' + c[0] + '">' + ic(c[1]) + '<span class="b">' + c[0] + '</span><b>' + (cp[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' +
@@ -533,9 +536,10 @@ var PageDash = {
         var late = all.filter(function (x) { return slaLate(x); });
         if (!late.length) return '';
         var lc = late.filter(function (x) { return slaLate(x).kind === 'check'; }).length;
-        return '<div class="note warn mt sla-note" id="slaN" style="cursor:pointer">' + ic('clock', 'sm') + ' <b>' + late.length + ' pengajuan melewati batas ' + (Number(DB.cfg.slaDays) || 3) + ' hari</b> — ' +
+        return '<div class="note warn mt sla-note" id="slaN" style="cursor:pointer">' + ic('clock', 'sm') + ' <b>' + late.length + ' pengajuan melewati batas ' + (Number(DB.cfg.slaDays) || 3) + ' hari kerja</b> — ' +
           lc + ' belum diperiksa, ' + (late.length - lc) + ' menunggu Persetujuan Direktur. Ketuk untuk melihat.</div>';
       })() +
+      (isSo ? '' : '<div id="rk"></div>') +
       '<div class="card mt"><div class="between" id="cum" style="cursor:pointer"><span class="row b">' + ic('grid') + ' Statistik kumulatif</span><span class="muted">' + all.length + ' ' + (isSo ? 'pesanan' : 'pengajuan') + ' ' + ic(st.cum ? 'up' : 'down', 'sm') + '</span></div>' +
       (st.cum ? '<div class="stats mt">' + cards.map(function (c) { return '<div class="stat">' + ic(c[1]) + '<span>' + c[0] + '</span><b>' + (ca[c[0]] || 0) + '</b></div>'; }).join('') + '</div>' : '') + '</div>' +
       '<div class="card mt"><div class="between mb"><h2 style="margin:0">Rekapitulasi</h2><button class="btn soft" id="xls" type="button">' + ic('sheet', 'sm') + ' Ekspor Excel</button></div>' +
@@ -555,12 +559,46 @@ var PageDash = {
     };
     $('#xls', v).onclick = function (e) {
       var b = e.currentTarget; busy(b, true);
-      API.call('dash.export', { from: st.from, to: st.to, companyId: st.unit, kind: isSo ? 'so' : 'req' }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
+      API.call('dash.export', { from: st.from, to: st.to, companyId: st.unit, kind: isSo ? 'so' : 'req', basis: st.basis }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
         .catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });
     };
-    v.onclick = function (e) { var t = e.target.closest('[data-go]'); if (t) Router.go(t.dataset.go); };
+    v.onclick = function (e) {
+      var b = e.target.closest('[data-basis]');
+      if (b) { st.basis = b.dataset.basis; PageDash.render(v); return; }
+      var t = e.target.closest('[data-go]'); if (t) Router.go(t.dataset.go);
+    };
+    if (!isSo) dashRekap(v, st);
   }
 };
+
+/** Rekap kinerja dari server: rata-rata waktu (hari kerja, khusus Unit Kerja & Superadmin), per layanan, per orang. */
+function dashRekap(v, st) {
+  var box = $('#rk', v); if (!box) return;
+  var key = 'rekap_' + [st.from, st.to, st.basis, st.unit].join('_');
+  var paint = function (k) {
+    if (!box.isConnected) return;
+    var num = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ','); };
+    var h = '';
+    if (k.showTime && k.avg) h += '<div class="card mt"><h2 style="margin:0 0 8px">Rata-rata waktu <span class="xs muted" style="font-weight:400">(hari kerja)</span></h2><div class="rk-avg">' +
+      [['Pemeriksaan pertama', k.avg.check, 'clipboard'], ['Persetujuan Direktur', k.avg.approve, 'check'], ['Pengerjaan (tanpa Hold)', k.avg.work, 'clock'], ['Selesai di periode', k.avg.done, 'grid']].map(function (c, i) {
+        return '<div class="rk-i"><div class="xs muted">' + c[0] + '</div><b>' + (i === 3 ? c[1] : num(c[1]) + (c[1] === null ? '' : ' hari')) + '</b></div>';
+      }).join('') + '</div></div>';
+    h += '<div class="card mt"><h2 style="margin:0 0 8px">Per layanan</h2>' + (k.perService.length ? '<div class="scroll-x"><table class="tbl"><thead><tr><th>Layanan</th><th>Jumlah</th><th>Selesai</th><th>Batal</th>' + (k.showTime ? '<th>Rata-rata kerja</th>' : '') + '</tr></thead><tbody>' +
+      k.perService.map(function (x) { return '<tr><td class="b">' + esc(x.name) + '</td><td>' + x.total + '</td><td>' + x.done + '</td><td>' + x.cancel + '</td>' + (k.showTime ? '<td>' + (x.work === null ? '–' : num(x.work) + ' hari') + '</td>' : '') + '</tr>'; }).join('') +
+      '</tbody></table></div>' : '<p class="muted" style="margin:0">Tidak ada data pada periode ini.</p>') + '</div>';
+    h += '<div class="card mt"><h2 style="margin:0 0 4px">Per orang</h2><p class="xs muted" style="margin:0 0 8px">Jumlah aksi di periode terpilih</p>' + (k.perPerson.length ? '<div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th>' +
+      k.acts.map(function (a) { return '<th>' + esc(a.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      k.perPerson.map(function (p) { return '<tr><td class="b">' + esc(p.name) + '<div class="xs muted" style="font-weight:400">' + esc(p.role) + '</div></td>' + k.acts.map(function (a) { return '<td>' + (p.counts[a.key] || 0) + '</td>'; }).join('') + '</tr>'; }).join('') +
+      '</tbody></table></div>' : '<p class="muted" style="margin:0">Belum ada aksi pada periode ini.</p>') + '</div>';
+    box.innerHTML = h;
+  };
+  var c = LS.get(key, null);
+  if (c) paint(c); else box.innerHTML = '<div class="card mt"><p class="muted" style="margin:0">Memuat rekap…</p></div>';
+  if (c && st._rkKey === key && Date.now() - (st._rkT || 0) < 60000) return;   // render ulang (ketik, sinkron) tidak memanggil server lagi
+  st._rkKey = key; st._rkT = Date.now();
+  API.call('dash.rekap', { from: st.from, to: st.to, basis: st.basis, companyId: st.unit }).then(function (k) { LS.set(key, k); paint(k); })
+    .catch(function (e) { if (!c && box.isConnected) box.innerHTML = '<div class="card mt"><p class="muted" style="margin:0">' + esc(e.network ? 'Butuh sinyal untuk memuat rekap.' : e.message) + '</p></div>'; });
+}
 
 /* ================= MyTask ================= */
 var TASK_IC = { cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };

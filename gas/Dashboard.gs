@@ -55,34 +55,113 @@ function dashData_(p, u) {
 
 function hDashboard_(p, ctx) { return dashData_(p, ctx.user); }
 
-/** Ekspor rekap ke .xlsx (dibuat lewat spreadsheet sementara, lalu dihapus). */
-function hExport_(p, ctx) {
-  const d = dashData_(p, ctx.user);
-  const rows = [];
-  if (p.kind === 'so' && d.so) {
-    rows.push(['Kode', 'Tanggal', 'Layanan', 'Klien', 'Rute', 'Pemesan', 'Petugas', 'Status']);
-    d.so.rows.forEach(function (o) { rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, o.status]); });
-  } else if (d.req) {
-    rows.push(['Kode', 'Tanggal', 'Nama perusahaan klien', 'Layanan', 'Unit', 'Jenis', 'Pengaju', 'Status']);
-    d.req.rows.forEach(function (r) { rows.push([r.code, fmtDate_(r.createdAt, 'yyyy-MM-dd HH:mm'), r.clientName, r.serviceName, r.unit, r.jenis, r.createdByName, r.status]); });
-  } else throw err_('Tidak ada data untuk diekspor');
-  const tmp = SpreadsheetApp.create('Rekap PSCorp ' + Date.now());
-  try {
-    const sh = tmp.getSheets()[0];
-    sh.setName('Rekapitulasi');
-    sh.getRange(1, 1, rows.length, rows[0].length).setNumberFormat('@').setValues(rows);
-    sh.getRange(1, 1, 1, rows[0].length).setFontWeight('bold').setBackground('#e8eef6');
-    sh.setFrozenRows(1);
-    sh.autoResizeColumns(1, rows[0].length);
-    SpreadsheetApp.flush();
-    const res = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + tmp.getId() + '/export?format=xlsx', {
-      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
-    if (res.getResponseCode() !== 200) throw err_('Ekspor gagal (' + res.getResponseCode() + ')');
-    return { name: 'Rekap-PSCorp-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx', data: Utilities.base64Encode(res.getContent()),
-      mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' };
-  } finally {
-    DriveApp.getFileById(tmp.getId()).setTrashed(true);
+/* ================= Rekap kinerja: dasar periode, lama per tahap (hari kerja), per layanan, per orang ================= */
+const ACT_LABEL = { submit: 'Mengajukan', approve: 'Persetujuan Direktur', check: 'Memeriksa', emergency: 'Proses darurat', hold: 'Hold',
+  resume: 'Kembali Proses', docreq: 'Minta dokumen susulan', finish: 'Selesai', cancel: 'Membatalkan' };
+const ACTS_UK = ['check', 'emergency', 'hold', 'resume', 'docreq', 'finish', 'cancel'];
+const ACTS_UU = ['submit', 'cancel', 'approve'];
+function isUkSide_(u) { return u.role === 'admin_uk' || u.role === 'dir_uk' || u.role === 'superadmin'; }
+
+/** Lama tiap tahap (hari kerja), atau null bila tahap belum terjadi. */
+function reqDur_(r) {
+  const n = function (x) { return Number(x) || 0; };
+  const out = { check: null, approve: null, work: null, hold: n(r.holdMs) / 864e5 };
+  if (n(r.checkedAt)) out.check = workDays_(r.createdAt, r.checkedAt, r.ownerId);
+  const from = n(r.lengkapAt) || n(r.startedAt);
+  if (n(r.approvedAt) && from && n(r.approvedAt) >= from) out.approve = workDays_(from, r.approvedAt, r.approverId);
+  if (n(r.finishedAt) && n(r.startedAt)) out.work = Math.max(0, workDays_(r.startedAt, r.finishedAt, r.ownerId) - n(r.holdMs) / 864e5);
+  return out;
+}
+function avg_(list) { return list.length ? Math.round(list.reduce(function (a, b) { return a + b; }, 0) / list.length * 10) / 10 : null; }
+function isDone_(r) { return r.status === ST.SELESAI || r.status === ST.NONAKTIF; }
+function isCancel_(r) { return r.status === ST.BATAL || r.status === ST.TOLAK; }
+
+function rekap_(p, u) {
+  const per = periodOf_(p), basis = p.basis === 'finished' ? 'finished' : 'created', unit = str_(p.companyId, 40);
+  const vis = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r) && (!unit || r.companyId === unit || r.ownerId === unit); });
+  const inPer = function (t) { t = Number(t) || 0; return t > 0 && t >= per.from && t <= per.to; };
+  const rows = vis.filter(function (r) { return basis === 'finished' ? inPer(r.finishedAt) : inPer(r.createdAt); });
+  const uk = isUkSide_(u);
+  const out = { basis: basis, total: rows.length, showTime: uk };
+  const durs = {};
+  rows.forEach(function (r) { durs[r.id] = reqDur_(r); });
+  if (uk) {
+    const pick = function (k) { return rows.map(function (r) { return durs[r.id][k]; }).filter(function (x) { return x !== null; }); };
+    out.avg = { check: avg_(pick('check')), approve: avg_(pick('approve')), work: avg_(pick('work')),
+      done: rows.filter(isDone_).length };
   }
+  const svc = {};
+  rows.forEach(function (r) {
+    const k = r.serviceName || '-';
+    const x = svc[k] = svc[k] || { name: k, total: 0, done: 0, cancel: 0, work: [] };
+    x.total++; if (isDone_(r)) x.done++; if (isCancel_(r)) x.cancel++;
+    if (durs[r.id].work !== null) x.work.push(durs[r.id].work);
+  });
+  out.perService = Object.keys(svc).map(function (k) { const x = svc[k]; return { name: x.name, total: x.total, done: x.done, cancel: x.cancel, work: uk ? avg_(x.work) : null }; })
+    .sort(function (a, b) { return b.total - a.total; });
+  // per orang: aksi pada periode (berdasarkan waktu aksi), di pengajuan yang terlihat
+  const ids = {};
+  vis.forEach(function (r) { ids[r.id] = 1; });
+  const acts = u.role === 'superadmin' ? ACTS_UK.concat(['submit', 'approve']) : uk ? ACTS_UK : ACTS_UU;
+  const ukRoles = ['admin_uk', 'dir_uk'], uuRoles = ['marketing', 'admin_uu', 'dir_uu'];
+  const people = {};
+  readAll_('Actions').forEach(function (a) {
+    if (!ids[a.requestId] || !inPer(a.at) || acts.indexOf(a.act) < 0) return;
+    if (u.role !== 'superadmin') {
+      if (uk && (ukRoles.indexOf(a.role) < 0 || a.companyId !== u.companyId)) return;
+      if (!uk && uuRoles.indexOf(a.role) < 0) return;
+    }
+    const x = people[a.userId] = people[a.userId] || { name: a.userName, role: (ROLE_INFO[a.role] || {}).label || a.role, counts: {} };
+    x.counts[a.act] = (x.counts[a.act] || 0) + 1;
+  });
+  out.acts = acts.map(function (k) { return { key: k, label: ACT_LABEL[k] }; });
+  out.perPerson = Object.keys(people).map(function (k) { return people[k]; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+  out._rows = rows; out._durs = durs;
+  return out;
+}
+function hRekap_(p, ctx) { const r = rekap_(p, ctx.user); delete r._rows; delete r._durs; return r; }
+
+/** Ekspor Excel: pengajuan → 3 sheet (Rincian, Per layanan, Per orang); pesanan support → 1 sheet. */
+function hExport_(p, ctx) {
+  const u = ctx.user;
+  if (p.kind === 'so') {
+    const d = dashData_(p, u);
+    if (!d.so) throw err_('Tidak ada data untuk diekspor');
+    const rows = [['Kode', 'Tanggal', 'Layanan', 'Klien', 'Rute', 'Pemesan', 'Petugas', 'Status']];
+    d.so.rows.forEach(function (o) { rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, o.status]); });
+    return xlsx_('Rekap-Support-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx', [{ name: 'Rekapitulasi', rows: rows }]);
+  }
+  const rk = rekap_(p, u), uk = rk.showTime;
+  const names = {};
+  readAll_('Companies').forEach(function (c) { names[c.id] = c.name; });
+  const cyc = {};
+  readAll_('Cycles').forEach(function (y) { if (!cyc[y.requestId] || Number(y.createdAt) > Number(cyc[y.requestId].createdAt)) cyc[y.requestId] = y; });
+  const dt = function (t) { return Number(t) ? fmtDate_(Number(t), 'yyyy-MM-dd HH:mm') : ''; };
+  const hk = function (x) { return x === null || x === undefined ? '' : Math.round(x * 10) / 10; };
+  const head = ['Kode', 'Nama perusahaan klien', 'Layanan', 'Unit Usaha', 'Unit Kerja', 'Jenis', 'Pengaju', 'Status', 'Diajukan',
+    'Diperiksa (pertama)', 'Pemeriksa', 'Hasil checklist'].concat(uk ? ['Lama pemeriksaan (hari kerja)'] : [])
+    .concat(['Disetujui', 'Penyetuju', 'Proses darurat']).concat(uk ? ['Lama persetujuan (hari kerja)'] : [])
+    .concat(['Mulai proses']).concat(uk ? ['Lama Hold (hari kerja)'] : []).concat(['Selesai', 'Penyelesai']).concat(uk ? ['Lama pengerjaan tanpa Hold (hari kerja)'] : [])
+    .concat(['Siklus berikutnya', 'Jatuh tempo', 'Dibatalkan', 'Dibatalkan oleh', 'Alasan batal']);
+  const det = [head];
+  rk._rows.slice().sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }).forEach(function (r) {
+    const d = rk._durs[r.id], y = cyc[r.id] || {}, c = cancelInfo_(r) || {};
+    det.push([r.code, r.clientName, r.serviceName, names[r.companyId] || '', names[r.ownerId] || '', r.jenis, r.createdByName, r.status === ST.TOLAK ? ST.BATAL : r.status, dt(r.createdAt),
+      dt(r.checkedAt), r.checkedByName || '', r.checkResult ? (CHECK_RESULT[normResult_(r.checkResult)] || '') : ''].concat(uk ? [hk(d.check)] : [])
+      .concat([dt(r.approvedAt), r.approvedByName || '', isTrue_(r.emergency) ? 'Ya' : '']).concat(uk ? [hk(d.approve)] : [])
+      .concat([dt(r.startedAt)]).concat(uk ? [hk(d.hold)] : []).concat([dt(r.finishedAt), r.finishedByName || '']).concat(uk ? [hk(d.work)] : [])
+      .concat([y.name || '', y.dueDate || '', dt(r.cancelledAt), c.side ? (c.by ? c.by + ' · ' : '') + c.side + (c.unit ? ' (' + c.unit + ')' : '') : '', c.note || '']));
+  });
+  const svc = [['Layanan', 'Jumlah', 'Selesai', 'Dibatalkan'].concat(uk ? ['Rata-rata pengerjaan (hari kerja)'] : [])];
+  rk.perService.forEach(function (x) { svc.push([x.name, x.total, x.done, x.cancel].concat(uk ? [x.work === null ? '' : x.work] : [])); });
+  const ppl = [['Nama', 'Peran'].concat(rk.acts.map(function (a) { return a.label; }))];
+  rk.perPerson.forEach(function (x) { ppl.push([x.name, x.role].concat(rk.acts.map(function (a) { return x.counts[a.key] || 0; }))); });
+  const info = [['Periode', (p.from || 'awal') + ' s/d ' + (p.to || 'sekarang')], ['Dasar periode', rk.basis === 'finished' ? 'Tanggal selesai' : 'Tanggal diajukan'],
+    ['Unit', p.companyId ? names[p.companyId] || '' : 'Semua unit'], ['Satuan waktu', 'Hari kerja (Senin–Jumat, tanpa hari libur di kalender libur)'],
+    ['Diunduh', fmtDate_(Date.now(), 'yyyy-MM-dd HH:mm') + ' oleh ' + u.name]];
+  log_(u.id, 'dash_export', (p.from || '') + '..' + (p.to || '') + ' ' + rk.basis);
+  return xlsx_('Rekap-PSCorp-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx',
+    [{ name: 'Rincian', rows: det }, { name: 'Per layanan', rows: svc }, { name: 'Per orang', rows: ppl }, { name: 'Info', rows: info }]);
 }
 
 /* ---------- MyTask: hal yang menunggu tindakan pengguna ---------- */

@@ -178,13 +178,15 @@ function remindCycles_() {
 
 /* =================== penanda waktu tunggu (pengingat ringan harian) =================== */
 function slaDays_() { return Number(getSettings_().slaDays) || 3; }
+/** Penanda SLA dalam HARI KERJA (Senin–Jumat, tanpa hari libur): belum diperiksa / menunggu Persetujuan Direktur. */
 function slaLate_(r, now) {
-  const lim = slaDays_() * 864e5;
-  if (r.status === ST.BERKAS && !isTrue_(r.checkDone)) return now - Number(r.createdAt) > lim ? 'check' : '';
-  if (needsApproval_(r)) return now - Number(r.updatedAt || r.createdAt) > lim ? 'approve' : '';
+  const lim = slaDays_();
+  if (r.status === ST.BERKAS && !isTrue_(r.checkDone)) return workDays_(r.createdAt, now, r.ownerId) > lim ? 'check' : '';
+  if (needsApproval_(r)) return workDays_(Number(r.lengkapAt) || Number(r.startedAt) || Number(r.updatedAt) || Number(r.createdAt), now, r.approverId) > lim ? 'approve' : '';
   return '';
 }
 function slaDigest_() {
+  if (!isWorkDay_(todayNum_())) return;   // pengingat tidak dikirim di akhir pekan / hari libur nasional
   const now = Date.now(), days = slaDays_();
   const reqs = readAll_('Requests');
   const byUnit = {}, byApprover = {};
