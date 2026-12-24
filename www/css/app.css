@@ -667,3 +667,8 @@ html.dark .ev-guest{background:#3d2e12;color:#f5c77a}
 .ev-hadir h3{margin:12px 0 6px}
 .inv-scan-ic.ok{background:#e7f6ee;color:#15803d}.inv-scan-ic.err{background:#fdecec;color:#b42318}
 .note.ok{background:#e7f6ee;color:#15803d}html.dark .note.ok{background:#173a2a;color:#86efac}
+/* stok opname aset: kondisi di bawah nama */
+.inv-op .li{align-items:flex-start}
+.inv-op .li>input[type=checkbox]{margin-top:2px}
+.inv-op-cond{margin-top:8px;max-width:200px;position:relative}
+.inv-op-cond .psel{min-height:38px;padding:7px 36px 7px 12px;font-size:13px;border-radius:11px}

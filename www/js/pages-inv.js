@@ -233,8 +233,10 @@ function assetOpname(d, done) {
     checks[a.id] = { assetId: a.id, found: false, condition: a.condition };
     ul.append(el('label', { class: 'li', style: 'cursor:pointer' },
       el('input', { type: 'checkbox', style: 'width:20px;height:20px;flex:none', onchange: function (e) { checks[a.id].found = e.target.checked; } }),
-      el('div', { class: 'grow', style: 'min-width:0' }, el('div', { class: 't' }, a.name), el('div', { class: 's' }, a.code)),
-      el('select', { style: 'width:auto;padding:6px 8px;font-size:11px', onchange: function (e) { checks[a.id].condition = e.target.value; } }, INV_COND.map(function (c) { return el('option', { value: c, selected: c === a.condition }, c); }))));
+      el('div', { class: 'grow', style: 'min-width:0' }, el('div', { class: 't' }, a.name), el('div', { class: 's' }, a.code),
+        // pilihan kondisi di bawah nama aset (tidak menutupi teks)
+        el('div', { class: 'inv-op-cond', onclick: function (e) { e.preventDefault(); } },
+          el('select', { onchange: function (e) { checks[a.id].condition = e.target.value; } }, INV_COND.map(function (c) { return el('option', { value: c, selected: c === a.condition }, c); }))))));
   });
   body.append(ul);
   modal({ title: 'Stok opname aset', body: body, actions: [{ label: 'Batal' }, { label: 'Simpan hasil', cls: 'primary', onClick: function (c, ev) {
@@ -250,15 +252,16 @@ function itemOpname(d, done) {
   var body = el('div', null, el('p', { class: 'sm muted', style: 'margin-top:0' }, 'Isi jumlah fisik hasil hitung. Selisih akan disesuaikan dan tercatat di riwayat.'));
   var ul = el('div', { class: 'list' });
   d.items.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).forEach(function (i) {
-    var diff = el('span', { class: 'xs muted', style: 'min-width:54px;text-align:right' }, '');
+    var diff = el('span', { class: 'xs muted', style: 'min-width:40px;text-align:right;flex:none' }, '');
     ul.append(el('div', { class: 'li', style: 'cursor:default' },
       el('div', { class: 'grow' }, el('div', { class: 't' }, i.name), el('div', { class: 's' }, 'Sistem: ' + i.stock + ' ' + i.unit)),
+      diff,
       el('input', { type: 'number', min: 0, inputmode: 'decimal', placeholder: String(i.stock), style: 'width:84px;padding:8px', oninput: function (e) {
         var val = e.target.value;
         if (val === '') { delete counts[i.id]; diff.textContent = ''; return; }
         counts[i.id] = Number(val); var df = Number(val) - i.stock;
         diff.textContent = df === 0 ? 'sesuai' : (df > 0 ? '+' : '') + df; diff.className = 'xs ' + (df === 0 ? 'muted' : df > 0 ? 'inv-plus' : 'inv-due');
-      } }), diff));
+      } })));
   });
   body.append(ul);
   modal({ title: 'Stok opname barang', body: body, actions: [{ label: 'Batal' }, { label: 'Sesuaikan stok', cls: 'primary', onClick: function (c, ev) {
