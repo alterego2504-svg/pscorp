@@ -2,7 +2,7 @@
  * Catalog.gs — kategori, layanan (Service Builder), favorit, klien.
  * Layanan dimiliki satu perusahaan: Unit Kerja (layanan utama) atau Unit Support (antar dokumen, driver).
  */
-const FIELD_TYPES = ['text', 'textarea', 'number', 'email', 'tel', 'date', 'select', 'radio', 'checkbox', 'file', 'section', 'info'];
+const FIELD_TYPES = ['text', 'textarea', 'number', 'email', 'tel', 'date', 'select', 'radio', 'checkbox', 'file', 'location', 'section', 'info'];
 const OPTION_TYPES = ['select', 'radio', 'checkbox'];
 const RULE_OPS = ['eq', 'neq', 'contains', 'not_contains', 'in', 'not_in', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'];
 const ICONS = ['certificate', 'leaf', 'shield', 'helmet', 'bolt', 'flame', 'badge', 'users', 'chat', 'building', 'document', 'truck', 'car', 'briefcase', 'award', 'book'];

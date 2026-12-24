@@ -229,15 +229,37 @@ var PageService = {
         el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Alamat'), addrIn)));
     } else {
       var today = isoDate();
+      /* alamat jemput & tujuan (isian lokasi) + estimasi jarak yang berubah selama mengisi, terkunci saat dikirim */
+      var estBox = el('div', { class: 'est-box' }), estKey = '', estT;
+      var est = function () {
+        clearTimeout(estT);
+        estT = setTimeout(function () {
+          var office = (comp(s.ownerId) || {}).location, f = route.fromLoc, t = route.toLoc;
+          var n = [office, f, t].filter(GEO.has).length;
+          if (n < 2 || !GEO.has(f)) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila alamat jemput & tujuan punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
+          var key = [GEO.q(office), GEO.q(f), GEO.q(t)].join('|');
+          if (key === estKey) return;
+          estKey = key; estBox.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
+          API.call('geo.estimate', { supportId: s.ownerId, from: f, to: t }).then(function (e) {
+            if (key !== estKey) return;
+            estBox.innerHTML = estHtml(e, true);
+          }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
+        }, 500);
+      };
+      var fromL = locInput({ quick: true, placeholder: 'Alamat jemput', onChange: function (nv) { route.fromLoc = nv || ''; est(); } });
+      var toL = locInput({ quick: true, placeholder: 'Alamat tujuan (mis. alamat klien)', onChange: function (nv) { route.toLoc = nv || ''; est(); } });
+      var locFld = function (label, li) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label), li.el); };
+      est();
       var rf = function (k, label, type, req, ph) {
         return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, req ? el('span', { class: 'req' }, ' *') : null),
           el('input', { type: type || 'text', placeholder: ph || '', min: type === 'date' ? today : null, disabled: !orderable, oninput: function (e) { route[k] = e.target.value; } }), el('div', { class: 'emsg', 'data-k': k }));
       };
       right.append(el('div', { class: 'card' }, el('h3', null, 'Rute & jadwal'),
         el('div', { class: 'grid2' }, rf('fromArea', 'Area jemput', 'text', true, 'mis. Sudirman'), rf('toArea', 'Area tujuan', 'text', true, 'mis. Gatot Subroto')),
-        rf('fromAddr', 'Alamat jemput'), rf('toAddr', 'Alamat tujuan'),
+        locFld('Alamat jemput', fromL), locFld('Alamat tujuan', toL), estBox,
         el('div', { class: 'grid2' }, rf('needDate', 'Tanggal', 'date', true), rf('needTime', 'Jam', 'time', true)),
         rf('item', 'Barang / keterangan', 'text', false, 'mis. Dokumen sertifikasi, 1 amplop'), rf('clientName', 'Klien terkait (opsional)')));
+      if (orderable) fromL.useMine();   // lazimnya dijemput di kantor pemesan; bisa diganti
     }
     var formWrap = el('div', { class: 'mt' });
     right.append(formWrap, reqBox);
@@ -278,6 +300,7 @@ var PageService = {
         changed('orders');
         toast(navigator.onLine ? 'Pesanan dikirim' : 'Pesanan disimpan di perangkat — terkirim otomatis saat ada sinyal', 'ok');
         Router.go('track/support');
+        route.fromAddr = route.fromLoc ? route.fromLoc.text : ''; route.toAddr = route.toLoc ? route.toLoc.text : '';
         Outbox.push('so.create', Object.assign({ serviceId: s.id, answers: ans }, route), 'Pesan ' + s.name, function () { delete DB.orders[tmp]; changed(); }, { tmp: { orders: [tmp] } })
           .then(function (o) { delete DB.orders[tmp]; DB.orders[o.id] = o; changed('orders'); })
           .catch(function (e) { toast('Pesanan gagal: ' + e.message, 'err'); });
@@ -515,3 +538,16 @@ var PageMonitoring = {
 };
 
 var PageCheckout = { live: true, render: function (v) { return PageCart.render(v, ['direct']); } };
+
+/** Ringkasan estimasi order support: ruas A (kantor Unit Support → jemput), ruas B (jemput → tujuan), total. */
+function estHtml(e, live) {
+  if (!e || (e.distA === '' && e.distB === '') || (e.distA == null && e.distB == null)) return '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak tidak tersedia (alamat tanpa titik lokasi).</div>';
+  var n = function (x) { return x === '' || x == null ? null : Number(x); };
+  var a = n(e.distA), b = n(e.distB), km = Math.round(((a || 0) + (b || 0)) * 10) / 10, min = (n(e.durA) || 0) + (n(e.durB) || 0);
+  return '<div class="est"><div class="est-h">' + ic('route', 'sm') + ' Estimasi jarak' + (live ? ' <span class="xs muted">(terkunci saat dikirim)</span>' : '') + '</div>' +
+    '<div class="est-g">' +
+    '<div><span class="xs muted">Kantor Unit Support → jemput</span><b>' + GEO.km(a) + '</b><span class="xs muted">' + (a == null ? '' : GEO.min(e.durA)) + '</span></div>' +
+    '<div><span class="xs muted">Jemput → tujuan</span><b>' + GEO.km(b) + '</b><span class="xs muted">' + (b == null ? '' : GEO.min(e.durB)) + '</span></div>' +
+    '<div class="tot"><span class="xs muted">Total (tanpa kepulangan)</span><b>' + GEO.km(km) + '</b><span class="xs muted">' + GEO.min(min) + '</span></div>' +
+    '</div><div class="xs muted" style="margin-top:6px">Perkiraan rute mobil tanpa memperhitungkan macet.</div></div>';
+}

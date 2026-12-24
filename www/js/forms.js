@@ -3,7 +3,7 @@
 var FIELD_TYPES = [
   ['text', 'Teks singkat', 'edit'], ['textarea', 'Paragraf', 'list'], ['number', 'Angka', 'grid'], ['email', 'Email', 'send'], ['tel', 'Telepon', 'chat'],
   ['date', 'Tanggal', 'calendar'], ['select', 'Dropdown', 'down'], ['radio', 'Pilihan tunggal', 'check'], ['checkbox', 'Centang (multi)', 'task'],
-  ['file', 'Unggah file', 'upload'], ['section', 'Judul bagian', 'flag'], ['info', 'Teks info', 'alert']
+  ['file', 'Unggah file', 'upload'], ['location', 'Alamat (lokasi)', 'pin'], ['section', 'Judul bagian', 'flag'], ['info', 'Teks info', 'alert']
 ];
 var OPT_TYPES = ['select', 'radio', 'checkbox'];
 var NONINPUT = ['section', 'info'];
@@ -83,6 +83,9 @@ function renderForm(fields, root, opts) {
         n.opts[o.value] = { lab: lab, box: box };
         input.append(lab);
       });
+    } else if (f.type === 'location') {
+      var li = locInput({ value: v0, placeholder: f.placeholder, onChange: function (nv) { values[f.id] = nv; refresh(); } });
+      input = li.el; n.loc = li;
     } else if (f.type === 'file') {
       input = el('input', { type: 'file', onchange: function (e) { var fl = e.target.files[0]; files[f.id] = fl || null; values[f.id] = fl ? fl.name : ''; refresh(); } });
     } else {

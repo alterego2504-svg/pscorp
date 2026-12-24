@@ -4,7 +4,7 @@
  */
 /** Database PUSAT: master data + indeks ringkas lintas unit (cepat untuk daftar, dashboard, sinkron). */
 const SHEETS = {
-  Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt', 'address', 'phone', 'email', 'website', 'logoDoc'],
+  Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt', 'address', 'phone', 'email', 'website', 'logoDoc', 'location'],
   Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt', 'remoteBy', 'remoteName', 'remoteUntil', 'remoteToken'],
   Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked', 'actorId', 'actorName'],
   Devices: ['deviceId', 'userId', 'platform', 'fcmToken', 'updatedAt'],
@@ -21,7 +21,8 @@ const SHEETS = {
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
-    'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt'],
+    'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt',
+    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB'],
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],

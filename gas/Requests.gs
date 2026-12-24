@@ -145,6 +145,7 @@ function displayValue_(f, v) {
     f.options.forEach(function (o) { m[o.value] = o.label; });
     return Array.isArray(v) ? v.map(function (x) { return m[x] || x; }).join(', ') : (m[v] || String(v));
   }
+  if (f.type === 'location') return typeof v === 'object' ? String(v.text || '') + (v.mark ? ' (patokan: ' + v.mark + ')' : '') : String(v);
   if (typeof v === 'object') return v.name || '';
   return String(v);
 }

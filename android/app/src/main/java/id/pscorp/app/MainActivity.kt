@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.view.View
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.GeolocationPermissions
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -49,6 +50,13 @@ class MainActivity : AppCompatActivity() {
         fileCallback = null
     }
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    /** Izin lokasi untuk isian "Pakai lokasi saya" (diminta hanya saat tombol itu ditekan). */
+    private var geoPending: Pair<String, GeolocationPermissions.Callback>? = null
+    private val askGeo = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val ok = res.values.any { it }
+        geoPending?.let { (origin, cb) -> cb.invoke(origin, ok, false) }
+        geoPending = null
+    }
     private val legacyLock = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> lock.onLegacyResult(res.resultCode == Activity.RESULT_OK) }
     lateinit var lock: AppLock
 
@@ -80,6 +88,7 @@ class MainActivity : AppCompatActivity() {
             // kunci zoom (cubit/tombol) & ukuran teks tetap seperti rancangan
             setSupportZoom(false); builtInZoomControls = false; displayZoomControls = false; textZoom = 100
             javaScriptEnabled = true
+            setGeolocationEnabled(true)
             domStorageEnabled = true
             databaseEnabled = true
             cacheMode = WebSettings.LOAD_DEFAULT
@@ -100,6 +109,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         web.webChromeClient = object : WebChromeClient() {
+            override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
+                val fine = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) { callback.invoke(origin, true, false); return }
+                geoPending = origin to callback
+                askGeo.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = cb

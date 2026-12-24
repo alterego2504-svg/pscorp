@@ -9,7 +9,7 @@ function taskCard(o, opts) {
   return '<div class="task' + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '"><div class="top"><div class="ic" style="display:grid;place-items:center;width:50px;height:50px;border-radius:15px;background:var(--soft);color:var(--navy)">' + ic(soIcon(o)) + '</div>' +
     '<div class="grow b" style="font-size:17px">' + esc(o.serviceName) + '</div>' + stChip(soLate(o) ? 'Hold' : o.status, soLate(o) ? 'Terlambat' : o.status) + '</div>' +
     (o.clientName ? '<div class="b mt">' + esc(o.clientName) + '</div>' : '') +
-    '<div class="route">' + ic('pin', 'sm') + esc(o.fromArea) + ' → ' + esc(o.toArea) + '</div>' +
+    '<div class="route">' + ic('pin', 'sm') + esc(o.fromArea) + ' → ' + esc(o.toArea) + (o.est ? ' <span class="est-chip">' + GEO.km(o.est.km) + ' · ' + GEO.min(o.est.min) + '</span>' : '') + '</div>' +
     '<div class="foot">' + ic('clock', 'sm') + '<b>' + esc(o.schedTime) + ' WIB</b><span class="muted sm">' + (o.schedDate !== isoDate() ? fmtIso(o.schedDate) : '') + '</span><div class="grow"></div><span class="muted">' +
     esc(opts.who === 'requester' ? o.requesterName : (o.assigneeName || 'Belum ditugaskan')) + '</span></div>' +
     (opts.actions ? '<div class="row mt" style="flex-wrap:nowrap">' + opts.actions + '</div>' : '') + '</div>';

@@ -206,7 +206,7 @@ var PageRequest = {
         el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('route') }), el('div', null, el('div', { class: 't' }, d.jenis || '-'), el('div', { class: 's' }, d.summary || '-')))),
       ans.length ? el('details', { class: 'mt' }, el('summary', { class: 'b', style: 'cursor:pointer;color:var(--navy)' }, 'Lihat semua jawaban formulir'),
         el('dl', { class: 'kv mt', html: (d.clientAddress ? '<dt>Alamat klien</dt><dd>' + esc(d.clientAddress) + '</dd>' : '') + ans.map(function (a) {
-          return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + esc(a.display != null ? a.display : a.value) + '</dd>';
+          return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + (a.type === 'location' ? GEO.html(a.value) : esc(a.display != null ? a.display : a.value)) + '</dd>';
         }).join('') })) : null));
     // aksi
     var bar = el('div', { class: 'row' });
@@ -439,10 +439,18 @@ var PageOrder = {
     var lay = el('div', { class: 'layout2 mt' }), A = el('div'), B = el('div'); lay.append(A, B); v.append(lay);
     var li = function (icn, t, s) { return el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic(icn) }), el('div', { class: 'grow' }, el('div', { class: 't' }, t), el('div', { class: 's' }, s || ''))); };
     A.append(el('div', { class: 'card' }, el('h3', null, 'Rute pengantaran'), el('div', { class: 'list' },
-      li('pin', d.fromArea, d.fromAddr), li('flag', d.toArea, d.toAddr), li('user', d.requesterName, 'Pengaju · ' + ((comp(d.requesterCompanyId) || {}).name || '')),
+      li('pin', d.fromArea, d.fromLoc ? GEO.label(d.fromLoc) : d.fromAddr), li('flag', d.toArea, d.toLoc ? GEO.label(d.toLoc) : d.toAddr), li('user', d.requesterName, 'Pengaju · ' + ((comp(d.requesterCompanyId) || {}).name || '')),
       d.item ? li('file', d.item, 'Barang / keterangan') : null, li('clock', fmtIso(d.schedDate) + ' · ' + d.schedTime + ' WIB', 'Jadwal'),
       li('users', d.assigneeName || 'Belum ditugaskan', d.vehicleName || 'Petugas'))));
-    if ((d.answers || []).length) A.append(el('div', { class: 'card' }, el('h3', null, 'Rincian'), el('dl', { class: 'kv', html: d.answers.map(function (a) { return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + esc(a.display) + '</dd>'; }).join('') })));
+    var fL = d.fromLoc || (d.fromAddr ? { text: d.fromAddr } : null), tL = d.toLoc || (d.toAddr ? { text: d.toAddr } : null);
+    if (fL || tL || d.est) {
+      var nav = el('div', { class: 'nav-btns' });
+      if (fL) nav.append(el('button', { class: 'btn soft sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(fL)); } }, icEl('pin', 'sm'), ' Navigasi ke jemput'));
+      if (tL) nav.append(el('button', { class: 'btn soft sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(tL)); } }, icEl('flag', 'sm'), ' Navigasi ke tujuan'));
+      if (fL && tL) nav.append(el('button', { class: 'btn sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(tL, d.officeLoc && (d.officeLoc.text || GEO.has(d.officeLoc)) ? d.officeLoc : null, fL)); } }, icEl('route', 'sm'), ' Rute lengkap di Google Maps'));
+      A.append(el('div', { class: 'card' }, el('div', { html: estHtml(d.est, false) }), nav));
+    }
+    if ((d.answers || []).length) A.append(el('div', { class: 'card' }, el('h3', null, 'Rincian'), el('dl', { class: 'kv', html: d.answers.map(function (a) { return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + (a.type === 'location' ? GEO.html(a.value) : esc(a.display)) + '</dd>'; }).join('') })));
     if (can.assign) {
       var f = { assigneeId: d.assigneeId || '', vehicleId: d.vehicleId || '', schedDate: d.schedDate || isoDate(), schedTime: d.schedTime || '09:00' };
       var staff = (DB.staff || []), veh = (DB.vehicles || []).filter(function (x) { return x.status === 'aktif'; });

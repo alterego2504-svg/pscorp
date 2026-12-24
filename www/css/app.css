@@ -681,3 +681,20 @@ html.dark .lv-c.hol{background:#3a1d1d!important;border-color:#6b2a2a!important}
 .lv-c.hol{opacity:1}
 #rk .stat b{font-size:18px;white-space:nowrap}#rk .stat .b{font-size:12.5px;line-height:1.25}
 .rk-avg{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.rk-i{background:var(--bg2);border-radius:12px;padding:10px 12px}.rk-i b{display:block;font-size:19px;margin-top:2px}
+/* Isian Alamat (lokasi) & estimasi jarak */
+.loc-quick{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.loc-quick:empty{display:none}
+.loc-row{display:flex;gap:6px;align-items:stretch}.loc-row input{flex:1;min-width:0}
+.loc-sugg{border:1px solid var(--line2);border-radius:12px;margin-top:6px;overflow:hidden;background:var(--card)}
+.loc-s{display:block;width:100%;text-align:left;border:0;border-top:1px solid var(--line);background:none;padding:9px 12px;font-size:13px;cursor:pointer;color:var(--ink)}
+.loc-s:first-child{border-top:0}.loc-s.muted{color:var(--muted)}.loc-s:hover{background:var(--bg2)}
+.loc-foot{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center;margin-top:6px}
+.loc-ok{color:#15803d;font-weight:700}.maplink{color:var(--navy);font-weight:700;text-decoration:none;white-space:nowrap}
+html.dark .maplink{color:#8fb4e6}
+.est-box{margin:2px 0 12px}.est{border:1px solid var(--line2);border-radius:14px;padding:10px 12px;background:var(--bg2)}
+.est-h{font-weight:700;font-size:13px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.est-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.est-g>div{display:flex;flex-direction:column;background:var(--card);border-radius:10px;padding:8px 10px}
+.est-g b{font-size:17px}.est-g .tot{grid-column:1/-1;border:1px solid var(--navy)}
+.nav-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.est-chip{font-size:11px;font-weight:700;color:var(--navy);background:#eaf1fd;border-radius:8px;padding:1px 7px;margin-left:4px;white-space:nowrap}
+html.dark .est-chip{background:#1c2c4a;color:#9db8ea}

@@ -5,7 +5,7 @@ const COMPANY_TYPES = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit
 
 function companyOut_(c) {
   return { id: c.id, name: c.name, code: c.code, type: c.type, typeLabel: COMPANY_TYPES[c.type] || c.type, parentId: c.parentId || '', logo: c.logo || '', color: c.color || '', status: c.status || 'active',
-    address: c.address || '', phone: c.phone || '', email: c.email || '', website: c.website || '', hasLogoDoc: !!c.logoDoc };
+    address: c.address || '', phone: c.phone || '', email: c.email || '', website: c.website || '', hasLogoDoc: !!c.logoDoc, location: locClean_(c.location) };
 }
 
 /** Daftar ringkas unit untuk filter katalog & label (semua pengguna). */
@@ -56,7 +56,7 @@ function hCompanySave_(p, ctx) {
     if (ex && ex.type !== p.type && readAll_('Users').some(function (u) { return u.companyId === ex.id; })) throw err_('Jenis tidak bisa diubah karena sudah ada akun di perusahaan ini');
     const obj = { id: ex ? ex.id : uid_('c'), name: name, code: code, type: p.type, parentId: parentId, logo: p.logo === undefined && ex ? ex.logo : str_(p.logo, 45000),
       color: str_(p.color, 20), status: p.status === 'disabled' ? 'disabled' : 'active', driveFolderId: driveFolderId, sheetId: sheetId, createdAt: ex ? ex.createdAt : Date.now(),
-      address: str_(p.address, 300), phone: str_(p.phone, 60), email: str_(p.email, 120), website: str_(p.website, 120),
+      address: str_(p.address, 300), location: p.location === undefined && ex ? ex.location : JSON.stringify(locClean_(p.location) || ''), phone: str_(p.phone, 60), email: str_(p.email, 120), website: str_(p.website, 120),
       logoDoc: p.logoDoc === undefined && ex ? ex.logoDoc : (p.logo === '' ? '' : str_(p.logoDoc, 45000)) };
     if (ex && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId) &&
       (readAll_('Requests').some(function (r) { return r.ownerId === ex.id; }) || readAll_('SupportOrders').some(function (o) { return o.supportId === ex.id; }))) {

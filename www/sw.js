@@ -1,6 +1,6 @@
 /* Service worker PWA: aset UI disimpan untuk offline; saat online selalu ambil versi terbaru. API tidak di-cache. */
 const CACHE = 'pscorp-ui-__VERSION__';
-const ASSETS = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/logic.js', 'js/icons.js', 'js/core.js', 'js/pick.js', 'js/forms.js', 'js/offline.js', 'js/pages-shop.js', 'js/pages-track.js', 'js/pages-support.js', 'js/pages-admin.js', 'js/pages-info.js', 'js/qr.js', 'js/pages-leave.js', 'js/pages-inv.js', 'js/pages-event.js', 'js/main.js', 'js/app-extra.js', 'manifest.webmanifest', 'img/icon-192.png', 'img/icon-512.png', 'img/logo.png'];
+const ASSETS = ['./', 'index.html', 'css/app.css', 'js/config.js', 'js/logic.js', 'js/icons.js', 'js/core.js', 'js/pick.js', 'js/forms.js', 'js/loc.js', 'js/offline.js', 'js/pages-shop.js', 'js/pages-track.js', 'js/pages-support.js', 'js/pages-admin.js', 'js/pages-info.js', 'js/qr.js', 'js/pages-leave.js', 'js/pages-inv.js', 'js/pages-event.js', 'js/main.js', 'js/app-extra.js', 'manifest.webmanifest', 'img/icon-192.png', 'img/icon-512.png', 'img/logo.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(ASSETS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
 // Utamakan jaringan (selalu versi terbaru saat online); cache hanya cadangan saat offline.

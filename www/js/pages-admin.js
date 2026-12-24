@@ -537,6 +537,9 @@ var PageOrg = {
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama'), el('input', { value: c.name, oninput: function (e) { c.name = e.target.value; } })),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Kode singkat'), el('input', { value: c.code, maxlength: 12, oninput: function (e) { c.code = e.target.value.toUpperCase(); logoPrev.innerHTML = unitLogo(c, 'code'); } }))),
         parentWrap,
+        el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Lokasi kantor (untuk estimasi jarak layanan support)'),
+          el('div', { class: 'help' }, 'Cari di peta, tempel link Google Maps, atau pilih titik patokan terdekat. Dipakai sebagai titik berangkat (Unit Support) dan pilihan "Kantor saya" saat memesan.'),
+          locInput({ value: c.location || '', placeholder: 'Alamat kantor', onChange: function (nv) { c.location = nv || ''; } }).el),
         el('div', { class: 'row mb' }, logoPrev, el('div', { class: 'grow' },
           el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
             var fl = e.target.files[0]; if (!fl) return;

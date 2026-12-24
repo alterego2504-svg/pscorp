@@ -25,8 +25,18 @@ function orderOut_(o) {
     requesterName: o.requesterName, requesterCompanyId: o.requesterCompanyId, clientName: o.clientName, fromArea: o.fromArea,
     toArea: o.toArea, needDate: o.needDate, needTime: o.needTime, status: o.status, assigneeId: o.assigneeId,
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
-    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt
+    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt,
+    fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), officeLoc: locClean_((company_(o.supportId) || {}).location),
+    est: estOut_(o)
   };
+}
+/** Estimasi tersimpan: ruas A (kantor → jemput), ruas B (jemput → tujuan), total. */
+function estOut_(o) {
+  const n = function (x) { return x === '' || x === null || x === undefined ? null : Number(x); };
+  const a = n(o.distA), b = n(o.distB);
+  if (a === null && b === null) return null;
+  return { distA: a, durA: n(o.durA), distB: b, durB: n(o.durB),
+    km: Math.round(((a || 0) + (b || 0)) * 10) / 10, min: (n(o.durA) || 0) + (n(o.durB) || 0) };
 }
 
 function getVisibleOrder_(u, id) {
@@ -58,12 +68,18 @@ function hSupportCreate_(p, ctx) {
     Object.assign(errors, v.errors);
     if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }
     const now = Date.now();
+    // lokasi jemput & tujuan + estimasi (terkunci saat order dikirim; peta gagal → order tetap dibuat)
+    const fromLoc = locClean_(p.fromLoc) || (str_(p.fromAddr) ? { text: str_(p.fromAddr, 300) } : null);
+    const toLoc = locClean_(p.toLoc) || (str_(p.toAddr) ? { text: str_(p.toAddr, 300) } : null);
+    let est = { distA: '', durA: '', distB: '', durB: '' };
+    try { est = supportEstimate_(owner.id, fromLoc, toLoc); } catch (e) { console.warn('estimasi: ' + e.message); }
     const o = {
       id: uid_('o'), code: nextCode_(owner.code || 'SO'), serviceId: s.id, serviceName: s.name, supportId: owner.id, requesterId: u.id, requesterName: u.name,
-      requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: str_(p.fromArea, 80), fromAddr: str_(p.fromAddr, 300),
-      toArea: str_(p.toArea, 80), toAddr: str_(p.toAddr, 300), item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
+      requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: str_(p.fromArea, 80), fromAddr: fromLoc ? fromLoc.text : '',
+      toArea: str_(p.toArea, 80), toAddr: toLoc ? toLoc.text : '', item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
       answers: JSON.stringify(answersOut_(fields, v)), status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate,
-      schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now
+      schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now,
+      fromLoc: fromLoc ? JSON.stringify(fromLoc) : '', toLoc: toLoc ? JSON.stringify(toLoc) : '', distA: est.distA, durA: est.durA, distB: est.distB, durB: est.durB
     };
     withLock_(function () {
       insert_('SupportOrders', o);

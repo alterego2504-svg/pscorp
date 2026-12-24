@@ -93,7 +93,13 @@ function lgValidate_(fields, answers) {
   const errors = {};
   (fields || []).forEach(function (f) {
     if (!r.visible[f.id] || f.type === 'section' || f.type === 'info') return;
-    const v = r.values[f.id];
+    let v = r.values[f.id];
+    if (f.type === 'location') {
+      // isian "Alamat (lokasi)": { text, lat, lng, src, mark } — teks alamat wajib, titik opsional
+      if (typeof v === 'string') v = { text: v };
+      if (v && typeof v === 'object' && !String(v.text || '').trim()) v = '';
+      r.values[f.id] = v;
+    }
     if (lgEmpty_(v)) { if (f.required) errors[f.id] = 'Wajib diisi'; return; }
     const s = typeof v === 'object' ? '' : String(v);
     if (f.type === 'number') {
