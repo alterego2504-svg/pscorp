@@ -11,7 +11,7 @@ const SHEETS = {
   Categories: ['id', 'name', 'sort'],
   Services: ['id', 'ownerId', 'categoryId', 'name', 'subtitle', 'description', 'icon', 'color', 'jenisDefault', 'fields', 'requirements', 'active', 'sort', 'createdAt', 'updatedAt', 'fields2', 'fields3', 'fields4', 'photoUrl', 'videoId', 'videoSize', 'videoVer'],
   Favorites: ['userId', 'serviceId'],
-  Clients: ['id', 'companyId', 'name', 'address', 'createdAt'],
+  Clients: ['id', 'companyId', 'name', 'address', 'createdAt', 'loc'],
   Carts: ['userId', 'data', 'updatedAt'],
   Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
     'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt',
@@ -22,7 +22,7 @@ const SHEETS = {
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
     'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt',
-    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB'],
+    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB', 'stops', 'estLegs', 'optEst'],
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],
@@ -49,7 +49,7 @@ const SHEETS = {
 const UNIT_SHEETS = {
   kerja: {
     Pengajuan: ['id', 'code', 'serviceId', 'serviceName', 'companyId', 'companyName', 'clientName', 'clientAddress', 'createdBy', 'createdByName', 'jenis',
-      'summary', 'answers', 'status', 'checklist', 'checkDone', 'checkResult', 'dirApproved', 'dirApprovedBy', 'dirApprovedAt', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt'],
+      'summary', 'answers', 'status', 'checklist', 'checkDone', 'checkResult', 'dirApproved', 'dirApprovedBy', 'dirApprovedAt', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt', 'clientLoc'],
     Riwayat: ['id', 'requestId', 'at', 'by', 'byName', 'action', 'status', 'note'],
     Dokumen: ['id', 'requestIds', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt'],
     Checklist: ['id', 'requestId', 'version', 'items', 'result', 'checkerId', 'checkerName', 'letterNo', 'docId', 'createdAt', 'docxId'],

@@ -205,7 +205,7 @@ var PageRequest = {
         el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('calendar') }), el('div', null, el('div', { class: 't' }, fmtDate(d.createdAt)), el('div', { class: 's' }, 'Tanggal pengajuan · ' + (d.code || '')))),
         el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('route') }), el('div', null, el('div', { class: 't' }, d.jenis || '-'), el('div', { class: 's' }, d.summary || '-')))),
       ans.length ? el('details', { class: 'mt' }, el('summary', { class: 'b', style: 'cursor:pointer;color:var(--navy)' }, 'Lihat semua jawaban formulir'),
-        el('dl', { class: 'kv mt', html: (d.clientAddress ? '<dt>Alamat klien</dt><dd>' + esc(d.clientAddress) + '</dd>' : '') + ans.map(function (a) {
+        el('dl', { class: 'kv mt', html: (d.clientAddress ? '<dt>Alamat klien</dt><dd>' + GEO.html(d.clientLoc || d.clientAddress) + '</dd>' : '') + ans.map(function (a) {
           return a.type === 'section' ? '<div class="sec">' + esc(a.label) + '</div>' : '<dt>' + esc(a.label) + '</dt><dd>' + (a.type === 'location' ? GEO.html(a.value) : esc(a.display != null ? a.display : a.value)) + '</dd>';
         }).join('') })) : null));
     // aksi
@@ -443,7 +443,8 @@ var PageOrder = {
       d.item ? li('file', d.item, 'Barang / keterangan') : null, li('clock', fmtIso(d.schedDate) + ' · ' + d.schedTime + ' WIB', 'Jadwal'),
       li('users', d.assigneeName || 'Belum ditugaskan', d.vehicleName || 'Petugas'))));
     var fL = d.fromLoc || (d.fromAddr ? { text: d.fromAddr } : null), tL = d.toLoc || (d.toAddr ? { text: d.toAddr } : null);
-    if (fL || tL || d.est) {
+    if ((d.stops || []).length) A.append(stopsCard(d, can, act));
+    else if (fL || tL || d.est) {
       var nav = el('div', { class: 'nav-btns' });
       if (fL) nav.append(el('button', { class: 'btn soft sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(fL)); } }, icEl('pin', 'sm'), ' Navigasi ke jemput'));
       if (tL) nav.append(el('button', { class: 'btn soft sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(tL)); } }, icEl('flag', 'sm'), ' Navigasi ke tujuan'));
@@ -484,6 +485,65 @@ var PageOrder = {
   }
 };
 
+/** Order multi-titik: daftar titik (urutan pemesan), navigasi per titik, tandai selesai (urutan bebas), saran rute terpendek (info). */
+function stopsCard(d, can, act) {
+  var stops = d.stops, KIND = { jemput: 'Jemput', antar: 'Antar' };
+  var next = stops.find(function (x) { return !x.doneAt; });
+  var card = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, 'Titik (' + stops.length + ')'),
+    el('span', { class: 'xs muted' }, stops.filter(function (x) { return x.doneAt; }).length + '/' + stops.length + ' selesai')));
+  var list = el('div', { class: 'stops mt' });
+  stops.forEach(function (x, i) {
+    var row = el('div', { class: 'stop' + (x.doneAt ? ' done' : '') + (x === next ? ' next' : '') },
+      el('span', { class: 'stop-no' }, x.doneAt ? '✓' : String(i + 1)),
+      el('div', { class: 'grow', style: 'min-width:0' },
+        el('div', { class: 't' }, el('span', { class: 'st ' + (x.kind === 'jemput' ? 'st-Terjadwal' : 'st-Proses') }, KIND[x.kind] || ''), ' ', x.loc ? x.loc.text : ''),
+        x.loc && x.loc.mark ? el('div', { class: 'xs muted' }, 'Patokan: ' + x.loc.mark) : '',
+        x.name || x.phone ? el('div', { class: 'xs' }, (x.name || '') + (x.phone ? ' · ' : ''), x.phone ? el('a', { href: 'tel:' + x.phone.replace(/[^0-9+]/g, ''), class: 'maplink' }, x.phone) : '') : '',
+        x.note ? el('div', { class: 'xs muted' }, x.note) : '',
+        x.doneAt ? el('div', { class: 'xs loc-ok' }, 'Selesai ' + fmtDate(x.doneAt, true) + (x.doneBy ? ' · ' + x.doneBy : '')) : '',
+        el('div', { class: 'row', style: 'gap:6px;margin-top:6px;flex-wrap:wrap' },
+          x.loc ? el('button', { class: 'btn soft sm', type: 'button', onclick: function () { GEO.open(GEO.dirUrl(x.loc)); } }, icEl('pin', 'sm'), ' Navigasi') : '',
+          can.stop && !x.doneAt ? el('button', { class: 'btn primary sm', type: 'button', onclick: function () { stopDoneDlg(d, x, i + 1, act); } }, icEl('check', 'sm'), ' Tandai selesai') : '')));
+    list.append(row);
+  });
+  card.append(list);
+  if (d.estLegs) card.append(el('div', { class: 'mt', html: estLegsHtml(d.estLegs, false) }));
+  else card.append(el('div', { class: 'mt', html: estLegsHtml(null) }));
+  var opt = el('div', { class: 'mt' });
+  var drawOpt = function (o) {
+    opt.innerHTML = '';
+    if (o) {
+      var no = function (id) { return stops.findIndex(function (x) { return x.id === id; }) + 1; };
+      opt.append(el('div', { class: 'note', style: 'padding:10px 12px' },
+        el('div', { class: 'b' }, 'Saran rute terpendek' + (o.fromLast ? ' (dari titik terakhir selesai)' : ' (dari kantor Unit Support)')),
+        el('div', null, 'Titik ' + o.order.map(no).join(' → ') + ' · ' + GEO.km(o.km) + ' · ' + GEO.min(o.min) + (d.est ? '  (rute pemesan ' + GEO.km(d.est.km) + ')' : '')),
+        el('div', { class: 'xs muted' }, 'Hanya informasi — urutan pengerjaan tetap bebas sesuai kondisi jalan. Dihitung ' + fmtDate(o.at, true) + (o.byName ? ' oleh ' + o.byName : ''))));
+    }
+    if (can.optimize) opt.append(el('button', { class: 'btn soft sm', style: 'margin-top:8px', type: 'button', onclick: function (e) {
+      var b = e.currentTarget; busy(b, true);
+      API.call('so.act', { id: d.id, act: 'optimize' }).then(function (r) { busy(b, false); d.optEst = r.optEst; drawOpt(r.optEst); })
+        .catch(function (er) { busy(b, false); toast(er.network ? 'Butuh sinyal untuk saran rute' : er.message, 'err'); });
+    } }, icEl('route', 'sm'), o ? ' Hitung ulang saran rute' : ' Saran rute terpendek'));
+  };
+  drawOpt(d.optEst);
+  card.append(opt);
+  return card;
+}
+function stopDoneDlg(d, x, no, act) {
+  var f = { stopId: x.id, note: '', photo: '' }, prev = el('div', { class: 'xs muted' });
+  modal({ title: 'Titik ' + no + ' selesai', body: el('div', null,
+    el('p', { class: 'sm muted', style: 'margin-top:0' }, (x.kind === 'jemput' ? 'Jemput' : 'Antar') + ' · ' + (x.loc ? x.loc.text : '')),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Catatan'), el('textarea', { style: 'min-height:60px', oninput: function (e) { f.note = e.target.value; } })),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Foto bukti (opsional)'), el('input', { type: 'file', accept: 'image/*', capture: 'environment', onchange: function (e) {
+      var fl = e.target.files[0]; if (!fl) return;
+      compressImage(fl, 1280, 0.75).then(function (url) { f.photo = url.split(',')[1]; prev.textContent = 'Foto siap (' + fmtSize(f.photo.length * 0.75) + ')'; }).catch(function (er) { toast(er.message, 'err'); });
+    } }), prev)),
+    actions: [{ label: 'Batal' }, { label: 'Tandai selesai', cls: 'primary', onClick: function (c) {
+      c();
+      var left = d.stops.filter(function (y) { return !y.doneAt && y.id !== x.id; }).length;
+      act('stop', f, { stage: left ? 'Titik ' + no + ' selesai' : 'Selesai diantar', status: left ? 'Berjalan' : 'Selesai' }, left ? 'Titik ' + no + ' selesai' : 'Semua titik selesai');
+    } }] });
+}
 function progressDlg(d, act) {
   var stages = d.stages || ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'];
   var f = { stage: stages[Math.min(stages.indexOf(d.stage) + 1, stages.length - 1)] || stages[0], note: '', photo: '' };

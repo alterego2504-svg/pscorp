@@ -27,7 +27,7 @@ function orderOut_(o) {
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
     stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt,
     fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), officeLoc: locClean_((company_(o.supportId) || {}).location),
-    est: estOut_(o)
+    est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: parseJson_(o.optEst, null)
   };
 }
 /** Estimasi tersimpan: ruas A (kantor → jemput), ruas B (jemput → tujuan), total. */
@@ -69,17 +69,31 @@ function hSupportCreate_(p, ctx) {
     if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }
     const now = Date.now();
     // lokasi jemput & tujuan + estimasi (terkunci saat order dikirim; peta gagal → order tetap dibuat)
-    const fromLoc = locClean_(p.fromLoc) || (str_(p.fromAddr) ? { text: str_(p.fromAddr, 300) } : null);
-    const toLoc = locClean_(p.toLoc) || (str_(p.toAddr) ? { text: str_(p.toAddr, 300) } : null);
-    let est = { distA: '', durA: '', distB: '', durB: '' };
-    try { est = supportEstimate_(owner.id, fromLoc, toLoc); } catch (e) { console.warn('estimasi: ' + e.message); }
+    // multi-titik (2–5 titik berurutan sesuai isian pemesan) atau order biasa (1 jemput + 1 tujuan)
+    const stops = stopsClean_(p.stops);
+    if (Array.isArray(p.stops) && p.stops.length && stops.length < 2) { const e = err_('Isi minimal 2 titik alamat', 'VALIDATION'); e.data = { errors: { stops: 'Minimal 2 titik' } }; throw e; }
+    const fromLoc = stops.length ? stops[0].loc : locClean_(p.fromLoc) || (str_(p.fromAddr) ? { text: str_(p.fromAddr, 300) } : null);
+    const toLoc = stops.length ? stops[stops.length - 1].loc : locClean_(p.toLoc) || (str_(p.toAddr) ? { text: str_(p.toAddr, 300) } : null);
+    let est = { distA: '', durA: '', distB: '', durB: '' }, legs = null;
+    try {
+      if (stops.length) {
+        const m = stopsEstimate_(owner.id, stops);
+        if (m && m.legs.length) {
+          legs = m.legs;
+          const first = m.fromOffice ? m.legs[0] : null, rest = m.fromOffice ? m.legs.slice(1) : m.legs;
+          if (first) { est.distA = first.km; est.durA = first.min; }
+          est.distB = Math.round(rest.reduce(function (a, l) { return a + l.km; }, 0) * 10) / 10; est.durB = rest.reduce(function (a, l) { return a + l.min; }, 0);
+        }
+      } else est = supportEstimate_(owner.id, fromLoc, toLoc);
+    } catch (e) { console.warn('estimasi: ' + e.message); }
     const o = {
       id: uid_('o'), code: nextCode_(owner.code || 'SO'), serviceId: s.id, serviceName: s.name, supportId: owner.id, requesterId: u.id, requesterName: u.name,
       requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: str_(p.fromArea, 80), fromAddr: fromLoc ? fromLoc.text : '',
       toArea: str_(p.toArea, 80), toAddr: toLoc ? toLoc.text : '', item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
       answers: JSON.stringify(answersOut_(fields, v)), status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate,
       schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now,
-      fromLoc: fromLoc ? JSON.stringify(fromLoc) : '', toLoc: toLoc ? JSON.stringify(toLoc) : '', distA: est.distA, durA: est.durA, distB: est.distB, durB: est.durB
+      fromLoc: fromLoc ? JSON.stringify(fromLoc) : '', toLoc: toLoc ? JSON.stringify(toLoc) : '', distA: est.distA, durA: est.durA, distB: est.distB, durB: est.durB,
+      stops: stops.length ? JSON.stringify(stops) : '', estLegs: legs ? JSON.stringify(legs) : '', optEst: ''
     };
     withLock_(function () {
       insert_('SupportOrders', o);
@@ -107,8 +121,10 @@ function hSupportGet_(p, ctx) {
       assign: adm && (o.status === SO.WAIT || o.status === SO.SCHED),
       cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),
       start: mine && o.status === SO.SCHED,
-      progress: mine && o.status === SO.RUN,
-      transfer: (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN)
+      progress: mine && o.status === SO.RUN && !parseJson_(o.stops, []).length,
+      transfer: (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN),
+      stop: mine && o.status === SO.RUN,
+      optimize: (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
     }
   });
 }
@@ -156,12 +172,41 @@ function hSupportAct_(p, ctx) {
           break;
         case 'progress': {
           need(mine && o.status === SO.RUN);
+          if (parseJson_(o.stops, []).length) throw err_('Order multi-titik: tandai selesai per titik', 'VALIDATION');
           if (SO_STAGES.indexOf(p.stage) < 0) throw err_('Tahap tidak valid', 'VALIDATION');
           const photoId = p.photo ? savePhoto_(p.photo, 'bukti_' + o.code + '_' + Date.now() + '.jpg', o.id, o.supportId) : '';
           o.stage = p.stage;
           if (p.stage === SO_STAGES[SO_STAGES.length - 1]) o.status = SO.DONE;
           addSoLog_(o, u, p.stage, note, photoId);
           notice.push([[o.requesterId].concat(o.status === SO.DONE ? supportAdmins_(o.supportId) : []), o.status === SO.DONE ? 'Pesanan selesai' : 'Progres: ' + p.stage, o.serviceName + ' · ' + o.code, 'so/' + o.id]);
+          break;
+        }
+        case 'stop': {
+          // tandai satu titik selesai (urutan bebas); semua titik selesai → order Selesai
+          need(mine && o.status === SO.RUN, 'Hanya petugas yang ditugaskan, saat tugas berjalan');
+          const stops = parseJson_(o.stops, []);
+          const st = stops.find(function (x) { return x.id === p.stopId; });
+          if (!st) throw err_('Titik tidak ditemukan');
+          if (st.doneAt) throw err_('Titik ini sudah ditandai selesai');
+          st.photoId = p.photo ? savePhoto_(p.photo, 'bukti_' + o.code + '_' + st.id + '_' + Date.now() + '.jpg', o.id, o.supportId) : '';
+          st.doneAt = Date.now(); st.doneBy = u.name;
+          o.stops = JSON.stringify(stops);
+          const no = stops.indexOf(st) + 1, left = stops.filter(function (x) { return !x.doneAt; }).length;
+          o.stage = left ? 'Titik ' + no + ' selesai' : SO_STAGES[SO_STAGES.length - 1];
+          if (!left) o.status = SO.DONE;
+          addSoLog_(o, u, 'Titik ' + no + ' selesai: ' + (STOP_KINDS[st.kind] || '') + ' · ' + ((st.loc && st.loc.text) || ''), note, st.photoId);
+          notice.push([[o.requesterId].concat(o.status === SO.DONE ? supportAdmins_(o.supportId) : []), o.status === SO.DONE ? 'Pesanan selesai' : 'Progres: titik ' + no + ' selesai', o.serviceName + ' · ' + o.code + (left ? ' · sisa ' + left + ' titik' : ''), 'so/' + o.id]);
+          break;
+        }
+        case 'optimize': {
+          // saran rute terpendek (informasi saja; tidak mengubah urutan pemesan, tidak mengunci pekerjaan)
+          need((adm || u.role === 'team_us' && o.supportId === u.companyId) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0, 'Saran rute hanya untuk Unit Support');
+          const stops = parseJson_(o.stops, []);
+          const done = stops.filter(function (x) { return x.doneAt; }).sort(function (a, b) { return Number(b.doneAt) - Number(a.doneAt); })[0];
+          let best = null;
+          try { best = stopsOptimize_(o.supportId, stops, done ? done.loc : null); } catch (e) { throw geoErr_(e); }
+          if (!best) throw err_('Saran rute butuh minimal 2 titik tersisa yang punya titik lokasi', 'VALIDATION');
+          o.optEst = JSON.stringify(Object.assign(best, { at: Date.now(), byName: u.name, fromLast: !!done }));
           break;
         }
         case 'transfer': {

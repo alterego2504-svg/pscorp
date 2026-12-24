@@ -241,17 +241,21 @@ function hFavoriteToggle_(p, ctx) {
 /* ---------- Klien (milik Unit Usaha pengaju) ---------- */
 function clientsOf_(companyId) {
   return readAll_('Clients').filter(function (c) { return c.companyId === companyId; })
-    .map(function (c) { return { id: c.id, name: c.name, address: c.address }; });
+    .map(function (c) { return { id: c.id, name: c.name, address: c.address, loc: locClean_(c.loc) }; });
 }
 
-function upsertClient_(companyId, name, address) {
+function upsertClient_(companyId, name, address, loc) {
   const key = String(name).trim().toLowerCase();
+  const l = locClean_(loc), ls = l ? JSON.stringify(l) : '';
   const ex = readAll_('Clients').find(function (c) { return c.companyId === companyId && String(c.name).trim().toLowerCase() === key; });
   if (ex) {
-    if (address && address !== ex.address) { ex.address = address; update_('Clients', ex); }
+    let ch = false;
+    if (address && address !== ex.address) { ex.address = address; ch = true; }
+    if (l && ls !== String(ex.loc || '')) { ex.loc = ls; ch = true; }         // titik lokasi klien diingat untuk pengajuan berikutnya
+    if (ch) update_('Clients', ex);
     return ex;
   }
-  const obj = { id: uid_('k'), companyId: companyId, name: name, address: address || '', createdAt: Date.now() };
+  const obj = { id: uid_('k'), companyId: companyId, name: name, address: address || '', createdAt: Date.now(), loc: ls };
   insert_('Clients', obj);
   return obj;
 }

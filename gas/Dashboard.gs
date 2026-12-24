@@ -48,7 +48,7 @@ function dashData_(p, u) {
       rows: orders.sort(function (a, b) { return b.createdAt - a.createdAt; }).map(function (o) {
         return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: o.fromArea + ' → ' + o.toArea, status: o.status,
           assigneeName: o.assigneeName, requesterName: o.requesterName, date: o.schedDate, createdAt: o.createdAt,
-          fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o) };
+          fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o), stops: parseJson_(o.stops, []), optEst: parseJson_(o.optEst, null) };
       }) };
   }
   return out;
@@ -129,12 +129,14 @@ function hExport_(p, ctx) {
     const d = dashData_(p, u);
     if (!d.so) throw err_('Tidak ada data untuk diekspor');
     const rows = [['Kode', 'Tanggal', 'Layanan', 'Klien', 'Rute', 'Pemesan', 'Petugas', 'Status', 'Alamat jemput', 'Patokan jemput', 'Alamat tujuan', 'Patokan tujuan',
-      'Km kantor → jemput', 'Km jemput → tujuan', 'Total km (perkiraan)', 'Perkiraan tempuh (menit)']];
+      'Km kantor → jemput', 'Km jemput → tujuan', 'Total km (perkiraan)', 'Perkiraan tempuh (menit)', 'Jumlah titik', 'Urutan titik pemesan', 'Saran rute terpendek (info)', 'Km saran rute']];
     const e0 = function (x) { return x === null || x === undefined ? '' : x; };
     d.so.rows.forEach(function (o) {
       const f = o.fromLoc || {}, t = o.toLoc || {}, e = o.est || {};
       rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, o.status, f.text || '', f.mark || '', t.text || '', t.mark || '',
-        e0(e.distA), e0(e.distB), o.est ? e.km : '', o.est ? e.min : '']);
+        e0(e.distA), e0(e.distB), o.est ? e.km : '', o.est ? e.min : '', o.stops.length || '',
+        o.stops.map(function (x, i) { return (i + 1) + '. ' + (STOP_KINDS[x.kind] || '') + ' ' + ((x.loc && x.loc.text) || ''); }).join(' | '),
+        o.optEst ? o.optEst.order.map(function (id) { return o.stops.findIndex(function (x) { return x.id === id; }) + 1; }).join(' → ') : '', o.optEst ? o.optEst.km : '']);
     });
     return xlsx_('Rekap-Support-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx', [{ name: 'Rekapitulasi', rows: rows }]);
   }

@@ -200,13 +200,14 @@ function hCheckout_(p, ctx) {
     const maxBytes = Number(getSettings_().uploadMaxMB || 200) * 1048576;
     return withLock_(function () {
       const now = Date.now();
-      const client = upsertClient_(u.companyId, clientName, str_(p.client.address, 300));
+      const cLoc = locClean_(p.client.loc);
+      const client = upsertClient_(u.companyId, clientName, (cLoc && cLoc.text) || str_(p.client.address, 300), cLoc);
       const created = prepared.map(function (x, idx) {
         const checklist = lgRequirements_(parseJson_(x.s.requirements, []), x.fields, x.v.values)
           .map(function (q) { return { id: q.id, label: q.label, status: '', note: '' }; });
         const r = {
           id: uid_('r'), code: nextCode_('PS'), serviceId: x.s.id, serviceName: x.s.name, ownerId: x.s.ownerId, companyId: u.companyId,
-          approverId: approverCompanyId_(u.companyId), clientId: client.id, clientName: client.name, clientAddress: client.address,
+          approverId: approverCompanyId_(u.companyId), clientId: client.id, clientName: client.name, clientAddress: client.address, clientLoc: cLoc ? JSON.stringify(cLoc) : (client.loc || ''),
           createdBy: u.id, createdByName: u.name, jenis: cycle ? cycle.name : str_(x.it.jenis || x.s.jenisDefault || 'Pengajuan baru', 60),
           answers: JSON.stringify(answersOut_(x.fields, x.v)), summary: summaryOf_(x.fields, x.v.values), status: ST.BERKAS,
           checklist: JSON.stringify(checklist), checkDone: false, checkResult: '', dirApproved: false, dirApprovedBy: '', dirApprovedAt: '',
@@ -295,7 +296,7 @@ function hRequestGet_(p, ctx) {
   const prevCycle = r.cycleOf ? findBy_('Cycles', 'id', r.cycleOf) : null;
   const closed = [ST.TOLAK, ST.BATAL, ST.NONAKTIF].indexOf(r.status) >= 0;
   return Object.assign(requestOut_(r), {
-    clientAddress: d.clientAddress, companyName: d.companyName, dirApprovedBy: d.dirApprovedBy, dirApprovedAt: d.dirApprovedAt,
+    clientAddress: d.clientAddress, clientLoc: locClean_(d.clientLoc) || (d.clientAddress ? { text: d.clientAddress } : null), companyName: d.companyName, dirApprovedBy: d.dirApprovedBy, dirApprovedAt: d.dirApprovedAt,
     answers: parseJson_(d.answers, []), checklist: parseJson_(d.checklist, []),
     history: uRead_(r.ownerId, 'Riwayat').filter(function (h) { return h.requestId === r.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); })
       .map(function (h) { return { at: h.at, byName: h.byName, action: h.action, status: h.status, note: h.note }; }),

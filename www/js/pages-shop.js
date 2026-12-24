@@ -222,8 +222,11 @@ var PageService = {
     if (s.kind !== 'support') {
       var dl = el('datalist', { id: 'clientList' }, (DB.clients || []).map(function (k) { return el('option', { value: k.name }); }));
       var nameIn = el('input', { value: client.name || '', list: 'clientList', placeholder: 'Nama perusahaan klien', disabled: !!cycle || !orderable,
-        oninput: function (e) { client.name = e.target.value; var k = (DB.clients || []).find(function (x) { return x.name === client.name; }); if (k && !client.address) { client.address = k.address; addrIn.value = k.address; } } });
-      var addrIn = el('input', { value: client.address || '', placeholder: 'Alamat', disabled: !orderable, oninput: function (e) { client.address = e.target.value; } });
+        oninput: function (e) { client.name = e.target.value; var k = (DB.clients || []).find(function (x) { return x.name === client.name; }); if (k && !client.address) { var kl = k.loc || (k.address ? { text: k.address } : ''); client.address = k.address || ''; client.loc = kl; addrLi.set(kl); } } });
+      // alamat klien = isian lokasi (ketik manual / cari di peta / link / patokan); titiknya diingat di data klien
+      var addrLi = locInput({ value: client.loc || client.address || '', placeholder: 'Alamat perusahaan klien', onChange: function (nv) { client.loc = nv || ''; client.address = nv ? nv.text : ''; } });
+      if (!orderable) $$('input,button', addrLi.el).forEach(function (x) { x.disabled = true; });
+      var addrIn = addrLi.el;
       right.append(el('div', { class: 'card' }, el('h3', null, 'Identitas perusahaan'), dl,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama perusahaan klien', el('span', { class: 'req' }, ' *')), nameIn),
         el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Alamat'), addrIn)));
@@ -231,9 +234,11 @@ var PageService = {
       var today = isoDate();
       /* alamat jemput & tujuan (isian lokasi) + estimasi jarak yang berubah selama mengisi, terkunci saat dikirim */
       var estBox = el('div', { class: 'est-box' }), estKey = '', estT;
+      var multi = { on: false, stops: [] }, stopsBox = el('div', { hidden: true }), simpleBox = el('div');
       var est = function () {
         clearTimeout(estT);
         estT = setTimeout(function () {
+          if (multi.on) return estMulti();
           var office = (comp(s.ownerId) || {}).location, f = route.fromLoc, t = route.toLoc;
           var n = [office, f, t].filter(GEO.has).length;
           if (n < 2 || !GEO.has(f)) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila alamat jemput & tujuan punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
@@ -249,6 +254,54 @@ var PageService = {
       var fromL = locInput({ quick: true, placeholder: 'Alamat jemput', onChange: function (nv) { route.fromLoc = nv || ''; est(); } });
       var toL = locInput({ quick: true, placeholder: 'Alamat tujuan (mis. alamat klien)', onChange: function (nv) { route.toLoc = nv || ''; est(); } });
       var locFld = function (label, li) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label), li.el); };
+      /* ---- multi-titik: maks. 5 titik, urutan sesuai isian pemesan ---- */
+      function estMulti() {
+        var st = multi.stops, office = (comp(s.ownerId) || {}).location;
+        if (st.length < 2 || !st.every(function (x) { return x.loc && GEO.has(x.loc); })) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi seluruh perjalanan muncul bila semua titik punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
+        var key = 'm|' + GEO.q(office) + '|' + st.map(function (x) { return GEO.q(x.loc); }).join('|');
+        if (key === estKey) return;
+        estKey = key; estBox.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
+        API.call('geo.estimate', { supportId: s.ownerId, stops: st.map(function (x) { return { kind: x.kind, loc: x.loc }; }) }).then(function (e) {
+          if (key === estKey) estBox.innerHTML = estLegsHtml(e.legs, true);
+        }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
+      }
+      function drawStops() {
+        stopsBox.innerHTML = '';
+        multi.stops.forEach(function (x, i) {
+          var li = locInput({ quick: true, value: x.loc, placeholder: 'Alamat titik ' + (i + 1), onChange: function (nv) { x.loc = nv || ''; est(); } });
+          var kinds = el('div', { class: 'row', style: 'gap:6px' }, [['jemput', 'Jemput'], ['antar', 'Antar']].map(function (k) {
+            return el('button', { type: 'button', class: 'chip' + (x.kind === k[0] ? ' on' : ''), onclick: function () { x.kind = k[0]; drawStops(); } }, k[1]);
+          }));
+          var mv = function (d) { var j = i + d; if (j < 0 || j >= multi.stops.length) return; var t = multi.stops[i]; multi.stops[i] = multi.stops[j]; multi.stops[j] = t; drawStops(); est(); };
+          stopsBox.append(el('div', { class: 'stop-card' },
+            el('div', { class: 'between' }, el('div', { class: 'row', style: 'gap:8px' }, el('span', { class: 'stop-no' }, String(i + 1)), kinds),
+              el('div', { class: 'row', style: 'gap:2px' },
+                el('button', { type: 'button', class: 'iconbtn', title: 'Naik', html: ic('up', 'sm'), disabled: i === 0, onclick: function () { mv(-1); } }),
+                el('button', { type: 'button', class: 'iconbtn', title: 'Turun', html: ic('down', 'sm'), disabled: i === multi.stops.length - 1, onclick: function () { mv(1); } }),
+                el('button', { type: 'button', class: 'iconbtn danger', title: 'Hapus titik', html: ic('trash', 'sm'), disabled: multi.stops.length <= 2, onclick: function () { multi.stops.splice(i, 1); drawStops(); est(); } }))),
+            li.el,
+            el('div', { class: 'grid2', style: 'margin-top:8px' },
+              el('input', { placeholder: 'Nama kontak', value: x.name, oninput: function (e) { x.name = e.target.value; } }),
+              el('input', { placeholder: 'Telepon', inputmode: 'tel', value: x.phone, oninput: function (e) { x.phone = e.target.value; } })),
+            el('input', { placeholder: 'Catatan titik (opsional)', value: x.note, style: 'margin-top:8px', oninput: function (e) { x.note = e.target.value; } })));
+        });
+        stopsBox.append(el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
+          multi.stops.length < 5 ? el('button', { type: 'button', class: 'btn soft sm', onclick: function () { multi.stops.push({ kind: 'antar', loc: '', name: '', phone: '', note: '' }); drawStops(); est(); } }, icEl('plus', 'sm'), ' Tambah titik (' + multi.stops.length + '/5)') : el('span', { class: 'xs muted' }, 'Maksimal 5 titik'),
+          el('button', { type: 'button', class: 'linkbtn xs', onclick: function () { setMulti(false); } }, 'Kembali ke 1 jemput & 1 tujuan')));
+      }
+      function setMulti(on) {
+        multi.on = on;
+        if (on) {
+          multi.stops = [{ kind: 'jemput', loc: route.fromLoc || '', name: '', phone: '', note: '' }, { kind: 'antar', loc: route.toLoc || '', name: '', phone: '', note: '' }, { kind: 'antar', loc: '', name: '', phone: '', note: '' }];
+          drawStops();
+        } else {
+          var st = multi.stops; fromL.set(st[0] && st[0].loc || ''); toL.set(st.length > 1 && st[st.length - 1].loc || '');
+        }
+        stopsBox.hidden = !on; simpleBox.hidden = on; addStopBtn.hidden = on;
+        estKey = ''; est();
+      }
+      var addStopBtn = el('button', { type: 'button', class: 'btn soft sm', style: 'margin:-4px 0 10px', onclick: function () { setMulti(true); } }, icEl('plus', 'sm'), ' Tambah titik (lebih dari 1 alamat)');
+      route._multi = multi;
       est();
       var rf = function (k, label, type, req, ph) {
         return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, req ? el('span', { class: 'req' }, ' *') : null),
@@ -256,9 +309,10 @@ var PageService = {
       };
       right.append(el('div', { class: 'card' }, el('h3', null, 'Rute & jadwal'),
         el('div', { class: 'grid2' }, rf('fromArea', 'Area jemput', 'text', true, 'mis. Sudirman'), rf('toArea', 'Area tujuan', 'text', true, 'mis. Gatot Subroto')),
-        locFld('Alamat jemput', fromL), locFld('Alamat tujuan', toL), estBox,
+        simpleBox, addStopBtn, stopsBox, estBox,
         el('div', { class: 'grid2' }, rf('needDate', 'Tanggal', 'date', true), rf('needTime', 'Jam', 'time', true)),
         rf('item', 'Barang / keterangan', 'text', false, 'mis. Dokumen sertifikasi, 1 amplop'), rf('clientName', 'Klien terkait (opsional)')));
+      simpleBox.append(locFld('Alamat jemput', fromL), locFld('Alamat tujuan', toL));
       if (orderable) fromL.useMine();   // lazimnya dijemput di kantor pemesan; bisa diganti
     }
     var formWrap = el('div', { class: 'mt' });
@@ -271,7 +325,7 @@ var PageService = {
       API.call('req.get', { id: cycle.requestId }).then(function (d) {
         var init = {};
         (d.answers || []).forEach(function (a) { if (a.type !== 'section' && a.type !== 'file') init[a.id] = a.value; });
-        client.address = d.clientAddress || ''; if (addrIn) addrIn.value = client.address;
+        client.address = d.clientAddress || ''; client.loc = d.clientLoc || ''; if (typeof addrLi !== 'undefined' && addrLi) addrLi.set(client.loc || client.address);
         form = renderForm(s.fields || [], formWrap, { cards: true, firstTitle: 'Rincian layanan', initial: init, onChange: updateReqs, uid: s.id });
         updateReqs(form.values());
       }).catch(function () {});
@@ -294,14 +348,23 @@ var PageService = {
         $$('.emsg[data-k]', v).forEach(function (m) { m.textContent = miss.indexOf(m.dataset.k) >= 0 ? 'Wajib diisi' : ''; });
         if (miss.length) return toast('Lengkapi rute dan jadwal', 'err');
         var ans = check(); if (!ans) return;
+        var mul = route._multi;
+        if (mul && mul.on) {
+          var stp = mul.stops.filter(function (x) { return x.loc && x.loc.text; });
+          if (stp.length < 2) return toast('Isi minimal 2 titik alamat', 'err');
+          route.stops = stp.map(function (x) { return { kind: x.kind, loc: x.loc, name: x.name, phone: x.phone, note: x.note }; });
+          route.fromLoc = stp[0].loc; route.toLoc = stp[stp.length - 1].loc;
+        } else delete route.stops;
+        route.fromAddr = route.fromLoc ? route.fromLoc.text : ''; route.toAddr = route.toLoc ? route.toLoc.text : '';
+        var payload = {};
+        Object.keys(route).forEach(function (k) { if (k !== '_multi') payload[k] = route[k]; });
         var tmp = 'tmp_' + Date.now();
         DB.orders[tmp] = Object.assign({ id: tmp, code: '…', serviceId: s.id, serviceName: s.name, supportId: s.ownerId, requesterId: DB.me.id, requesterName: DB.me.name,
-          status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, route);
+          status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, payload);
         changed('orders');
         toast(navigator.onLine ? 'Pesanan dikirim' : 'Pesanan disimpan di perangkat — terkirim otomatis saat ada sinyal', 'ok');
         Router.go('track/support');
-        route.fromAddr = route.fromLoc ? route.fromLoc.text : ''; route.toAddr = route.toLoc ? route.toLoc.text : '';
-        Outbox.push('so.create', Object.assign({ serviceId: s.id, answers: ans }, route), 'Pesan ' + s.name, function () { delete DB.orders[tmp]; changed(); }, { tmp: { orders: [tmp] } })
+        Outbox.push('so.create', Object.assign({ serviceId: s.id, answers: ans }, payload), 'Pesan ' + s.name, function () { delete DB.orders[tmp]; changed(); }, { tmp: { orders: [tmp] } })
           .then(function (o) { delete DB.orders[tmp]; DB.orders[o.id] = o; changed('orders'); })
           .catch(function (e) { toast('Pesanan gagal: ' + e.message, 'err'); });
       } }));
@@ -333,7 +396,7 @@ function summaryOf(s, ans) {
 function addToCart(s, client, ans, jenis, editItem) {
   var cart = Cart.get();
   var go = function () {
-    cart.client = { name: client.name, address: client.address || '' };
+    cart.client = { name: client.name, address: client.address || '', loc: client.loc || '' };
     if (editItem) Object.assign(editItem, { answers: ans, summary: summaryOf(s, ans) });
     else cart.items.push({ key: 'k' + Date.now().toString(36), serviceId: s.id, jenis: jenis, answers: ans, summary: summaryOf(s, ans), checked: true });
     Cart.save(); return true;
@@ -440,14 +503,15 @@ var PageCart = {
     colB.append(el('div', { class: 'card' }, el('h3', null, 'Tinjau pengajuan'),
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama perusahaan klien', el('span', { class: 'req' }, ' *')),
         el('input', { value: client.name || '', disabled: locked, oninput: function (e) { client.name = e.target.value; if (!direct) { Cart.dirty = true; saveDb(); } } })),
-      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('input', { value: client.address || '', oninput: function (e) { client.address = e.target.value; if (!direct) { Cart.dirty = true; saveDb(); } } })),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), locInput({ value: client.loc || client.address || '', placeholder: 'Alamat perusahaan klien',
+        onChange: function (nv) { client.loc = nv || ''; client.address = nv ? nv.text : ''; if (!direct) { Cart.dirty = true; saveDb(); } } }).el),
       el('div', { class: 'muted sm' }, selected.length + ' layanan akan diajukan · ' + (docs.length + ups.length) + ' dokumen' + (ups.length ? ' (' + ups.length + ' masih di antrean unggah — checkout tetap bisa, dokumen menyusul otomatis)' : '')),
       el('button', { class: 'btn primary block mt', type: 'button', html: ic('check', 'sm') + ' Checkout', onclick: function () { submit(); } })));
     function submit() {
       if (!String(client.name || '').trim()) return toast('Nama perusahaan klien wajib diisi', 'err');
       if (!selected.length) return toast('Pilih minimal satu layanan', 'err');
       var keys = selected.map(function (i) { return i.key; });
-      var payload = { client: { name: client.name.trim(), address: client.address || '' }, direct: true, cycleId: src.cycleId || '',
+      var payload = { client: { name: client.name.trim(), address: client.address || '', loc: client.loc || '' }, direct: true, cycleId: src.cycleId || '',
         items: selected.map(function (i) { return { key: i.key, serviceId: i.serviceId, jenis: i.jenis, answers: i.answers }; }),
         docs: docMap.filter(function (m) { return docs.some(function (d) { return d.id === m.docId; }) || ups.some(function (u) { return u.opId === m.docId; }); }).map(function (m) { return { docId: m.docId, keys: (m.keys || []).filter(function (k) { return keys.indexOf(k) >= 0; }) }; }) };
       // optimistic: tampil langsung di Tracking
@@ -550,4 +614,14 @@ function estHtml(e, live) {
     '<div><span class="xs muted">Jemput → tujuan</span><b>' + GEO.km(b) + '</b><span class="xs muted">' + (b == null ? '' : GEO.min(e.durB)) + '</span></div>' +
     '<div class="tot"><span class="xs muted">Total (tanpa kepulangan)</span><b>' + GEO.km(km) + '</b><span class="xs muted">' + GEO.min(min) + '</span></div>' +
     '</div><div class="xs muted" style="margin-top:6px">Perkiraan rute mobil tanpa memperhitungkan macet.</div></div>';
+}
+
+/** Estimasi seluruh perjalanan multi-titik (per ruas + total, tanpa kepulangan). */
+function estLegsHtml(legs, live) {
+  if (!legs || !legs.length) return '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak tidak tersedia (ada titik tanpa titik lokasi).</div>';
+  var km = Math.round(legs.reduce(function (a, l) { return a + Number(l.km || 0); }, 0) * 10) / 10, min = legs.reduce(function (a, l) { return a + Number(l.min || 0); }, 0);
+  return '<div class="est"><div class="est-h">' + ic('route', 'sm') + ' Estimasi seluruh perjalanan' + (live ? ' <span class="xs muted">(terkunci saat dikirim)</span>' : '') + '</div>' +
+    '<div class="legs">' + legs.map(function (l) { return '<div class="leg"><span>' + esc(l.from) + ' → ' + esc(l.to) + '</span><b>' + GEO.km(l.km) + '</b><span class="xs muted">' + GEO.min(l.min) + '</span></div>'; }).join('') +
+    '<div class="leg tot"><span>Total (tanpa kepulangan)</span><b>' + GEO.km(km) + '</b><span class="xs muted">' + GEO.min(min) + '</span></div></div>' +
+    '<div class="xs muted" style="margin-top:6px">Perkiraan rute mobil sesuai urutan titik, tanpa memperhitungkan macet.</div></div>';
 }

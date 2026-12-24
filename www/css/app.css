@@ -698,3 +698,12 @@ html.dark .maplink{color:#8fb4e6}
 .nav-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .est-chip{font-size:11px;font-weight:700;color:var(--navy);background:#eaf1fd;border-radius:8px;padding:1px 7px;margin-left:4px;white-space:nowrap}
 html.dark .est-chip{background:#1c2c4a;color:#9db8ea}
+/* Multi-titik */
+.stop-card{border:1px solid var(--line2);border-radius:14px;padding:10px 12px;margin-bottom:10px;background:var(--bg2)}
+.stop-card .loc{margin-top:8px}
+.stop-no{display:inline-grid;place-items:center;min-width:26px;height:26px;border-radius:50%;background:var(--navy);color:#fff;font-weight:800;font-size:13px;flex:none}
+.stops .stop{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line)}.stops .stop:first-child{border-top:0}
+.stops .stop.done .stop-no{background:#15803d}.stops .stop.next .stop-no{box-shadow:0 0 0 3px rgba(29,78,137,.2)}
+.stops .stop .t{font-weight:700;font-size:13.5px}
+.legs .leg{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
+.legs .leg:first-child{border-top:0}.legs .leg b{font-size:14px}.legs .leg.tot{border-top:1px solid var(--navy);font-weight:700}

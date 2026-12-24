@@ -130,5 +130,60 @@ function supportEstimate_(supportId, from, to) {
   return out;
 }
 function hGeoEstimate_(p) {
-  try { return supportEstimate_(str_(p.supportId, 40), locClean_(p.from), locClean_(p.to)); } catch (e) { throw geoErr_(e); }
+  try {
+    if (Array.isArray(p.stops)) { const m = stopsEstimate_(str_(p.supportId, 40), stopsClean_(p.stops)); return { legs: m ? m.legs : null }; }
+    return supportEstimate_(str_(p.supportId, 40), locClean_(p.from), locClean_(p.to));
+  } catch (e) { throw geoErr_(e); }
+}
+
+/* ================= Multi-titik (maks. 5 titik per order) ================= */
+const STOP_KINDS = { jemput: 'Jemput', antar: 'Antar' };
+function stopsClean_(list) {
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 5).map(function (x, i) {
+    const loc = locClean_(x && x.loc);
+    return { id: str_(x && x.id, 20) || ('t' + (i + 1)), kind: STOP_KINDS[x && x.kind] ? x.kind : (i === 0 ? 'jemput' : 'antar'), loc: loc,
+      name: str_(x && x.name, 100), phone: str_(x && x.phone, 40), note: str_(x && x.note, 300), doneAt: '', doneBy: '', photoId: '' };
+  }).filter(function (x) { return x.loc && x.loc.text; });
+}
+/** Estimasi seluruh perjalanan: kantor Unit Support → titik 1 → … → titik terakhir (tanpa kepulangan). Semua titik wajib punya titik lokasi. */
+function stopsEstimate_(supportId, stops) {
+  if (!stops.length || !stops.every(function (x) { return locHasPt_(x.loc); })) return null;
+  const office = locClean_((company_(supportId) || {}).location);
+  const pts = (locHasPt_(office) ? [office] : []).concat(stops.map(function (x) { return x.loc; }));
+  if (pts.length < 2) return null;
+  const r = geoRoute_(pts);
+  const legs = ((r && r.legs) || []).map(function (l, i) {
+    const fromLbl = locHasPt_(office) ? (i === 0 ? 'Kantor Unit Support' : 'Titik ' + i) : 'Titik ' + (i + 1);
+    const toLbl = 'Titik ' + (locHasPt_(office) ? i + 1 : i + 2);
+    return { from: fromLbl, to: toLbl, km: l.km, min: l.min };
+  });
+  return { legs: legs, fromOffice: locHasPt_(office) };
+}
+/** Saran urutan terpendek untuk titik yang belum selesai (info saja, tidak mengubah urutan pemesan). */
+function stopsOptimize_(supportId, stops, start) {
+  const todo = stops.filter(function (x) { return !x.doneAt && locHasPt_(x.loc); });
+  if (todo.length < 2) return null;
+  const origin = locHasPt_(start) ? start : locClean_((company_(supportId) || {}).location);
+  let best = null;
+  todo.forEach(function (end) {                                  // coba tiap titik sebagai akhir (maks. 5 hitungan rute, di-cache)
+    const mid = todo.filter(function (x) { return x !== end; });
+    const pts = (locHasPt_(origin) ? [origin] : []).concat(mid.map(function (x) { return x.loc; }), [end.loc]);
+    const ids = mid.map(function (x) { return x.id; });
+    const key = 'o|' + pts.map(function (x) { return Number(x.lat).toFixed(5) + ',' + Number(x.lng).toFixed(5); }).join(';');
+    const r = geoCached_(key, function () {
+      const f = Maps.newDirectionFinder().setRegion('id').setMode(Maps.DirectionFinder.Mode.DRIVING).setOptimizeWaypoints(true)
+        .setOrigin(Number(pts[0].lat), Number(pts[0].lng)).setDestination(Number(end.loc.lat), Number(end.loc.lng));
+      pts.slice(1, -1).forEach(function (x) { f.addWaypoint(Number(x.lat), Number(x.lng)); });
+      const d = f.getDirections(), rt = d && d.routes && d.routes[0];
+      if (!rt) return null;
+      return { wo: rt.waypoint_order || [], legs: rt.legs.map(function (l) { return { km: Math.round(l.distance.value / 100) / 10, min: Math.max(1, Math.round(l.duration.value / 60)) }; }) };
+    });
+    if (!r) return;
+    const midIds = locHasPt_(origin) ? ids : ids.slice(1);                 // tanpa kantor: titik pertama jadi asal tetap
+    const order = (locHasPt_(origin) ? [] : [ids[0]]).concat(r.wo.map(function (k) { return midIds[k]; })).concat([end.id]).filter(Boolean);
+    const km = Math.round(r.legs.reduce(function (a, l) { return a + l.km; }, 0) * 10) / 10, min = r.legs.reduce(function (a, l) { return a + l.min; }, 0);
+    if (!best || km < best.km) best = { order: order, legs: r.legs, km: km, min: min };
+  });
+  return best;
 }
