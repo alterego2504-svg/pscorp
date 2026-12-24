@@ -1,10 +1,20 @@
 /**
- * Info.gs — menu "Informasi": posting dokumen dari Unit Kerja / Unit Support / Superadmin.
- * Sasaran: semua akun · Unit Usaha tertentu · personal (akun tertentu) · terkait pengajuan tertentu
+ * Info.gs — menu "Informasi": posting dokumen dari Unit Kerja / Unit Support / Unit Usaha / Superadmin.
+ * Sasaran: semua akun · Unit Usaha tertentu · personal (akun tertentu) · terkait pengajuan tertentu.
+ * Unit Usaha (Admin & Direktur): hanya internal — unit sendiri / induk / anak perusahaan, atau personal di dalamnya.
  * (Marketing pengirim + Admin UU + Direktur UU; juga tampil di detail pengajuan).
  * Penerima hanya melihat & mengunduh. Posting tersimpan selamanya sebagai histori.
  */
-const INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us'];
+const INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'];
+/** Unit Usaha hanya boleh mengirim ke internal: unit sendiri + induk / anak perusahaannya, tanpa "terkait pengajuan". */
+const INFO_INTERNAL = ['admin_uu', 'dir_uu'];
+function infoGroup_(u) {
+  const me = company_(u.companyId);
+  if (!me) return [];
+  return readAll_('Companies').filter(function (c) {
+    return c.status !== 'disabled' && (c.id === me.id || c.id === me.parentId || c.parentId === me.id);
+  }).map(function (c) { return c.id; });
+}
 const INFO_TARGETS = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal', request: 'Pengajuan' };
 
 function infoFolderId_(u) {
@@ -23,7 +33,7 @@ function infoFolderId_(u) {
 function isInfoStaff_(u, i) {
   if (u.role === 'superadmin') return true;
   if (i.createdBy === u.id) return true;
-  return !!i.ownerId && i.ownerId === u.companyId && ['admin_uk', 'dir_uk', 'admin_us'].indexOf(u.role) >= 0;
+  return !!i.ownerId && i.ownerId === u.companyId && ['admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'].indexOf(u.role) >= 0;
 }
 
 function canSeeInfo_(u, i) {
@@ -89,6 +99,18 @@ function hInfoTargets_(p, ctx) {
   if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Akses ditolak', 'FORBIDDEN');
   const comps = readAll_('Companies');
   const cname = function (id) { const c = comps.find(function (x) { return x.id === id; }); return c ? c.name : ''; };
+  if (INFO_INTERNAL.indexOf(u.role) >= 0) {
+    const g = infoGroup_(u);
+    return {
+      internal: true,
+      companies: comps.filter(function (c) { return g.indexOf(c.id) >= 0; }).map(function (c) {
+        return { id: c.id, name: c.name, parent: c.parentId ? cname(c.parentId) : '', rel: c.id === u.companyId ? 'Unit sendiri' : c.parentId === u.companyId ? 'Anak perusahaan' : 'Induk' };
+      }),
+      users: readAll_('Users').filter(function (x) { return x.status === 'active' && x.id !== u.id && g.indexOf(x.companyId) >= 0; })
+        .map(function (x) { return { id: x.id, name: x.name, role: (ROLE_INFO[x.role] || {}).label || x.role, company: cname(x.companyId) }; }),
+      requests: []
+    };
+  }
   return {
     companies: comps.filter(function (c) { return c.type === 'usaha' && c.status !== 'disabled'; }).map(function (c) { return { id: c.id, name: c.name, parent: c.parentId ? cname(c.parentId) : '' }; }),
     users: readAll_('Users').filter(function (x) { return x.status === 'active' && x.id !== u.id && x.role !== 'superadmin'; })
@@ -100,7 +122,7 @@ function hInfoTargets_(p, ctx) {
 
 function hInfoCreate_(p, ctx) {
   const u = ctx.user;
-  if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Hanya Unit Kerja, Unit Support, atau Superadmin yang bisa membuat informasi', 'FORBIDDEN');
+  if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Anda tidak bisa membuat informasi', 'FORBIDDEN');
   return once_(p.opId, function () {
     const title = str_(p.title, 150), body = str_(p.body, 3000), target = String(p.target || '');
     if (!title) throw err_('Judul wajib diisi', 'VALIDATION');
@@ -108,6 +130,14 @@ function hInfoCreate_(p, ctx) {
     let ids = (Array.isArray(p.targetIds) ? p.targetIds : []).map(function (x) { return str_(x, 40); }).filter(String);
     if (target === 'all') ids = [];
     if (target !== 'all' && !ids.length) throw err_('Pilih penerima', 'VALIDATION');
+    if (INFO_INTERNAL.indexOf(u.role) >= 0) {
+      // Unit Usaha: hanya internal (unit sendiri / induk / anak perusahaan), tanpa semua akun & terkait pengajuan
+      if (target !== 'company' && target !== 'users') throw err_('Unit Usaha hanya bisa mengirim informasi ke internal', 'VALIDATION');
+      const g = infoGroup_(u);
+      const ok = target === 'company' ? ids.every(function (x) { return g.indexOf(x) >= 0; })
+        : ids.every(function (x) { const t = findBy_('Users', 'id', x); return t && g.indexOf(t.companyId) >= 0; });
+      if (!ok) throw err_('Penerima harus dari unit sendiri, induk, atau anak perusahaan', 'VALIDATION');
+    }
     if (target === 'request') {
       const r = findBy_('Requests', 'id', ids[0]);
       if (!r || !canSeeRequest_(u, r)) throw err_('Pengajuan tidak ditemukan', 'VALIDATION');

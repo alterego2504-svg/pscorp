@@ -341,14 +341,18 @@ var PageAsset = {
 var PageScan = {
   render: function (v) {
     v.innerHTML = '';
-    var go = function (txt) { var id = assetIdFromScan(txt); if (!id) return toast('QR bukan label aset PSCorp', 'err'); Router.go('asset/' + id); };
+    var go = function (txt) {
+      var ev = typeof EV !== 'undefined' ? EV.fromScan(txt) : '';
+      if (ev) return Router.go('hadir/' + ev);
+      var id = assetIdFromScan(txt); if (!id) return toast('QR bukan label aset atau kegiatan PSCorp', 'err'); Router.go('asset/' + id);
+    };
     var box = el('div', { class: 'card inv-scan' },
       el('div', { class: 'inv-scan-ic', html: ic('qr') }),
-      el('h3', { style: 'margin:10px 0 4px' }, 'Pindai label aset'),
-      el('p', { class: 'sm muted', style: 'margin:0 0 14px' }, 'Arahkan kamera ke label QR untuk melihat data aset dan riwayat perawatannya.'));
+      el('h3', { style: 'margin:10px 0 4px' }, 'Pindai QR'),
+      el('p', { class: 'sm muted', style: 'margin:0 0 14px' }, 'Arahkan kamera ke QR kegiatan untuk mencatat kehadiran, atau ke label aset untuk melihat datanya.'));
     var cam = el('div', { class: 'inv-cam', hidden: true });
     var start = el('button', { class: 'btn primary block', type: 'button', onclick: scan }, icEl('camera', 'sm'), ' Buka kamera');
-    var code = el('input', { placeholder: 'atau ketik kode aset, mis. ALFA-AST-0001' });
+    var code = el('input', { placeholder: 'atau ketik kode kegiatan / kode aset' });
     box.append(start, cam, el('div', { class: 'row mt', style: 'gap:8px;flex-wrap:nowrap' }, code, el('button', { class: 'btn soft', type: 'button', onclick: function () { if (code.value.trim()) go(code.value.trim()); } }, 'Buka')));
     v.append(el('div', { class: 'head' }, el('h2', null, 'Pindai QR')), box);
     var stream = null;

@@ -1,7 +1,8 @@
 /* PSCorp — menu Informasi: posting dokumen dari Unit Kerja / Unit Support / Superadmin.
  * Penerima hanya melihat & mengunduh. Data tersimpan di perangkat (bisa dibuka offline). */
 'use strict';
-var INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us'];
+var INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'];
+var INFO_INTERNAL = ['admin_uu', 'dir_uu'];
 var INFO_TARGET_LABEL = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal', request: 'Pengajuan' };
 var INFO_TARGET_IC = { all: 'users', company: 'building', users: 'user', request: 'clipboard' };
 
@@ -51,7 +52,8 @@ var PageInfo = {
     });
     v.innerHTML = '';
     v.append(el('div', { class: 'head' }, el('h2', null, 'Informasi'), el('div', { class: 'grow' }),
-      can ? el('a', { class: 'btn primary', href: '#/info/new', html: ic('plus', 'sm') + ' Buat informasi' }) : null));
+      el('a', { class: 'btn soft', href: '#/events', html: ic('calendar', 'sm') + ' Kegiatan' }),
+      can || EVENT_CREATORS.indexOf(role()) >= 0 ? el('button', { class: 'btn primary', type: 'button', html: ic('plus', 'sm') + ' Buat informasi', onclick: infoCreateChoice }) : null));
     var qi = el('input', { type: 'search', placeholder: 'Cari judul, isi, atau nama file…', value: st.q, oninput: function (e) { st.q = e.target.value; PageInfo.render(v); var x = $('.search input', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } });
     v.append(el('div', { class: 'search mb', html: ic('search') }, qi));
     v.append(el('div', { class: 'chips' }, tabs.map(function (t) {
@@ -67,9 +69,11 @@ var PageInfo = {
 var PageInfoNew = {
   live: false,
   render: function (v, params) {
-    if (INFO_POSTERS.indexOf(role()) < 0) { v.innerHTML = emptyHtml('lock', 'Hanya Unit Kerja, Unit Support, atau Superadmin yang bisa membuat informasi.'); return; }
+    if (INFO_POSTERS.indexOf(role()) < 0) { v.innerHTML = emptyHtml('lock', 'Anda tidak bisa membuat informasi.'); return; }
+    var internal = INFO_INTERNAL.indexOf(role()) >= 0;
     var reqPre = params && params[0];
-    var f = { title: '', body: '', target: reqPre ? 'request' : 'all', ids: reqPre ? [reqPre] : [], files: [] };
+    if (internal) reqPre = '';
+    var f = { title: '', body: '', target: reqPre ? 'request' : internal ? 'company' : 'all', ids: reqPre ? [reqPre] : [], files: [] };
     var T = LS.get('info_targets', null);
     v.innerHTML = '';
     v.append(el('div', { class: 'head' }, el('a', { class: 'iconbtn', href: reqPre ? '#/req/' + reqPre : '#/info', html: ic('left', 'sm') }), el('h2', null, 'Buat informasi')));
@@ -77,7 +81,7 @@ var PageInfoNew = {
     var tIn = el('input', { maxlength: 150, placeholder: 'mis. Sertifikat ISO 9001 terbit / SOP Pemberkasan 2027', oninput: function (e) { f.title = e.target.value; } });
     var bIn = el('textarea', { rows: 4, maxlength: 3000, placeholder: 'Keterangan singkat (opsional)', oninput: function (e) { f.body = e.target.value; } });
     var tgSel = el('select', { onchange: function (e) { f.target = e.target.value; f.ids = []; drawTarget(); } },
-      [['all', 'Semua akun (pemberitahuan umum)'], ['company', 'Unit Usaha tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)'], ['request', 'Terkait pengajuan tertentu']].map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
+      (internal ? [['company', 'Unit sendiri / induk / anak perusahaan (semua akunnya)'], ['users', 'Personal (akun tertentu)']] : [['all', 'Semua akun (pemberitahuan umum)'], ['company', 'Unit Usaha tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)'], ['request', 'Terkait pengajuan tertentu']]).map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
     var tgBox = el('div');
     var hint = el('div', { class: 'help' });
     var fileList = el('div', { class: 'list' });
@@ -98,11 +102,11 @@ var PageInfoNew = {
       if (!T) return id;
       var x = (T[kind] || []).find(function (y) { return y.id === id; });
       if (!x) return id;
-      return kind === 'companies' ? x.name + (x.parent ? ' (anak ' + x.parent + ')' : '') : kind === 'users' ? x.name + ' · ' + x.role + (x.company ? ' · ' + x.company : '') : x.code + ' · ' + x.clientName + ' · ' + x.serviceName;
+      return kind === 'companies' ? x.name + (x.rel ? ' · ' + x.rel : x.parent ? ' (anak ' + x.parent + ')' : '') : kind === 'users' ? x.name + ' · ' + x.role + (x.company ? ' · ' + x.company : '') : x.code + ' · ' + x.clientName + ' · ' + x.serviceName;
     }
     function drawTarget() {
       tgBox.innerHTML = '';
-      hint.textContent = { all: 'Semua akun aktif menerima notifikasi dan bisa mengunduh.', company: 'Semua akun di Unit Usaha yang dipilih (Marketing, Admin, Direktur).',
+      hint.textContent = internal ? { company: 'Hanya internal: semua akun di unit yang dipilih (unit sendiri, induk, atau anak perusahaan).', users: 'Hanya internal: akun tertentu di unit sendiri, induk, atau anak perusahaan.' }[f.target] : { all: 'Semua akun aktif menerima notifikasi dan bisa mengunduh.', company: 'Semua akun di Unit Usaha yang dipilih (Marketing, Admin, Direktur).',
         users: 'Hanya akun yang dipilih.', request: 'Marketing pengaju, Admin Unit Usaha, dan Direktur Unit Usaha pengajuan tersebut. Juga tampil di detail pengajuan (Tracking).' }[f.target];
       if (f.target === 'all') return;
       if (!T) { tgBox.append(el('p', { class: 'sm muted' }, 'Memuat daftar…')); return; }
@@ -110,7 +114,7 @@ var PageInfoNew = {
       var btn = el('button', { type: 'button', class: 'psel' + (f.ids.length ? '' : ' ph') }, f.ids.length ? (f.target === 'request' ? label(kind, f.ids[0]) : f.ids.length + ' dipilih') : '— Pilih —');
       btn.onclick = function () {
         var items = (T[kind] || []).map(function (x) { return { value: x.id, label: label(kind, x.id) }; });
-        var o = { anchor: btn, title: f.target === 'company' ? 'Pilih Unit Usaha' : f.target === 'users' ? 'Pilih akun' : 'Pilih pengajuan', items: items, selected: f.ids.slice(),
+        var o = { anchor: btn, title: f.target === 'company' ? (internal ? 'Pilih unit' : 'Pilih Unit Usaha') : f.target === 'users' ? 'Pilih akun' : 'Pilih pengajuan', items: items, selected: f.ids.slice(),
           done: function (vs) { f.ids = vs.filter(String); drawTarget(); } };
         if (f.target === 'request') Pick.single(o); else Pick.multi(o);
       };

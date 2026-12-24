@@ -36,7 +36,9 @@ const SHEETS = {
   AssetMaint: ['id', 'assetId', 'companyId', 'kind', 'planDay', 'doneDay', 'note', 'status', 'createdBy', 'createdByName', 'createdAt', 'doneBy', 'doneByName', 'notified'],
   AssetOpname: ['id', 'companyId', 'day', 'byName', 'at', 'total', 'found', 'missing', 'detail'],
   Items: ['id', 'companyId', 'name', 'unit', 'stock', 'createdAt', 'updatedAt', 'deleted'],
-  StockMoves: ['id', 'itemId', 'companyId', 'type', 'qty', 'before', 'after', 'day', 'byName', 'at', 'note']
+  StockMoves: ['id', 'itemId', 'companyId', 'type', 'qty', 'before', 'after', 'day', 'byName', 'at', 'note'],
+  Events: ['id', 'ownerId', 'title', 'location', 'startDay', 'endDay', 'startTime', 'endTime', 'target', 'targetIds', 'token', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'deleted'],
+  Attendance: ['id', 'eventId', 'userId', 'userName', 'companyId', 'day', 'at']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -72,7 +74,7 @@ function ss_() {
 
 /** Tabel modul tambahan (Cuti, Inventaris, dan modul berikutnya) disimpan di spreadsheet terpisah
  *  dari database proses kerja. ID diisi Superadmin di Pengaturan (Script Property MODULE_DB_ID). */
-const MODULE_TABLES = ['Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves'];
+const MODULE_TABLES = ['Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves', 'Events', 'Attendance'];
 let _mss = null;
 function moduleSs_() {
   if (_mss) return _mss;

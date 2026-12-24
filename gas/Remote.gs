@@ -5,7 +5,7 @@
  * Setiap tindakan tercatat sebagai "Nama (oleh Direktur/Superadmin)".
  */
 const REMOTE_IDLE_MS = 30 * 60 * 1000;     // kunci berakhir sendiri bila 30 menit tidak ada aktivitas
-const REMOTE_BLOCKED = ['auth.changePassword', 'profile.photo', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save'];
+const REMOTE_BLOCKED = ['auth.changePassword', 'profile.photo', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save', 'event.scan'];
 
 function remoteChildren_(companyId) {
   return [companyId].concat(readAll_('Companies').filter(function (c) { return c.parentId === companyId; }).map(function (c) { return c.id; }));
