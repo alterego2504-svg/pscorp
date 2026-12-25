@@ -707,3 +707,12 @@ html.dark .est-chip{background:#1c2c4a;color:#9db8ea}
 .stops .stop .t{font-weight:700;font-size:13.5px}
 .legs .leg{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:baseline;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px}
 .legs .leg:first-child{border-top:0}.legs .leg b{font-size:14px}.legs .leg.tot{border-top:1px solid var(--navy);font-weight:700}
+
+/* bilah "Tampilan baru tersedia" (pembaruan tanpa keluar aplikasi) */
+.upd-bar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--navh,72px) + 14px + env(safe-area-inset-bottom));z-index:900;display:flex;align-items:center;gap:10px;flex-wrap:nowrap;width:max-content;font-size:14px;
+  background:var(--card,#fff);color:inherit;border:1px solid var(--line2);border-radius:16px;padding:10px 14px;box-shadow:0 10px 30px rgba(15,30,60,.18);max-width:calc(100vw - 24px);font-weight:600}
+.upd-bar .btn.sm{height:34px;padding:0 14px;white-space:nowrap;font-size:13px}
+.upd-bar span{white-space:nowrap}
+.upd-bar svg{flex:none}
+.upd-x{border:0;background:none;padding:6px;margin:-6px -4px -6px -6px;color:var(--muted,#667);cursor:pointer;display:inline-flex}
+@media(min-width:980px){.upd-bar{bottom:24px}}

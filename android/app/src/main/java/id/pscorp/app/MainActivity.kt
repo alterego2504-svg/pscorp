@@ -43,6 +43,12 @@ class MainActivity : AppCompatActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var loader: WebViewAssetLoader
     @Volatile private var webShown = false
+    /* pembaruan tampilan tanpa keluar aplikasi */
+    @Volatile private var uiPending = false
+    private var resumed = false
+    private var lastOta = 0L
+    private val otaHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val otaTick = object : Runnable { override fun run() { checkOta(); otaHandler.postDelayed(this, OTA_EVERY) } }
 
     val pickDocs = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res -> bridge.onPicked(res.resultCode, res.data) }
     private val pickForInput = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
@@ -140,7 +146,26 @@ class MainActivity : AppCompatActivity() {
         }
         val go = intent?.getStringExtra("go")
         web.loadUrl(Ota.entryUrl(this) + (if (!go.isNullOrBlank()) "#/$go" else ""))
-        Ota.checkInBackground(this)
+        checkOta()
+    }
+
+    /** Cek tampilan baru di belakang layar. Sedang dipakai → web menawarkan "Muat ulang"; di latar belakang → dimuat ulang saat dibuka lagi. */
+    private fun checkOta() {
+        lastOta = System.currentTimeMillis()
+        Ota.checkInBackground(this) {
+            runOnUiThread {
+                uiPending = !(resumed && ::bridge.isInitialized)
+                if (!uiPending) bridge.emit("uiUpdate", "")
+            }
+        }
+    }
+
+    /** Muat ulang tampilan dari versi terpasang terbaru, tetap di halaman yang sama. Data tidak terhapus. */
+    fun reloadUi() {
+        uiPending = false
+        val frag = web.url?.substringAfter('#', "").orEmpty()
+        web.clearCache(true)
+        web.loadUrl(Ota.entryUrl(this) + (if (frag.isNotEmpty()) "#$frag" else ""))
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -151,6 +176,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
+        resumed = true
+        if (uiPending && ::web.isInitialized) reloadUi()
+        else if (System.currentTimeMillis() - lastOta > OTA_EVERY) checkOta()
+        otaHandler.removeCallbacks(otaTick); otaHandler.postDelayed(otaTick, OTA_EVERY)
         if (::bridge.isInitialized) bridge.emit("resume", "")
         if (::lock.isInitialized) lock.check()
         navBarStyle()
@@ -182,9 +211,13 @@ class MainActivity : AppCompatActivity() {
         OutboxWorker.schedule(this)
     }
 
+    override fun onPause() { super.onPause(); resumed = false; otaHandler.removeCallbacks(otaTick) }
+
     override fun onDestroy() { super.onDestroy(); instance = null }
 
     companion object {
+        /** Interval cek tampilan baru saat aplikasi dipakai (30 menit). */
+        const val OTA_EVERY = 30 * 60 * 1000L
         var instance: WeakReference<MainActivity>? = null
         fun current(): MainActivity? = instance?.get()
     }

@@ -234,6 +234,42 @@ $('#btnCart').onclick = function () { Router.go('cart'); };
 $('#btnAvatar').onclick = function () { Router.go('account'); };
 
 /* ---------- boot ---------- */
+/* ---------- Pembaruan tampilan tanpa keluar aplikasi ----------
+ * APK/EXE: aplikasi native mengunduh tampilan baru di belakang layar lalu mengirim event "uiUpdate".
+ * Web (PWA): cek version.json tiap 30 menit. Tampilan sedang dipakai → tawarkan "Muat ulang" agar isian tidak hilang;
+ * tidak terlihat → muat ulang langsung. Data tidak ikut (data selalu dari server lewat sinkron). */
+var UiUpdate = {
+  base: 0, bar: null,
+  reload: function () {
+    if (Native.available) Native.call('reloadUi').catch(function () { location.reload(); });
+    else location.reload();
+  },
+  offer: function () {
+    if (document.visibilityState === 'hidden') return UiUpdate.reload();
+    if (UiUpdate.bar && UiUpdate.bar.isConnected) return;
+    UiUpdate.bar = el('div', { class: 'upd-bar', role: 'status' },
+      icEl('refresh', 'sm'), el('span', null, 'Tampilan baru tersedia'),
+      el('button', { type: 'button', class: 'btn primary sm', onclick: UiUpdate.reload }, 'Muat ulang'),
+      el('button', { type: 'button', class: 'upd-x', title: 'Nanti', 'aria-label': 'Nanti', onclick: function () { UiUpdate.bar.remove(); UiUpdate.later = Date.now(); } }, icEl('x', 'sm')));
+    document.body.append(UiUpdate.bar);
+  },
+  ver: function () {
+    return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { return j && Number(j.version) || 0; }).catch(function () { return 0; });
+  },
+  watchWeb: function () {
+    if (Native.available || location.protocol !== 'https:') return;
+    UiUpdate.ver().then(function (v) { UiUpdate.base = v; });
+    var check = function () {
+      if (!UiUpdate.base || !navigator.onLine) return;
+      if (UiUpdate.later && Date.now() - UiUpdate.later < 30 * 60e3) return;
+      UiUpdate.ver().then(function (v) { if (v > UiUpdate.base) UiUpdate.offer(); });
+    };
+    setInterval(check, 30 * 60e3);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
+  }
+};
+
 (function boot() {
   var startPath = Router.path();
   var go = function () {
@@ -269,6 +305,9 @@ $('#btnAvatar').onclick = function () { Router.go('account'); };
     if (m.event === 'push' || m.event === 'resume') Sync.run().catch(function () {});
     if (m.event === 'go' && m.link) Router.go(m.link);
     if (m.event === 'fcm' && m.token) { S.fcm = m.token; Sync.run().catch(function () {}); }
+    if (m.event === 'uiUpdate') UiUpdate.offer();
   });
+  UiUpdate.watchWeb();
   if (!Native.available && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
 })();
+

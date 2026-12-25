@@ -47,17 +47,20 @@ internal static class Ui
 
     public static long CurrentVersion() => Math.Max(EmbeddedVersion(), VersionOf(OtaDir));
 
-    /// <summary>Unduh UI baru di belakang layar; dipakai pada pembukaan berikutnya.</summary>
-    public static async Task CheckOtaAsync(HttpClient http)
+    static bool busy;
+
+    /// <summary>Unduh UI baru di belakang layar. true = UI baru sudah terpasang dan siap dimuat ulang.</summary>
+    public static async Task<bool> CheckOtaAsync(HttpClient http)
     {
         var bas = AppConfig.PagesUrl.TrimEnd('/');
-        if (string.IsNullOrEmpty(bas) || bas.StartsWith("__")) return;
+        if (string.IsNullOrEmpty(bas) || bas.StartsWith("__") || busy) return false;
+        busy = true;
         try
         {
             var json = await http.GetStringAsync(bas + "/version.json?t=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             using var doc = JsonDocument.Parse(json);
             var ver = doc.RootElement.GetProperty("version").GetInt64();
-            if (ver <= CurrentVersion()) return;
+            if (ver <= CurrentVersion()) return false;
             var tmp = Path.Combine(Root, "tmp");
             if (Directory.Exists(tmp)) Directory.Delete(tmp, true);
             foreach (var f in doc.RootElement.GetProperty("files").EnumerateArray())
@@ -74,7 +77,9 @@ internal static class Ui
             if (Directory.Exists(OtaDir)) Directory.Move(OtaDir, old);
             Directory.Move(tmp, OtaDir);
             try { Directory.Delete(old, true); } catch { }
+            return true;
         }
-        catch { /* coba lagi lain kali */ }
+        catch { return false; /* coba lagi lain kali */ }
+        finally { busy = false; }
     }
 }

@@ -10,7 +10,8 @@ import kotlin.concurrent.thread
 /**
  * Pembaruan UI otomatis (OTA) dari GitHub Pages.
  * Saat dibuka, aplikasi membandingkan version.json bawaan/terpasang dengan yang ada di PAGES_URL,
- * mengunduh semua file ke folder sementara, lalu menukarnya. UI baru dipakai pada pembukaan berikutnya.
+ * mengunduh semua file ke folder sementara, lalu menukarnya. onNew dipanggil bila UI baru sudah terpasang
+ * (MainActivity lalu memuat ulang tampilan tanpa keluar aplikasi).
  */
 object Ota {
     fun root(ctx: Context) = File(ctx.filesDir, "ota").apply { mkdirs() }
@@ -40,9 +41,11 @@ object Ota {
         } finally { c.disconnect() }
     }
 
-    fun checkInBackground(ctx: Context) {
+    private val busy = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    fun checkInBackground(ctx: Context, onNew: (() -> Unit)? = null) {
         val base = BuildConfig.PAGES_URL.trimEnd('/')
-        if (base.isEmpty()) return
+        if (base.isEmpty() || !busy.compareAndSet(false, true)) return
         thread(isDaemon = true) {
             try {
                 val remote = JSONObject(String(get("$base/version.json?t=${System.currentTimeMillis()}")))
@@ -61,7 +64,9 @@ object Ota {
                 live(ctx).let { if (it.exists()) it.renameTo(old) }
                 tmp.renameTo(live(ctx))
                 old.deleteRecursively()
-            } catch (e: Exception) { /* coba lagi pada pembukaan berikutnya */ }
+                onNew?.invoke()
+            } catch (e: Exception) { /* coba lagi pada pengecekan berikutnya */ }
+            finally { busy.set(false) }
         }
     }
 }

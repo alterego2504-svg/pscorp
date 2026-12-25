@@ -23,6 +23,9 @@ public class MainForm : Form
     private long since, lastV;
     private bool exiting, polling, initialized, pageReady;
     private string lastLink = "notif";
+    private string uiFolder;
+    private bool uiPending;
+    private int otaTicks;
     private EventWaitHandle showSignal;
 
     public MainForm(bool startHidden)
@@ -42,7 +45,7 @@ public class MainForm : Form
         AddSplash();
         BuildTray();
         pollTimer.Interval = 60_000;
-        pollTimer.Tick += async (_, _) => await PollAsync();
+        pollTimer.Tick += async (_, _) => { if (++otaTicks >= 30) { otaTicks = 0; _ = CheckUiAsync(); } await PollAsync(); };
         showSignal = new EventWaitHandle(false, EventResetMode.AutoReset, NativeSignal.Name);
         new Thread(() => { while (true) { showSignal.WaitOne(); try { BeginInvoke(new Action(ShowWindow)); } catch { } } }) { IsBackground = true }.Start();
         Load += async (_, _) => await InitAsync();
@@ -79,13 +82,42 @@ public class MainForm : Form
         core.Settings.IsPinchZoomEnabled = false;     // kunci zoom cubit (touchpad/layar sentuh)
         core.Settings.AreBrowserAcceleratorKeysEnabled = false; // F5/Ctrl+R ditangani aplikasi (segarkan data), bukan reload browser
         core.Settings.UserAgent += " PSCorpWindows/" + Application.ProductVersion;
-        core.SetVirtualHostNameToFolderMapping(AppConfig.Host, Ui.Folder(), CoreWebView2HostResourceAccessKind.Allow);
+        uiFolder = Ui.Folder();
+        core.SetVirtualHostNameToFolderMapping(AppConfig.Host, uiFolder, CoreWebView2HostResourceAccessKind.Allow);
         core.NewWindowRequested += (_, e) => { e.Handled = true; OpenExternal(e.Uri); };
         core.NavigationStarting += (_, e) => { if (!e.Uri.StartsWith("https://" + AppConfig.Host + "/")) { e.Cancel = true; OpenExternal(e.Uri); } };
         core.NavigationCompleted += (_, _) => { pageReady = true; RemoveSplash(); };
         core.WebMessageReceived += OnWebMessage;
         core.Navigate("https://" + AppConfig.Host + "/index.html");
-        _ = Ui.CheckOtaAsync(http);
+        _ = CheckUiAsync();
+    }
+
+    /* ---------------- pembaruan tampilan tanpa keluar aplikasi ---------------- */
+    /// <summary>Cek tampilan baru (saat dibuka lalu tiap 30 menit). Tersembunyi di tray → langsung dimuat ulang;
+    /// sedang dipakai → web menawarkan "Muat ulang" agar isian tidak hilang.</summary>
+    private async Task CheckUiAsync()
+    {
+        if (!await Ui.CheckOtaAsync(http)) return;
+        if (!Visible || WindowState == FormWindowState.Minimized) await ApplyUiAsync();
+        else { uiPending = true; Emit("uiUpdate"); }
+    }
+
+    private async Task ApplyUiAsync()
+    {
+        var core = web.CoreWebView2;
+        if (core == null) return;
+        uiPending = false;
+        var f = Ui.Folder();
+        if (f != uiFolder)
+        {
+            core.ClearVirtualHostNameToFolderMapping(AppConfig.Host);
+            core.SetVirtualHostNameToFolderMapping(AppConfig.Host, f, CoreWebView2HostResourceAccessKind.Allow);
+            uiFolder = f;
+        }
+        try { await core.Profile.ClearBrowsingDataAsync(CoreWebView2BrowsingDataKinds.DiskCache); } catch { }
+        var src = core.Source ?? "";
+        var i = src.IndexOf('#');
+        core.Navigate("https://" + AppConfig.Host + "/index.html" + (i >= 0 ? src.Substring(i) : ""));
     }
 
     /* ---------------- splash ---------------- */
@@ -194,6 +226,7 @@ public class MainForm : Form
                 }
                 case "saveFile": Reply(id, SaveFile(a)); break;
                 case "openExternal": OpenExternal(a["url"]?.GetValue<string>()); Reply(id, true); break;
+                case "reloadUi": Reply(id, true); _ = ApplyUiAsync(); break;
                 default: Fail(id, "Perintah tidak dikenal"); break;
             }
         }
@@ -324,6 +357,7 @@ public class MainForm : Form
         if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
         Activate(); BringToFront();
         Emit("resume");
+        if (uiPending) Emit("uiUpdate");
     }
 
     private void OnClosing(object sender, FormClosingEventArgs e)
@@ -331,6 +365,7 @@ public class MainForm : Form
         if (!exiting && e.CloseReason == CloseReason.UserClosing)
         {
             e.Cancel = true; Hide();
+            if (uiPending) _ = ApplyUiAsync();   // pembaruan yang ditunda ("Nanti") dipasang saat jendela disembunyikan
             if (ReadFile("tray_hint.txt") == null)
             {
                 tray.ShowBalloonTip(4000, AppConfig.AppName, "PSCorp tetap berjalan di tray dan memberi tahu pengajuan/tugas baru.", ToolTipIcon.Info);

@@ -65,6 +65,7 @@ class Bridge(private val act: MainActivity) {
                     .addOnCanceledListener { reply(id, "") }
                     .addOnFailureListener { e -> fail(id, e.message ?: "Pemindai tidak tersedia") }
             }
+            "reloadUi" -> { reply(id, true); act.runOnUiThread { act.reloadUi() } }
             "openExternal" -> act.runOnUiThread { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.optString("url")))) }; reply(id, true) }
             else -> fail(id, "Perintah tidak dikenal")
         }
