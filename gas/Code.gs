@@ -7,7 +7,7 @@
  */
 const R_ALL = '*';
 const R_SUPER = ['superadmin'];
-const R_REQ = ['marketing', 'admin_uu'];
+const R_REQ = ['marketing', 'admin_uu', 'marketing_uk'];
 const R_OWNER = ['superadmin', 'dir_uk', 'admin_uk'];
 const R_BUILDER = ['superadmin', 'dir_uk'];
 
@@ -101,8 +101,8 @@ function routes_() {
     'maint.save': { roles: R_ALL, fn: hMaintSave_ },
     'item.save': { roles: R_ALL, fn: hItemSave_ },
     'stock.move': { roles: R_ALL, fn: hStockMove_ },
-    'remote.targets': { roles: ['superadmin', 'dir_uu'], fn: hRemoteTargets_ },
-    'remote.start': { roles: ['superadmin', 'dir_uu'], fn: hRemoteStart_ },
+    'remote.targets': { roles: ['superadmin', 'dir_uu', 'dir_uk'], fn: hRemoteTargets_ },
+    'remote.start': { roles: ['superadmin', 'dir_uu', 'dir_uk'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
     'cron.run': { roles: R_SUPER, fn: function () { return { expired: expireCycles_(true) }; } }
   };

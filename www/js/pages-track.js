@@ -3,7 +3,7 @@
 var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai', 'Tidak Aktif', 'Dibatalkan'];
 var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
-function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin'].indexOf(role()) >= 0; }
+function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin', 'marketing_uk'].indexOf(role()) >= 0; }
 /** Penanda ringan dalam HARI KERJA: pemeriksaan / Persetujuan Direktur melewati batas (Pengaturan → slaDays). */
 function slaLate(r) {
   if (!r || r.pending) return null;
@@ -225,11 +225,11 @@ var PageRequest = {
     if (can.resume) bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('play', 'sm') + ' Kembali proses', onclick: function () {
       formDlg('Kembali proses', [{ key: 'note', label: 'Catatan penyelesaian masalah', type: 'textarea' }], 'Lanjutkan').then(function (r) { if (r) act('resume', { note: r.note }, { status: 'Kembali Proses' }, 'Kembali diproses'); });
     } }));
-    if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu Persetujuan Direktur Unit Usaha' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
-    if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: belum ada Persetujuan Direktur Unit Usaha.'));
+    if (can.finish) bar.append(el('button', { class: 'btn brand', type: 'button', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu Persetujuan Direktur pihak pengaju' : '', html: ic('check', 'sm') + ' Selesai', onclick: function () { finishDlg(d, act, 'finish'); } }));
+    if (can.finish && can.finishBlocked) A.append(el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: belum ada Persetujuan Direktur pihak pengaju.'));
     if (can.recordCycle) bar.append(el('button', { class: 'btn soft', type: 'button', html: ic('calendar', 'sm') + ' Catat siklus berikutnya', onclick: function () { finishDlg(d, act, 'cycle.record'); } }));
     if (can.cancel) bar.append(el('button', { class: 'btn danger', type: 'button', html: ic('trash', 'sm') + ' Batalkan', onclick: function () {
-      var side = (role() === 'admin_uk' || role() === 'dir_uk') ? 'Unit Kerja' : 'Unit Usaha';
+      var side = d.ownerId === DB.me.companyId ? 'Unit Kerja' : ((comp(d.companyId) || {}).type === 'kerja' ? 'Pengaju (Unit Kerja)' : 'Unit Usaha');
       formDlg('Batalkan pengajuan', [
         { type: 'note', text: 'Pembatalan bersifat final. Pengajuan tidak bisa dilanjutkan dan harus diajukan ulang. Untuk menghentikan sementara, gunakan Hold.' },
         { key: 'note', label: 'Alasan pembatalan (tercatat: dibatalkan oleh ' + side + ')', type: 'textarea', required: true }], 'Batalkan').then(function (r) {
@@ -246,7 +246,7 @@ var PageRequest = {
     var cnt = el('span', { class: 'muted' });
     var recount = function () { cnt.textContent = items.filter(function (i) { return i.received; }).length + ' dari ' + items.length + ' diterima'; };
     // pihak pengaju (Unit Usaha) cukup melihat & mengunduh Surat Formulir Checklist; pemeriksaan dikerjakan Unit Kerja
-    var reqSide = ['marketing', 'admin_uu', 'dir_uu'].indexOf(role()) >= 0;
+    var reqSide = role() !== 'superadmin' && d.ownerId !== (DB.me && DB.me.companyId);   // sisi pengaju (termasuk Unit Kerja pengaju)
     var ck = el('div', { class: 'card' }, el('div', { class: 'between' }, el('h3', { style: 'margin:0' }, reqSide ? 'Surat Formulir Checklist' : 'Checklist pemeriksaan'), reqSide ? null : cnt));
     recount();
     if (reqSide && !(d.checklists || []).length) ck.append(el('p', { class: 'muted', style: 'margin:10px 0 0' }, d.checkDone ? 'Surat belum tersedia.' : 'Berkas sedang diperiksa oleh unit kerja. Surat akan tersedia di sini setelah pemeriksaan selesai.'));
@@ -721,8 +721,8 @@ var PageAccount = {
       '<form class="card" id="pf"><h3>Ganti password</h3><div class="fld"><label class="lbl">Password lama</label><input name="o" type="password" required></div>' +
       '<div class="fld"><label class="lbl">Password baru (min. 6)</label><input name="n" type="password" minlength="6" required></div><button class="btn primary" id="pb">Simpan password</button>' +
       '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form>') +
-      (!u.remote && (u.role === 'dir_uu' || u.role === 'superadmin') ? '<div class="card" id="rw" style="grid-column:1/-1"><div class="between"><h3 style="margin:0">' + ic('users', 'sm') + ' Remote workspace</h3><span class="muted sm" id="rwn"></span></div>' +
-        '<p class="sm muted">' + (u.role === 'superadmin' ? 'Masuk ke ruang kerja akun mana pun untuk membantu.' : 'Masuk ke ruang kerja Marketing / Admin di perusahaan Anda dan anak perusahaannya.') +
+      (!u.remote && (u.role === 'dir_uu' || u.role === 'dir_uk' || u.role === 'superadmin') ? '<div class="card" id="rw" style="grid-column:1/-1"><div class="between"><h3 style="margin:0">' + ic('users', 'sm') + ' Remote workspace</h3><span class="muted sm" id="rwn"></span></div>' +
+        '<p class="sm muted">' + (u.role === 'superadmin' ? 'Masuk ke ruang kerja akun mana pun untuk membantu.' : u.role === 'dir_uk' ? 'Masuk ke ruang kerja Marketing Unit Kerja di unit Anda.' : 'Masuk ke ruang kerja Marketing / Admin di perusahaan Anda dan anak perusahaannya.') +
         ' Pemilik akun diberi notifikasi dan terkunci sementara sampai Anda keluar (otomatis terbuka setelah 30 menit tanpa aktivitas).</p><input type="search" id="rwq" placeholder="Cari nama, peran, atau perusahaan…" style="margin:6px 0 10px"><div id="rwl">' + loadingHtml() + '</div></div>' : '') +
       '</div>';
     $('#dk', v).onchange = function (e) { App.setDark(e.target.checked); };

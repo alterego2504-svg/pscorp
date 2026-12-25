@@ -16,8 +16,9 @@ function parties_(r) {
   const ids = function (fn) { return users.filter(fn).map(function (u) { return u.id; }); };
   return {
     sender: r.createdBy ? [r.createdBy] : [],
-    senderAdmins: ids(function (u) { return u.role === 'admin_uu' && u.companyId === r.companyId; }),
-    senderDir: ids(function (u) { return u.role === 'dir_uu' && u.companyId === r.approverId; }),
+    // sisi pengaju: Unit Usaha (Admin UU, Direktur UU) atau Unit Kerja pengaju (Admin UK, Direktur UK) untuk Marketing Unit Kerja
+    senderAdmins: ids(function (u) { return (u.role === 'admin_uu' || (u.role === 'admin_uk' && r.ownerId !== r.companyId)) && u.companyId === r.companyId; }),
+    senderDir: ids(function (u) { return (u.role === 'dir_uu' || (u.role === 'dir_uk' && r.ownerId !== u.companyId)) && u.companyId === r.approverId; }),
     owner: ids(function (u) { return u.role === 'admin_uk' && u.companyId === r.ownerId; }),
     ownerDir: ids(function (u) { return u.role === 'dir_uk' && u.companyId === r.ownerId; })
   };
@@ -200,7 +201,7 @@ function slaDigest_() {
       'Pengingat pemeriksaan', byUnit[oid] + ' pengajuan sudah lebih dari ' + days + ' hari di Pemberkasan dan belum diperiksa.', 'tasks');
   });
   Object.keys(byApprover).forEach(function (cid) {
-    notifyUsers_(usersWhere_(function (u) { return u.role === 'dir_uu' && u.companyId === cid; }),
+    notifyUsers_(usersWhere_(function (u) { return (u.role === 'dir_uu' || u.role === 'dir_uk') && u.companyId === cid; }),
       'Pengingat Persetujuan Direktur', byApprover[cid] + ' pengajuan menunggu persetujuan Anda lebih dari ' + days + ' hari.', 'tasks');
   });
 }
@@ -240,7 +241,7 @@ function backupDb_(force) {
 function hUserTransfer_(p, ctx) {
   const from = getUser_(str_(p.fromId, 40)), to = getUser_(str_(p.toId, 40));
   if (!from || !to || from.id === to.id) throw err_('Pilih akun asal dan akun tujuan yang berbeda', 'VALIDATION');
-  const REQ = ['marketing', 'admin_uu'];
+  const REQ = ['marketing', 'admin_uu', 'marketing_uk'];
   if (REQ.indexOf(from.role) < 0 || REQ.indexOf(to.role) < 0) throw err_('Pemindahan hanya untuk akun Marketing / Admin Unit Usaha', 'VALIDATION');
   if (to.status !== 'active') throw err_('Akun tujuan tidak aktif', 'VALIDATION');
   const fc = company_(from.companyId) || {}, tc = company_(to.companyId) || {};

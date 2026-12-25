@@ -1,6 +1,6 @@
 /* PSCorp — Service Builder, Organisasi (akun & perusahaan), Pengaturan. */
 'use strict';
-var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['admin_uu', 'Admin Unit Usaha', 'usaha'],
+var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Unit Usaha', 'usaha'],
   ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support']];
 var CTYPES = [['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
 var COLORS = ['blue', 'purple', 'green', 'orange', 'red', 'teal', 'slate', 'maroon', 'indigo', 'gold'];
@@ -482,9 +482,9 @@ var PageOrg = {
       var acts = [{ label: 'Batal' }];
       if (u.id) {
         acts.push({ label: 'Reset password', onClick: function (c) { c(); confirmDlg('Reset password ' + u.name + '? Semua sesinya akan dikeluarkan.', 'Reset').then(function (ok) { if (ok) API.call('user.resetPassword', { id: u.id }).then(function (r) { showPw(u.username, r.tempPassword); load(); }).catch(function (e) { toast(e.message, 'err'); }); }); } });
-        if (['marketing', 'admin_uu'].indexOf(u.role) >= 0) acts.push({ label: 'Pindahkan pekerjaan', onClick: function (c) {
+        if (['marketing', 'admin_uu', 'marketing_uk'].indexOf(u.role) >= 0) acts.push({ label: 'Pindahkan pekerjaan', onClick: function (c) {
           var grp = function (id) { var x = st.comps.find(function (k) { return k.id === id; }) || {}; return x.parentId || x.id; };
-          var cands = st.users.filter(function (x) { return x.id !== u.id && x.status === 'active' && ['marketing', 'admin_uu'].indexOf(x.role) >= 0 && grp(x.companyId) === grp(u.companyId); });
+          var cands = st.users.filter(function (x) { return x.id !== u.id && x.status === 'active' && ['marketing', 'admin_uu', 'marketing_uk'].indexOf(x.role) >= 0 && grp(x.companyId) === grp(u.companyId); });
           if (!cands.length) return toast('Belum ada akun Marketing / Admin UU lain di perusahaan ini', 'err');
           c();
           formDlg('Pindahkan pekerjaan ' + u.name, [

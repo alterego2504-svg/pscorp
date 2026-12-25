@@ -4,14 +4,14 @@
  */
 const SO = { WAIT: 'Menunggu', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
 const SO_STAGES = ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'];
-const SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk'];
+const SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk', 'marketing_uk'];
 
 function canSeeOrder_(u, o) {
   switch (u.role) {
     case 'superadmin': return true;
     case 'admin_us': return o.supportId === u.companyId;
     case 'team_us': return o.assigneeId === u.id;
-    case 'marketing': return o.requesterId === u.id;
+    case 'marketing': case 'marketing_uk': return o.requesterId === u.id;
     case 'dir_uu': { const c = company_(o.requesterCompanyId); return o.requesterCompanyId === u.companyId || (c && c.parentId === u.companyId); }
     case 'admin_uu': case 'admin_uk': case 'dir_uk': return o.requesterCompanyId === u.companyId;
     default: return false;

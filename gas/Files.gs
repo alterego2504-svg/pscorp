@@ -59,7 +59,7 @@ function hUploadStart_(p, ctx) {
     folderId = infoFolderId_(u);
     t.ownerId = u.role === 'superadmin' ? '' : (u.companyId || '');
   } else {
-    if (u.role !== 'marketing' && u.role !== 'admin_uu') throw err_('Unggah keranjang hanya untuk pengaju', 'FORBIDDEN');
+    if (R_REQ.indexOf(u.role) < 0) throw err_('Unggah keranjang hanya untuk pengaju', 'FORBIDDEN');
     used = readAll_('Documents').filter(function (d) { return d.cartUserId === u.id; }).reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
     folderId = stagingFolder_();
     t.type = 'cart';

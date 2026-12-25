@@ -61,7 +61,7 @@ const ACT_LABEL = { submit: 'Mengajukan', approve: 'Persetujuan Direktur', check
   resume: 'Kembali Proses', docreq: 'Minta dokumen susulan', finish: 'Selesai', cancel: 'Membatalkan' };
 const ACTS_UK = ['check', 'emergency', 'hold', 'resume', 'docreq', 'finish', 'cancel'];
 const ACTS_UU = ['submit', 'cancel', 'approve'];
-function isUkSide_(u) { return u.role === 'admin_uk' || u.role === 'dir_uk' || u.role === 'superadmin'; }
+function isUkSide_(u) { return u.role === 'admin_uk' || u.role === 'dir_uk' || u.role === 'superadmin'; }   // Marketing UK = sisi pengaju (tanpa rata-rata waktu)
 
 /** Lama tiap tahap (hari kerja), atau null bila tahap belum terjadi. */
 function reqDur_(r) {
@@ -103,8 +103,8 @@ function rekap_(p, u) {
   // per orang: aksi pada periode (berdasarkan waktu aksi), di pengajuan yang terlihat
   const ids = {};
   vis.forEach(function (r) { ids[r.id] = 1; });
-  const acts = u.role === 'superadmin' ? ACTS_UK.concat(['submit', 'approve']) : uk ? ACTS_UK : ACTS_UU;
-  const ukRoles = ['admin_uk', 'dir_uk'], uuRoles = ['marketing', 'admin_uu', 'dir_uu'];
+  const acts = u.role === 'superadmin' || u.role === 'admin_uk' || u.role === 'dir_uk' ? ACTS_UK.concat(['submit', 'approve']) : uk ? ACTS_UK : ACTS_UU;
+  const ukRoles = ['admin_uk', 'dir_uk', 'marketing_uk'], uuRoles = ['marketing', 'admin_uu', 'dir_uu', 'marketing_uk'];   // Marketing UK = sisi pengaju
   const people = {};
   readAll_('Actions').forEach(function (a) {
     if (!ids[a.requestId] || !inPer(a.at) || acts.indexOf(a.act) < 0) return;
@@ -182,12 +182,12 @@ function myTasks_(u) {
   const reqs = readAll_('Requests');
   const byId = {};
   reqs.forEach(function (r) { byId[r.id] = r; });
-  if (u.role === 'dir_uu') {
+  if (u.role === 'dir_uu' || u.role === 'dir_uk') {
     reqs.filter(function (r) { return isApprover_(u, r) && needsApproval_(r); }).forEach(function (r) {
       add('izin', (isTrue_(r.emergency) ? 'Persetujuan Direktur (darurat): ' : 'Persetujuan Direktur: ') + r.serviceName, r.clientName + ' · ' + r.createdByName, 'req/' + r.id, r.updatedAt);
     });
   }
-  if (u.role === 'marketing' || u.role === 'admin_uu') {
+  if (u.role === 'marketing' || u.role === 'admin_uu' || u.role === 'marketing_uk' || ((u.role === 'admin_uk' || u.role === 'dir_uk') && reqs.some(function (r) { return isRequesterSide_(u, r); }))) {
     readAll_('DocRequests').filter(function (q) { return q.status === 'diminta' && byId[q.requestId] && isRequesterSide_(u, byId[q.requestId]); }).forEach(function (q) {
       const r = byId[q.requestId];
       add('susulan', 'Dokumen susulan: ' + q.name, r.serviceName + ' · ' + r.clientName, 'req/' + r.id, q.createdAt);

@@ -8,7 +8,7 @@
  *            Tim US → Admin US. Direktur & Admin US tidak mengajukan cuti.
  */
 const LEAVE_TYPES = { cuti: 'Cuti', sakit: 'Sakit', khusus: 'Izin khusus' };
-const LEAVE_APPLY = ['marketing', 'admin_uu', 'admin_uk', 'team_us'];
+const LEAVE_APPLY = ['marketing', 'admin_uu', 'admin_uk', 'team_us', 'marketing_uk'];
 const LEAVE_APPROVE = ['dir_uu', 'dir_uk', 'admin_us'];
 
 function leaveQuota_() { return Number(getSettings_().leaveQuota) || 12; }
@@ -30,7 +30,7 @@ function daysLabel_(days) {
 function leaveApprovers_(a) {
   return usersWhere_(function (u) {
     if (a.role === 'marketing' || a.role === 'admin_uu') return u.role === 'dir_uu' && u.companyId === approverCompanyId_(a.companyId);
-    if (a.role === 'admin_uk') return u.role === 'dir_uk' && u.companyId === a.companyId;
+    if (a.role === 'admin_uk' || a.role === 'marketing_uk') return u.role === 'dir_uk' && u.companyId === a.companyId;
     if (a.role === 'team_us') return u.role === 'admin_us' && u.companyId === a.companyId;
     return false;
   });
@@ -38,7 +38,7 @@ function leaveApprovers_(a) {
 function isLeaveApproverOf_(u, a) {
   if (!a || LEAVE_APPLY.indexOf(a.role) < 0) return false;
   if (u.role === 'dir_uu') return (a.role === 'marketing' || a.role === 'admin_uu') && approverCompanyId_(a.companyId) === u.companyId;
-  if (u.role === 'dir_uk') return a.role === 'admin_uk' && a.companyId === u.companyId;
+  if (u.role === 'dir_uk') return (a.role === 'admin_uk' || a.role === 'marketing_uk') && a.companyId === u.companyId;
   if (u.role === 'admin_us') return a.role === 'team_us' && a.companyId === u.companyId;
   return false;
 }

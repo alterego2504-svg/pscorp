@@ -1,7 +1,7 @@
 /* PSCorp — Beranda/katalog, halaman layanan, keranjang & checkout, Monitoring. */
 'use strict';
-var REQUESTERS = ['marketing', 'admin_uu'];
-var SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk'];
+var REQUESTERS = ['marketing', 'admin_uu', 'marketing_uk'];
+var SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk', 'marketing_uk'];
 function role() { return DB.me ? DB.me.role : ''; }
 function canOrder(s) { return s.kind === 'support' ? SO_REQUESTERS.indexOf(role()) >= 0 : REQUESTERS.indexOf(role()) >= 0; }
 
@@ -122,7 +122,7 @@ var PageHome = {
   render: function (v, params) {
     var supportOnly = params && params[0] === 'support';
     var st = v._st = v._st || { unit: '', cat: '', fav: false, q: '', page: 0 };
-    var list = DB.services.filter(function (s) { return s.active && (supportOnly ? s.kind === 'support' : true); });
+    var list = DB.services.filter(function (s) { return s.active && (supportOnly ? s.kind === 'support' : true) && !(role() === 'marketing_uk' && s.ownerId === DB.me.companyId); });   // Marketing UK: bukan layanan unit sendiri
     // banner unit pemilik layanan: semua Unit Kerja aktif (bertambah otomatis saat Superadmin menambah unit)
     var units = DB.companies.filter(function (c) { return c.status !== 'disabled' && (supportOnly ? c.type === 'support' : (c.type === 'kerja' || c.type === 'support')); })
       .sort(function (a, b) { return (a.type === b.type ? 0 : a.type === 'kerja' ? -1 : 1) || String(a.code || a.name).localeCompare(String(b.code || b.name)); });

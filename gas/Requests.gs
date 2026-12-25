@@ -13,16 +13,20 @@ const RUNNING = [ST.PROSES, ST.HOLD, ST.KEMBALI];
 function canSeeRequest_(u, r) {
   switch (u.role) {
     case 'superadmin': return true;
-    case 'marketing': return r.createdBy === u.id;
+    case 'marketing': case 'marketing_uk': return r.createdBy === u.id;
     case 'admin_uu': return r.companyId === u.companyId;
     case 'dir_uu': return r.companyId === u.companyId || r.approverId === u.companyId;
-    case 'dir_uk': case 'admin_uk': return r.ownerId === u.companyId;
+    case 'dir_uk': case 'admin_uk': return r.ownerId === u.companyId || r.companyId === u.companyId;   // penerima kerja + sisi pengaju (Marketing UK)
     default: return false;
   }
 }
 function isOwnerAdmin_(u, r) { return (u.role === 'admin_uk' || u.role === 'dir_uk') && r.ownerId === u.companyId; }
-function isApprover_(u, r) { return u.role === 'dir_uu' && r.approverId === u.companyId; }
-function isRequesterSide_(u, r) { return (u.role === 'marketing' && r.createdBy === u.id) || (u.role === 'admin_uu' && r.companyId === u.companyId); }
+/** Penyetuju: Direktur Unit Usaha (pengaju Unit Usaha) atau Direktur Unit Kerja (pengaju Marketing Unit Kerja). */
+function isApprover_(u, r) { return (u.role === 'dir_uu' || (u.role === 'dir_uk' && r.companyId === u.companyId)) && r.approverId === u.companyId; }
+function isRequesterSide_(u, r) {
+  return ((u.role === 'marketing' || u.role === 'marketing_uk') && r.createdBy === u.id) || (u.role === 'admin_uu' && r.companyId === u.companyId) ||
+    ((u.role === 'admin_uk' || u.role === 'dir_uk') && r.companyId === u.companyId && r.ownerId !== u.companyId);
+}
 
 function needsApproval_(r) {
   if (isTrue_(r.dirApproved)) return false;
@@ -51,7 +55,7 @@ function cancelInfo_(r) {
   if (r.status === ST.TOLAK) return { side: 'Unit Kerja', unit: (company_(r.ownerId) || {}).name || '', by: '', note: '' };
   return { side: '', unit: '', by: '', note: '' };
 }
-function cancelSideOf_(u, r) { return isOwnerAdmin_(u, r) ? 'Unit Kerja' : 'Unit Usaha'; }
+function cancelSideOf_(u, r) { return isOwnerAdmin_(u, r) ? 'Unit Kerja' : ((company_(r.companyId) || {}).type === 'kerja' ? 'Pengaju (Unit Kerja)' : 'Unit Usaha'); }
 /** Pembatalan (final): Pemberkasan → kedua pihak; Proses / Hold / Kembali Proses → hanya Unit Kerja. */
 function canCancel_(u, r) {
   if (r.status === ST.BERKAS) return isOwnerAdmin_(u, r) || isApprover_(u, r) || isRequesterSide_(u, r);
@@ -86,7 +90,7 @@ function saveRequest_(r, detailPatch) {
 
 function usersWhere_(fn) { return readAll_('Users').filter(function (u) { return u.status === 'active' && fn(u); }).map(function (u) { return u.id; }); }
 function ownerAdmins_(r) { return usersWhere_(function (u) { return (u.role === 'admin_uk' || u.role === 'dir_uk') && u.companyId === r.ownerId; }); }
-function approvers_(r) { return usersWhere_(function (u) { return u.role === 'dir_uu' && u.companyId === r.approverId; }); }
+function approvers_(r) { return usersWhere_(function (u) { return (u.role === 'dir_uu' || u.role === 'dir_uk') && u.companyId === r.approverId; }); }
 function requesterSide_(r) { return usersWhere_(function (u) { return u.id === r.createdBy || (u.role === 'admin_uu' && u.companyId === r.companyId); }); }
 
 /* ---------- Idempotensi (antrean offline bisa mengirim ulang, bahkan berhari-hari kemudian) ---------- */
@@ -172,7 +176,7 @@ function nextCode_(prefix) {
  */
 function hCheckout_(p, ctx) {
   const u = ctx.user;
-  if (u.role !== 'marketing' && u.role !== 'admin_uu') throw err_('Hanya Marketing dan Admin Unit Usaha yang dapat mengajukan', 'FORBIDDEN');
+  if (R_REQ.indexOf(u.role) < 0) throw err_('Hanya Marketing dan Admin Unit Usaha yang dapat mengajukan', 'FORBIDDEN');
   return once_(p.opId, function () {
     const clientName = str_(p.client && p.client.name, 150);
     if (!clientName) throw err_('Nama perusahaan klien wajib diisi', 'VALIDATION');
@@ -192,6 +196,7 @@ function hCheckout_(p, ctx) {
       if (!s || !isTrue_(s.active)) throw err_('Layanan tidak tersedia');
       const owner = company_(s.ownerId);
       if (!owner || owner.type !== 'kerja') throw err_('Layanan ' + s.name + ' bukan layanan Unit Kerja');
+      if (u.role === 'marketing_uk' && owner.id === u.companyId) throw err_('Marketing Unit Kerja tidak dapat mengajukan layanan unitnya sendiri (' + s.name + ')', 'FORBIDDEN');
       const fields = svcFields_(s);
       const v = lgValidate_(fields, it.answers || {});
       if (!v.ok) { const e = err_('Periksa isian layanan ' + s.name, 'VALIDATION'); e.data = { key: it.key, errors: v.errors }; throw e; }
@@ -412,7 +417,7 @@ function hRequestAct_(p, ctx) {
           break;
         case 'finish':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
-          need(isTrue_(r.dirApproved), 'Belum bisa Selesai: belum ada Persetujuan Direktur Unit Usaha');
+          need(isTrue_(r.dirApproved), 'Belum bisa Selesai: belum ada Persetujuan Direktur pihak pengaju');
           r.status = ST.SELESAI; r.finishedAt = now; r.finishedByName = u.name;
           logAct_(r, u, 'finish', now);
           addHistory_(r, u, 'Selesai', note);

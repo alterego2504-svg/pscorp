@@ -5,6 +5,7 @@ const ROLE_INFO = {
   superadmin: { label: 'Superadmin', type: '' },
   dir_uu: { label: 'Direktur Unit Usaha', type: 'usaha' },
   marketing: { label: 'Marketing', type: 'usaha' },
+  marketing_uk: { label: 'Marketing Unit Kerja', type: 'kerja' },
   admin_uu: { label: 'Admin Unit Usaha', type: 'usaha' },
   dir_uk: { label: 'Direktur Unit Kerja', type: 'kerja' },
   admin_uk: { label: 'Admin Unit Kerja', type: 'kerja' },
@@ -13,7 +14,7 @@ const ROLE_INFO = {
 };
 const SUB_ROLES = ['Messenger', 'Driver', 'Tim Backup'];
 const R_UU = ['dir_uu', 'marketing', 'admin_uu'];
-const R_UK = ['dir_uk', 'admin_uk'];
+const R_UK = ['dir_uk', 'admin_uk', 'marketing_uk'];
 
 function hashPw_(pw, salt) {
   let h = String(pw);

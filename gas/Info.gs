@@ -47,7 +47,7 @@ function canSeeInfo_(u, i) {
     case 'request': {
       const r = findBy_('Requests', 'id', ids[0]);
       if (!r) return false;
-      return (u.role === 'marketing' && r.createdBy === u.id) || (u.role === 'admin_uu' && r.companyId === u.companyId) ||
+      return ((u.role === 'marketing' || u.role === 'marketing_uk') && r.createdBy === u.id) || (u.role === 'admin_uu' && r.companyId === u.companyId) ||
         (u.role === 'dir_uu' && (r.approverId === u.companyId || r.companyId === u.companyId));
     }
   }
@@ -63,7 +63,7 @@ function infoRecipients_(i, actorId) {
   else if (i.target === 'users') out = users.filter(function (u) { return ids.indexOf(u.id) >= 0; });
   else if (i.target === 'request') {
     const r = findBy_('Requests', 'id', ids[0]);
-    if (r) out = users.filter(function (u) { return (u.role === 'marketing' && u.id === r.createdBy) || (u.role === 'admin_uu' && u.companyId === r.companyId) || (u.role === 'dir_uu' && u.companyId === r.approverId); });
+    if (r) out = users.filter(function (u) { return ((u.role === 'marketing' || u.role === 'marketing_uk') && u.id === r.createdBy) || (u.role === 'admin_uu' && u.companyId === r.companyId) || (u.role === 'dir_uu' && u.companyId === r.approverId); });
   }
   return out.map(function (u) { return u.id; });
 }

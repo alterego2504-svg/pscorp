@@ -12,11 +12,12 @@ var NAVS = {
 };
 var NAV_MAIN = 4;
 NAVS.admin_uk = NAVS.dir_uk;
+NAVS.marketing_uk = NAVS.marketing;   // Marketing Unit Kerja: sama seperti Marketing (mengajukan layanan Unit Kerja lain)
 
 var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v, ['support']); } };
 var ALL = null;
 var R = {
-  req: ['marketing', 'admin_uu'], uu: ['marketing', 'admin_uu', 'dir_uu'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'superadmin'],
+  req: ['marketing', 'admin_uu', 'marketing_uk'], uu: ['marketing', 'admin_uu', 'dir_uu', 'marketing_uk'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'superadmin', 'marketing_uk'],
   uk: ['dir_uk', 'admin_uk'], us: ['admin_us', 'superadmin'], team: ['team_us'], builder: ['superadmin', 'dir_uk'], sup: ['superadmin']
 };
 function guard(page, roles) { page.roles = roles; return page; }
