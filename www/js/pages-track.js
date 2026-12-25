@@ -654,7 +654,7 @@ function dashRekap(v, st) {
     h += '<div class="card mt"><h2 style="margin:0 0 8px">Per layanan</h2>' + (k.perService.length ? '<div class="scroll-x"><table class="tbl"><thead><tr><th>Layanan</th><th>Jumlah</th><th>Selesai</th><th>Batal</th>' + (k.showTime ? '<th>Rata-rata kerja</th>' : '') + '</tr></thead><tbody>' +
       k.perService.map(function (x) { return '<tr><td class="b">' + esc(x.name) + '</td><td>' + x.total + '</td><td>' + x.done + '</td><td>' + x.cancel + '</td>' + (k.showTime ? '<td>' + (x.work === null ? '–' : num(x.work) + ' hari') + '</td>' : '') + '</tr>'; }).join('') +
       '</tbody></table></div>' : '<p class="muted" style="margin:0">Tidak ada data pada periode ini.</p>') + '</div>';
-    h += '<div class="card mt"><h2 style="margin:0 0 4px">Per orang</h2><p class="xs muted" style="margin:0 0 8px">Jumlah aksi di periode terpilih</p>' + (k.perPerson.length ? '<div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th>' +
+    if (k.perPerson) h += '<div class="card mt"><h2 style="margin:0 0 4px">Per orang</h2><p class="xs muted" style="margin:0 0 8px">Jumlah aksi di periode terpilih</p>' + (k.perPerson.length ? '<div class="scroll-x"><table class="tbl"><thead><tr><th>Nama</th>' +
       k.acts.map(function (a) { return '<th>' + esc(a.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       k.perPerson.map(function (p) { return '<tr><td class="b">' + esc(p.name) + '<div class="xs muted" style="font-weight:400">' + esc(p.role) + '</div></td>' + k.acts.map(function (a) { return '<td>' + (p.counts[a.key] || 0) + '</td>'; }).join('') + '</tr>'; }).join('') +
       '</tbody></table></div>' : '<p class="muted" style="margin:0">Belum ada aksi pada periode ini.</p>') + '</div>';

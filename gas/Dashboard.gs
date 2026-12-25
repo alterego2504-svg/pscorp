@@ -116,13 +116,14 @@ function rekap_(p, u) {
     x.counts[a.act] = (x.counts[a.act] || 0) + 1;
   });
   out.acts = acts.map(function (k) { return { key: k, label: ACT_LABEL[k] }; });
-  out.perPerson = Object.keys(people).map(function (k) { return people[k]; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+  // Per orang hanya untuk Unit Kerja (Admin/Direktur) dan Superadmin; Unit Usaha & Marketing UK tidak menampilkannya
+  out.perPerson = !uk ? null : Object.keys(people).map(function (k) { return people[k]; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
   out._rows = rows; out._durs = durs;
   return out;
 }
 function hRekap_(p, ctx) { const r = rekap_(p, ctx.user); delete r._rows; delete r._durs; return r; }
 
-/** Ekspor Excel: pengajuan → 3 sheet (Rincian, Per layanan, Per orang); pesanan support → 1 sheet. */
+/** Ekspor Excel: pengajuan → Rincian, Per layanan, Per orang (khusus Unit Kerja/Superadmin); pesanan support → 1 sheet. */
 function hExport_(p, ctx) {
   const u = ctx.user;
   if (p.kind === 'so') {
@@ -164,13 +165,13 @@ function hExport_(p, ctx) {
   const svc = [['Layanan', 'Jumlah', 'Selesai', 'Dibatalkan'].concat(uk ? ['Rata-rata pengerjaan (hari kerja)'] : [])];
   rk.perService.forEach(function (x) { svc.push([x.name, x.total, x.done, x.cancel].concat(uk ? [x.work === null ? '' : x.work] : [])); });
   const ppl = [['Nama', 'Peran'].concat(rk.acts.map(function (a) { return a.label; }))];
-  rk.perPerson.forEach(function (x) { ppl.push([x.name, x.role].concat(rk.acts.map(function (a) { return x.counts[a.key] || 0; }))); });
+  (rk.perPerson || []).forEach(function (x) { ppl.push([x.name, x.role].concat(rk.acts.map(function (a) { return x.counts[a.key] || 0; }))); });
   const info = [['Periode', (p.from || 'awal') + ' s/d ' + (p.to || 'sekarang')], ['Dasar periode', rk.basis === 'finished' ? 'Tanggal selesai' : 'Tanggal diajukan'],
     ['Unit', p.companyId ? names[p.companyId] || '' : 'Semua unit'], ['Satuan waktu', 'Hari kerja (Senin–Jumat, tanpa hari libur di kalender libur)'],
     ['Diunduh', fmtDate_(Date.now(), 'yyyy-MM-dd HH:mm') + ' oleh ' + u.name]];
   log_(u.id, 'dash_export', (p.from || '') + '..' + (p.to || '') + ' ' + rk.basis);
   return xlsx_('Rekap-PSCorp-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx',
-    [{ name: 'Rincian', rows: det }, { name: 'Per layanan', rows: svc }, { name: 'Per orang', rows: ppl }, { name: 'Info', rows: info }]);
+    [{ name: 'Rincian', rows: det }, { name: 'Per layanan', rows: svc }].concat(rk.perPerson ? [{ name: 'Per orang', rows: ppl }] : []).concat([{ name: 'Info', rows: info }]));
 }
 
 /* ---------- MyTask: hal yang menunggu tindakan pengguna ---------- */
