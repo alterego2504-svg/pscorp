@@ -169,7 +169,12 @@ function publicSettings_() {
  */
 function hSync_(p, ctx) {
   const u = ctx.user;
-  const since = Number(p.since) || 0;
+  let since = Number(p.since) || 0;
+  // perbaikan data massal di server (mis. pengisian waktu lama) → perangkat yang sinkron sebelum itu diminta sinkron penuh sekali
+  const sp = PropertiesService.getScriptProperties(), spv = sp.getProperties();
+  // update-39: tanggal siklus/pesanan kini dibaca sebagai teks → perangkat ambil ulang data sekali
+  if (!spv.RESYNC_V2) { spv.RESYNC_AFTER = String(Date.now() + 1000); sp.setProperties({ RESYNC_V2: '1', RESYNC_AFTER: spv.RESYNC_AFTER }); }
+  if (since && since < (Number(spv.RESYNC_AFTER) || 0)) since = 0;
   const now = Date.now();
   const v = dataVersion_();
   const meta = ctx.meta || {};

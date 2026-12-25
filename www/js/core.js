@@ -39,7 +39,7 @@ function fmtDate(ms, withTime) {
   var d = new Date(Number(ms));
   return d.getDate() + ' ' + BULAN[d.getMonth()] + ' ' + d.getFullYear() + (withTime ? ' · ' + pad(d.getHours()) + '.' + pad(d.getMinutes()) + ' WIB' : '');
 }
-function fmtIso(iso) { if (!iso) return '-'; var p = String(iso).split('-'); return Number(p[2]) + ' ' + BULAN[Number(p[1]) - 1] + ' ' + p[0]; }
+function fmtIso(iso) { if (!iso) return '-'; if (typeof iso === 'number' || /^\d{9,}$/.test(String(iso))) iso = isoDate(new Date(Number(iso))); var p = String(iso).split('-'); if (p.length < 3 || isNaN(Number(p[1]))) return String(iso); return Number(p[2]) + ' ' + BULAN[Number(p[1]) - 1] + ' ' + p[0]; }
 function isoDate(d) { d = d || new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
 function ago(ms) {
   var s = (Date.now() - Number(ms)) / 1000;
@@ -322,7 +322,7 @@ var Router = {
     var key = path;
     var v = Router.views[key];
     if (!v) {
-      v = { key: key, page: pg, params: hit.params, el: el('section', { class: 'view' }), rev: -1 };
+      v = { key: key, page: pg, params: hit.params, el: el('section', { class: 'view', 'data-route': key }), rev: -1 };
       $('#views').append(v.el);
       Router.views[key] = v;
     }
@@ -355,3 +355,39 @@ window.addEventListener('hashchange', function (e) {
   Router.guard = null;
   Router.render();
 });
+
+/* ---------- Baris chip (filter/tab) bisa digeser: chip terpilih selalu terlihat ----------
+ * Halaman menggambar ulang barisnya setelah chip ditekan, sehingga geseran kembali ke awal dan chip
+ * terpilih yang ada di ujung kanan "hilang". Setelah setiap gambar ulang / klik, baris digeser ke chip aktif. */
+var ChipKeep = (function () {
+  var last = {};   // posisi geser terakhir per halaman+urutan baris
+  function key(row) {
+    var view = row.closest('.view'), rows = view ? Array.prototype.slice.call(view.querySelectorAll('.chips')) : [];
+    return (view ? view.id || view.dataset.route || '' : '') + ':' + rows.indexOf(row);
+  }
+  function reveal(row, smooth) {
+    if (!row || row.scrollWidth <= row.clientWidth + 2) return;
+    var on = row.querySelector('.chip.on'), k = key(row);
+    if (last[k] !== undefined && !smooth) row.scrollLeft = last[k];      // pulihkan posisi sebelumnya dulu
+    if (on) {
+      var l = on.offsetLeft - row.offsetLeft, r = l + on.offsetWidth, pad = 16;
+      var target = l - pad < row.scrollLeft ? l - pad : r + pad > row.scrollLeft + row.clientWidth ? r + pad - row.clientWidth : null;
+      if (target !== null) { if (smooth && row.scrollTo) row.scrollTo({ left: Math.max(0, target), behavior: 'smooth' }); else row.scrollLeft = Math.max(0, target); }
+    }
+    last[k] = row.scrollLeft;
+  }
+  function scan(root) { Array.prototype.forEach.call((root || document).querySelectorAll('.chips'), function (r) { if (!r._ck) { r._ck = 1; r.addEventListener('scroll', function () { last[key(r)] = r.scrollLeft; }, { passive: true }); reveal(r); } }); }
+  var pending = false;
+  function later() { if (pending) return; pending = true; requestAnimationFrame(function () { pending = false; scan(); }); }
+  document.addEventListener('DOMContentLoaded', function () {
+    var views = document.getElementById('views') || document.body;
+    new MutationObserver(later).observe(views, { childList: true, subtree: true });
+    later();
+  });
+  // halaman yang hanya mengganti kelas "on" tanpa menggambar ulang
+  document.addEventListener('click', function (e) {
+    var c = e.target.closest && e.target.closest('.chips .chip'); if (!c) return;
+    setTimeout(function () { var row = c.isConnected ? c.parentNode : null; if (row) reveal(row, true); }, 0);
+  }, true);
+  return { reveal: reveal, scan: scan };
+})();

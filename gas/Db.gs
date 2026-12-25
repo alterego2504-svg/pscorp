@@ -101,6 +101,20 @@ function sheet_(name) {
   return sh;
 }
 
+/*
+ * Google Sheets mengubah teks "2027-12-10" / "08:00" menjadi tanggal/jam otomatis.
+ * Kolom yang menyimpan tanggal ISO atau jam dikembalikan ke teks aslinya saat dibaca; kolom waktu lain tetap milidetik.
+ */
+const ISO_DATE_COLS = ['dueDate', 'validUntil', 'needDate', 'schedDate'];
+const TIME_COLS = ['schedTime', 'startTime', 'endTime'];
+function sheetTz_(sh) { try { return sh.getParent().getSpreadsheetTimeZone() || tz_(); } catch (e) { return tz_(); } }
+function cellVal_(col, v, tz) {
+  if (!(v instanceof Date)) return v;
+  if (ISO_DATE_COLS.indexOf(col) >= 0) return Utilities.formatDate(v, tz || tz_(), 'yyyy-MM-dd');
+  if (TIME_COLS.indexOf(col) >= 0) return Utilities.formatDate(v, tz || tz_(), 'HH:mm');
+  return v.getTime();
+}
+
 function readAll_(name) {
   if (_mem[name]) return _mem[name];
   const cached = CACHED_TABLES.indexOf(name) >= 0;
@@ -111,11 +125,12 @@ function readAll_(name) {
   const sh = sheet_(name);
   const cols = SHEETS[name];
   const last = sh.getLastRow();
+  const tz = sheetTz_(sh);
   let rows = [];
   if (last >= 2) {
     rows = sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (r, i) {
       const o = { _row: i + 2 };
-      cols.forEach(function (c, j) { o[c] = r[j] instanceof Date ? r[j].getTime() : r[j]; });
+      cols.forEach(function (c, j) { o[c] = cellVal_(c, r[j], tz); });
       return o;
     });
   }
@@ -307,12 +322,12 @@ function uSheet_(companyId, name) {
 function uRead_(companyId, name) {
   const k = companyId + ':' + name;
   if (_unit[k]) return _unit[k];
-  const sh = uSheet_(companyId, name), cols = unitCols_(companyId, name), last = sh.getLastRow();
+  const sh = uSheet_(companyId, name), cols = unitCols_(companyId, name), last = sh.getLastRow(), tz = sheetTz_(sh);
   let rows = [];
   if (last >= 2) {
     rows = sh.getRange(2, 1, last - 1, cols.length).getValues().map(function (r, i) {
       const o = { _row: i + 2 };
-      cols.forEach(function (c, j) { o[c] = r[j] instanceof Date ? r[j].getTime() : r[j]; });
+      cols.forEach(function (c, j) { o[c] = cellVal_(c, r[j], tz); });
       return o;
     });
   }
