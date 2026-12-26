@@ -55,14 +55,32 @@ var PageInfo = {
       el('a', { class: 'btn soft', href: '#/events', html: ic('calendar', 'sm') + ' Kegiatan' }),
       can || EVENT_CREATORS.indexOf(role()) >= 0 ? el('button', { class: 'btn primary', type: 'button', html: ic('plus', 'sm') + ' Buat informasi', onclick: infoCreateChoice }) : null));
     var qi = el('input', { type: 'search', placeholder: 'Cari judul, isi, atau nama file…', value: st.q, oninput: function (e) { st.q = e.target.value; PageInfo.render(v); var x = $('.search input', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); } });
-    v.append(el('div', { class: 'search mb', html: ic('search') }, qi));
-    v.append(el('div', { class: 'chips' }, tabs.map(function (t) {
-      return el('button', { type: 'button', class: 'chip' + (st.tab === t[0] ? ' on' : ''), onclick: function () { st.tab = t[0]; PageInfo.render(v); } }, t[1]);
-    })));
-    if (!shown.length) v.append(el('div', { html: emptyHtml('megaphone', list.length ? 'Tidak ada informasi yang cocok' : (can ? 'Belum ada informasi. Ketuk "Buat informasi" untuk membagikan dokumen.' : 'Belum ada informasi untuk Anda.')) }));
-    var wrap = el('div', { class: 'info-list' });
-    shown.slice(0, 200).forEach(function (i) { wrap.append(infoCard(i, { onChange: function () { PageInfo.render(v); } })); });
-    v.append(wrap);
+    v.firstElementChild.append(el('div', { class: 'search pg-search', html: ic('search') }, qi));
+    // halaman geser: Semua | Dokumen pengajuan | Pengumuman
+    var keepY = window.scrollY, keys = tabs.map(function (t) { return t[0]; });
+    var head = v.firstElementChild;
+    var tb = el('div', { class: 'tk-tabs pg-tabs', role: 'tablist', 'aria-label': 'Halaman informasi' }, tabs.map(function (t) {
+      return el('button', { type: 'button', role: 'tab', 'data-t': t[0], 'aria-selected': String(st.tab === t[0]), onclick: function () { st.tab = t[0]; mark(); pg.go(keys.indexOf(st.tab), true); } }, t[1]);
+    }));
+    head.append(tb);
+    var pager = el('div', { class: 'hp pg-pager' });
+    keys.forEach(function (k) {
+      var items = list.filter(function (i) {
+        if (k === 'request' && i.target !== 'request') return false;
+        if (k === 'general' && i.target === 'request') return false;
+        return !q || (i.title + ' ' + (i.body || '') + ' ' + (i.targetLabel || '') + ' ' + (i.ownerName || '') + ' ' + (i.files || []).map(function (f) { return f.name; }).join(' ')).toLowerCase().indexOf(q) >= 0;
+      });
+      var p = el('div', { class: 'hp-pane', role: 'tabpanel' });
+      if (!items.length) p.append(el('div', { html: emptyHtml('megaphone', list.length ? 'Tidak ada informasi yang cocok' : (can ? 'Belum ada informasi. Ketuk "Buat informasi" untuk membagikan dokumen.' : 'Belum ada informasi untuk Anda.')) }));
+      var wrap = el('div', { class: 'info-list' });
+      items.slice(0, 200).forEach(function (i) { wrap.append(infoCard(i, { onChange: function () { PageInfo.render(v); } })); });
+      p.append(wrap); pager.append(p);
+    });
+    v.append(pager);
+    var mark = function () { Array.prototype.forEach.call(tb.children, function (x) { x.setAttribute('aria-selected', String(x.dataset.t === st.tab)); }); };
+    var pg = HPager(pager, function (n) { st.tab = keys[n]; mark(); });
+    pg.go(keys.indexOf(st.tab), false);
+    window.scrollTo(0, keepY);
   }
 };
 

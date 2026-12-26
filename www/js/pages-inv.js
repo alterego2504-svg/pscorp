@@ -48,12 +48,20 @@ var PageInv = {
         d.units.map(function (u) { return el('option', { value: u.id, selected: u.id === d.companyId }, u.name); }));
       v.append(el('div', { class: 'mb' }, sel));
     }
-    v.append(el('div', { class: 'chips' }, [['aset', 'Aset'], ['bhp', 'Habis pakai'], ['rekap', 'Rekap']].map(function (t) {
-      return el('button', { type: 'button', class: 'chip' + (st.tab === t[0] ? ' on' : ''), onclick: function () { st.tab = t[0]; PageInv.paint(v, d); } }, t[1]);
-    })));
-    if (st.tab === 'aset') PageInv.aset(v, d);
-    else if (st.tab === 'bhp') PageInv.bhp(v, d);
-    else PageInv.rekap(v, d);
+    // halaman geser: Aset | Habis pakai | Rekap (ketuk label atau geser)
+    PageInv._root = v;
+    var keys = ['aset', 'bhp', 'rekap'], keepY = window.scrollY;
+    var tabs = el('div', { class: 'tk-tabs pg-tabs', role: 'tablist', 'aria-label': 'Halaman inventaris' }, [['aset', 'Aset'], ['bhp', 'Habis pakai'], ['rekap', 'Rekap']].map(function (t) {
+      return el('button', { type: 'button', role: 'tab', 'data-t': t[0], 'aria-selected': String(st.tab === t[0]), onclick: function () { st.tab = t[0]; mark(); pg.go(keys.indexOf(st.tab), true); } }, t[1]);
+    }));
+    head.append(tabs);
+    var pager = el('div', { class: 'hp pg-pager' });
+    keys.forEach(function (k) { var p = el('div', { class: 'hp-pane', role: 'tabpanel' }); p._st = st; pager.append(p); PageInv[k](p, d); });
+    v.append(pager);
+    var mark = function () { Array.prototype.forEach.call(tabs.children, function (x) { x.setAttribute('aria-selected', String(x.dataset.t === st.tab)); }); };
+    var pg = HPager(pager, function (i) { st.tab = keys[i]; mark(); });
+    pg.go(keys.indexOf(st.tab), false);
+    window.scrollTo(0, keepY);
   },
 
   /* ---------- Aset tetap ---------- */
@@ -67,16 +75,16 @@ var PageInv = {
       return (!st.cat || a.category === st.cat) && (!q || (a.name + ' ' + a.code + ' ' + a.brand + ' ' + a.serial + ' ' + a.category).toLowerCase().indexOf(q) >= 0);
     }).sort(function (a, b) { return a.code < b.code ? -1 : 1; });
     var tools = el('div', { class: 'row mb', style: 'gap:8px;flex-wrap:wrap' },
-      el('button', { class: 'btn primary sm', type: 'button', onclick: function () { assetForm(null, d, function () { PageInv.reload(v); }); } }, icEl('plus', 'sm'), ' Aset'),
+      el('button', { class: 'btn primary sm', type: 'button', onclick: function () { assetForm(null, d, function () { PageInv.reload(PageInv._root || v); }); } }, icEl('plus', 'sm'), ' Aset'),
       el('button', { class: 'btn soft sm', type: 'button', disabled: !list.length, onclick: function () { printLabels(list, d); } }, icEl('printer', 'sm'), ' Label QR (' + list.length + ')'),
-      el('button', { class: 'btn soft sm', type: 'button', disabled: !d.assets.length, onclick: function () { assetOpname(d, function () { PageInv.reload(v); }); } }, icEl('list', 'sm'), ' Stok opname'));
+      el('button', { class: 'btn soft sm', type: 'button', disabled: !d.assets.length, onclick: function () { assetOpname(d, function () { PageInv.reload(PageInv._root || v); }); } }, icEl('list', 'sm'), ' Stok opname'));
     v.append(tools);
     var qi = el('input', { type: 'search', placeholder: 'Cari nama, kode, merek, no. seri…', value: st.q, oninput: function (e) {
-      st.q = e.target.value; PageInv.paint(v, d); var x = $('.search input', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length);
+      st.q = e.target.value; PageInv.paint(PageInv._root || v, d); var x = $('.search input', PageInv._root || v); x.focus(); x.setSelectionRange(x.value.length, x.value.length);
     } });
     v.append(el('div', { class: 'search mb', html: ic('search') }, qi));
     if (cats.length > 1) v.append(el('div', { class: 'chips' }, [''].concat(cats).map(function (c) {
-      return el('button', { type: 'button', class: 'chip sm' + (st.cat === c ? ' on' : ''), onclick: function () { st.cat = c; PageInv.paint(v, d); } }, c || 'Semua kategori');
+      return el('button', { type: 'button', class: 'chip sm' + (st.cat === c ? ' on' : ''), onclick: function () { st.cat = c; PageInv.paint(PageInv._root || v, d); } }, c || 'Semua kategori');
     })));
     var card = el('div', { class: 'card' });
     if (!list.length) card.append(el('div', { html: emptyHtml('box', d.assets.length ? 'Tidak ada aset yang cocok' : 'Belum ada aset. Ketuk "+ Aset" untuk mulai mencatat.') }));
@@ -100,11 +108,11 @@ var PageInv = {
       el('button', { class: 'btn primary sm', type: 'button', onclick: function () {
         formDlg('Barang habis pakai', [{ key: 'name', label: 'Nama barang', required: true }, { key: 'unit', label: 'Satuan (mis. rim, pcs, box)', required: true }], 'Simpan').then(function (r) {
           if (!r) return;
-          API.call('item.save', { companyId: d.companyId, name: r.name, unit: r.unit }).then(function () { toast('Barang ditambahkan', 'ok'); PageInv.reload(v); })
+          API.call('item.save', { companyId: d.companyId, name: r.name, unit: r.unit }).then(function () { toast('Barang ditambahkan', 'ok'); PageInv.reload(PageInv._root || v); })
             .catch(function (e) { toast(e.network ? 'Butuh sinyal' : e.message, 'err'); });
         });
       } }, icEl('plus', 'sm'), ' Barang'),
-      el('button', { class: 'btn soft sm', type: 'button', disabled: !d.items.length, onclick: function () { itemOpname(d, function () { PageInv.reload(v); }); } }, icEl('list', 'sm'), ' Stok opname')));
+      el('button', { class: 'btn soft sm', type: 'button', disabled: !d.items.length, onclick: function () { itemOpname(d, function () { PageInv.reload(PageInv._root || v); }); } }, icEl('list', 'sm'), ' Stok opname')));
     var card = el('div', { class: 'card' });
     if (!d.items.length) card.append(el('div', { html: emptyHtml('box', 'Belum ada barang habis pakai.') }));
     var ul = el('div', { class: 'list' });
@@ -112,7 +120,7 @@ var PageInv = {
       var mv = function (type) {
         formDlg((type === 'in' ? 'Barang masuk: ' : 'Barang keluar: ') + i.name, [{ key: 'qty', label: 'Jumlah (' + i.unit + ')', type: 'number', required: true }, { key: 'day', label: 'Tanggal', type: 'date', value: invDayInput() }], 'Simpan').then(function (r) {
           if (!r) return;
-          API.call('stock.move', { type: type, itemId: i.id, qty: Number(r.qty), day: invDayFrom(r.day), opId: invOp() }).then(function () { toast('Stok diperbarui', 'ok'); PageInv.reload(v); })
+          API.call('stock.move', { type: type, itemId: i.id, qty: Number(r.qty), day: invDayFrom(r.day), opId: invOp() }).then(function () { toast('Stok diperbarui', 'ok'); PageInv.reload(PageInv._root || v); })
             .catch(function (e) { toast(e.network ? 'Butuh sinyal' : e.message, 'err'); });
         });
       };
@@ -124,7 +132,7 @@ var PageInv = {
         el('button', { class: 'iconbtn', type: 'button', title: 'Ubah / hapus', html: ic('edit', 'sm'), onclick: function () {
           formDlg('Ubah barang', [{ key: 'name', label: 'Nama barang', value: i.name, required: true }, { key: 'unit', label: 'Satuan', value: i.unit, required: true }], 'Simpan').then(function (r) {
             if (!r) return;
-            API.call('item.save', { id: i.id, name: r.name, unit: r.unit }).then(function () { PageInv.reload(v); }).catch(function (e) { toast(e.message, 'err'); });
+            API.call('item.save', { id: i.id, name: r.name, unit: r.unit }).then(function () { PageInv.reload(PageInv._root || v); }).catch(function (e) { toast(e.message, 'err'); });
           });
         } })));
     });
@@ -166,7 +174,7 @@ var PageInv = {
     v.append(el('div', { class: 'card mt', html: '<h3 style="margin:0 0 8px">Jadwal perawatan</h3>' + t2 }));
     // habis pakai per bulan
     var ym = st.ym, y = Math.floor(ym / 100), m = ym % 100;
-    var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; PageInv.paint(v, d); };
+    var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; PageInv.paint(PageInv._root || v, d); };
     var rows = d.items.slice().sort(function (a, b) { return a.name < b.name ? -1 : 1; }).map(function (i) {
       var mv = d.moves.filter(function (x) { return x.itemId === i.id; }).sort(function (a, b) { return a.at - b.at; });
       var inM = mv.filter(function (x) { return Math.floor(x.day / 100) === ym; });
