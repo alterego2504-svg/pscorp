@@ -849,17 +849,18 @@ var PageDash = {
   keep: true,
   render: function (v) {
     var now = new Date();
-    var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), preset: 'month', unit: '', q: '', cum: false, basis: 'created', all: false };
+    var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), preset: 'month', unit: '', q: '', cum: false, all: false, tab: 0, f: { basis: 'created', status: [], svc: [] } };
+    if (!st.f) st.f = { basis: 'created', status: [], svc: [] };
     var r = role(), isSo = r === 'admin_us', canTrack = !isSo && NAVS[r] && NAVS[r].some(function (n) { return n[0] === 'track'; });
     var from = new Date(st.from + 'T00:00:00').getTime(), to = new Date(st.to + 'T23:59:59').getTime();
     var inUnit = function (x) { return !st.unit || x.ownerId === st.unit || x.companyId === st.unit || x.supportId === st.unit || x.requesterCompanyId === st.unit; };
     var all = (isSo ? orderList() : reqList()).filter(function (x) { return !x.pending && inUnit(x); });
-    var fin = !isSo && st.basis === 'finished';
-    var tOf = function (x) { return fin ? Number(x.finishedAt) || 0 : Number(x.createdAt) || 0; };
-    var inRange = function (x, a, b) { var t = tOf(x); return t > 0 && t >= a && t <= b; };
-    var per = all.filter(function (x) { return inRange(x, from, to); });
-    var span = to - from, prevN = all.filter(function (x) { return inRange(x, from - span - 1000, from - 1000); }).length;
-    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s); };
+    var cT = function (x) { return Number(x.createdAt) || 0; };
+    var fT = function (x) { return isSo ? (x.status === 'Selesai' ? Number(x.updatedAt) || 0 : 0) : Number(x.finishedAt) || 0; };
+    var within = function (t, a, b) { return t > 0 && t >= a && t <= b; };
+    var per = all.filter(function (x) { return within(cT(x), from, to); });
+    var span = to - from, prevN = all.filter(function (x) { return within(cT(x), from - span - 1000, from - 1000); }).length;
+    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s === 'Ditolak' ? 'Dibatalkan' : s); };
     var count = function (list) { var o = {}; list.forEach(function (x) { var k = bucket(x.status); o[k] = (o[k] || 0) + 1; }); return o; };
     var cp = count(per), ca = count(all);
     // [label, warna kotak, warna grafik, tujuan Tracking]
@@ -869,20 +870,41 @@ var PageDash = {
     var units = DB.companies.filter(function (c) { return all.some(function (x) { return [x.ownerId, x.companyId, x.supportId, x.requesterCompanyId].indexOf(c.id) >= 0; }); });
     var unitName = st.unit ? (comp(st.unit) || {}).name || 'Unit' : 'Semua unit';
     var label = dashPeriodLabel(st);
-    var q = st.q.toLowerCase();
-    var rows = per.filter(function (x) { return !q || (x.clientName || '').toLowerCase().indexOf(q) >= 0 || (x.serviceName || '').toLowerCase().indexOf(q) >= 0; });
     var noun = isSo ? 'pesanan' : 'pengajuan';
     var diff = prevN ? Math.round((per.length - prevN) * 100 / prevN) : null;
     var cmp = st.preset === 'month' || st.preset === 'last' ? 'dari ' + BULAN[new Date(from - 864e5).getMonth()].slice(0, 3) : 'dari periode sebelumnya';
     var late = isSo ? [] : all.filter(function (x) { return slaLate(x); });
     var lc = late.filter(function (x) { return slaLate(x).kind === 'check'; }).length;
+    var done = all.filter(function (x) { return within(fT(x), from, to); }), doneOld = done.filter(function (x) { return cT(x) < from; }).length;
+
+    /* ----- Rekapitulasi: baris sesuai filter ----- */
+    var F = st.f, useFin = !isSo && F.basis === 'finished';
+    var svcs = all.map(function (x) { return x.serviceName || '-'; }).filter(function (s, i, a) { return a.indexOf(s) === i; }).sort();
+    F.svc = F.svc.filter(function (s) { return svcs.indexOf(s) >= 0; });
+    var rk = all.filter(function (x) {
+      return within(useFin ? fT(x) : cT(x), from, to) && (!F.status.length || F.status.indexOf(bucket(x.status)) >= 0) && (!F.svc.length || F.svc.indexOf(x.serviceName || '-') >= 0);
+    });
+    var nF = (useFin ? 1 : 0) + F.status.length + F.svc.length;
+    var q = st.q.toLowerCase();
+    var rows = rk.filter(function (x) { return !q || [x.clientName, x.serviceName, x.code, x.assigneeName, x.fromArea, x.toArea].join(' ').toLowerCase().indexOf(q) >= 0; });
 
     v.innerHTML = '<div class="db-head"><div class="db-title"><small>Diperbarui ' + fmtDate(DB.since + 3000, true) + '</small></div>' +
       '<div class="db-pick"><button class="btn db-per" type="button" id="per">' + ic('calendar', 'sm') + '<span>' + esc(label) + '</span>' + ic('down', 'sm') + '</button>' +
       '<button class="btn db-unit" type="button" id="unit"><span>' + esc(unitName) + '</span>' + ic('down', 'sm') + '</button></div>' +
-      (isSo ? '' : '<div class="db-seg" role="tablist" aria-label="Dasar periode">' + [['created', 'Berdasarkan diajukan'], ['finished', 'Berdasarkan selesai']].map(function (b) {
-        return '<button type="button" role="tab" data-basis="' + b[0] + '" aria-selected="' + (st.basis === b[0]) + '">' + b[1] + '</button>'; }).join('') + '</div>') + '</div>' +
-      '<div class="db-body">' +
+      '<div class="tk-tabs db-tabs" role="tablist" aria-label="Halaman dashboard"><button type="button" role="tab" data-tab="0" aria-selected="' + (st.tab === 0) + '">Ringkasan</button><button type="button" role="tab" data-tab="1" aria-selected="' + (st.tab === 1) + '">Rekapitulasi' + (nF ? ' <span class="dt-n">' + nF + '</span>' : '') + '</button></div></div>';
+    var pager = el('div', { class: 'hp tk-pager db-pager' });
+    var p0 = el('div', { class: 'hp-pane', role: 'tabpanel' }), p1 = el('div', { class: 'hp-pane', role: 'tabpanel' });
+    // ---------- Ringkasan ----------
+    var svcPer = {};
+    per.forEach(function (x) { var k = x.serviceName || '-', o = svcPer[k] = svcPer[k] || { name: k, total: 0, done: 0, cancel: 0 }; o.total++; var b = bucket(x.status); if (b === 'Selesai' || b === 'Tidak Aktif') o.done++; if (b === 'Dibatalkan') o.cancel++; });
+    var svcList = Object.keys(svcPer).map(function (k) { return svcPer[k]; }).sort(function (a, b) { return b.total - a.total; });
+    var mx = Math.max.apply(null, [1].concat(svcList.map(function (x) { return x.total; })));
+    var svcChart = svcList.length ? '<div class="db-bars">' + svcList.slice(0, 6).map(function (x) {
+      var run = Math.max(0, x.total - x.done - x.cancel);
+      return '<div class="db-bar"><div class="db-bt"><span>' + esc(x.name) + '</span><b>' + x.total + '</b></div><div class="db-stack" style="width:' + Math.round(x.total * 100 / mx) + '%">' +
+        (x.done ? '<i class="ok" style="flex:' + x.done + '"></i>' : '') + (run ? '<i class="run" style="flex:' + run + '"></i>' : '') + (x.cancel ? '<i class="no" style="flex:' + x.cancel + '"></i>' : '') + '</div></div>';
+    }).join('') + '</div><div class="db-leg3"><span><i class="ok"></i>Selesai</span><span><i class="run"></i>Berjalan</span><span><i class="no"></i>Batal</span></div>' : '<p class="muted">Tidak ada data pada periode ini.</p>';
+    p0.innerHTML = '<div class="db-body">' +
       '<div class="tk-sec"><h2>Statistik periode terpilih</h2><span>' + esc(unitName) + '</span></div>' +
       '<div class="db-stats"><' + (canTrack ? 'button type="button" data-tk="all"' : 'div') + ' class="db-total"><span class="db-ti">' + ic(isSo ? 'truck' : 'clipboard') + '</span><span class="grow"><small>Total ' + noun + '</small><b>' + per.length + '</b>' +
         (diff !== null ? '<em class="' + (diff >= 0 ? 'up' : 'down') + '">' + (diff >= 0 ? '▲' : '▼') + Math.abs(diff) + '% ' + esc(cmp) + '</em>' : '') + '</span></' + (canTrack ? 'button' : 'div') + '>' +
@@ -890,29 +912,57 @@ var PageDash = {
           var tag = canTrack && c[3] ? 'button type="button" data-tk="' + i + '"' : 'div';
           return '<' + tag + ' class="db-tile ' + c[1] + '"><b>' + (cp[c[0]] || 0) + '</b><span>' + c[0] + '</span></' + tag.split(' ')[0] + '>';
         }).join('') + '</div></div>' +
+      '<' + (canTrack ? 'button type="button" id="doneN"' : 'div') + ' class="db-done">' + ic('check') + '<span class="grow"><b>Diselesaikan periode ini: ' + done.length + ' ' + noun + '</b>' +
+        (doneOld ? '<small>termasuk ' + doneOld + ' ' + noun + ' dari periode sebelumnya</small>' : '') + '</span>' + (canTrack ? ic('right', 'sm') : '') + '</' + (canTrack ? 'button' : 'div') + '>' +
       (late.length ? '<button type="button" class="db-sla" id="slaN">' + ic('clock') + '<span class="grow"><b>' + late.length + ' ' + noun + ' lewat ' + (Number(DB.cfg.slaDays) || 3) + ' hari kerja</b><small>' +
         lc + ' belum diperiksa · ' + (late.length - lc) + ' menunggu persetujuan</small></span>' + ic('right', 'sm') + '</button>' : '') +
       '<div class="db-charts"><div class="tk-sec"><h2>Grafik</h2><span class="db-arrows"><button class="iconbtn" type="button" data-sl="-1" aria-label="Grafik sebelumnya">' + ic('left', 'sm') + '</button><button class="iconbtn" type="button" data-sl="1" aria-label="Grafik berikutnya">' + ic('right', 'sm') + '</button></span></div>' +
         '<div class="db-track" id="trk" role="region" aria-label="Grafik, geser kiri-kanan">' +
           dashChart('Komposisi status', dashDonut(cards.map(function (c) { return [c[0], cp[c[0]] || 0, c[2]]; }), per.length, noun, canTrack)) +
           dashChart('Tren ' + (span > 100 * 864e5 ? 'per bulan' : 'per minggu'), dashTrend(all, from, to, isSo)) +
-          (isSo ? '' : '<section class="db-chart" id="chSvc"><div class="dt-h"><h2>Per layanan</h2></div><div class="db-cin"><p class="muted">Memuat…</p></div></section>' +
+          (isSo ? '' : '<section class="db-chart" id="chSvc"><div class="dt-h"><h2>Per layanan</h2></div><div class="db-cin">' + svcChart + '</div></section>' +
             '<section class="db-chart" id="chAvg" hidden><div class="dt-h"><h2>Rata-rata waktu</h2></div><div class="db-cin"></div></section>') +
         '</div><div class="db-dots" id="dots"></div></div>' +
-      (isSo ? '' : '<div id="rk" class="db-rk"></div>') +
       '<button type="button" class="dt-card db-cum" id="cum">' + ic('grid') + '<b>Statistik kumulatif</b><small>' + all.length + ' ' + noun + '</small>' + ic(st.cum ? 'up' : 'down', 'sm') + '</button>' +
-      (st.cum ? '<div class="db-tiles cum">' + cards.map(function (c) { return '<div class="db-tile ' + c[1] + '"><b>' + (ca[c[0]] || 0) + '</b><span>' + c[0] + '</span></div>'; }).join('') + '</div>' : '') +
-      '<section class="dt-card"><div class="dt-h"><h2>Rekapitulasi</h2><button class="btn sm db-xls" id="xls" type="button">' + ic('sheet', 'sm') + ' Ekspor Excel</button></div>' +
-        '<div class="dt-pad" style="padding-top:12px"><label class="tk-search">' + ic('search') + '<input id="q" type="search" aria-label="Cari" placeholder="Cari nama perusahaan klien" value="' + esc(st.q) + '"></label></div>' +
-        '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>' + (isSo ? 'Rute' : 'Nama perusahaan klien') + '</th><th>Layanan</th><th>Status</th></tr></thead><tbody>' +
-        (rows.length ? rows.slice(0, st.all ? 300 : 10).map(function (x) {
-          return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? x.fromArea + ' → ' + x.toArea : x.clientName) + '</td><td>' + esc(x.serviceName) + '</td><td>' + stChip(x.status) + '</td></tr>';
-        }).join('') : '<tr><td colspan="3" class="muted" style="text-align:center">Tidak ada data pada periode ini</td></tr>') + '</tbody></table></div>' +
+      (st.cum ? '<div class="db-tiles cum">' + cards.map(function (c) { return '<div class="db-tile ' + c[1] + '"><b>' + (ca[c[0]] || 0) + '</b><span>' + c[0] + '</span></div>'; }).join('') + '</div>' : '') + '</div>';
+    // ---------- Rekapitulasi ----------
+    var chip = function (t, k) { return '<button type="button" class="tk-chip" data-rm="' + esc(k) + '" aria-label="Hapus filter ' + esc(t) + '">' + esc(t) + ' ' + ic('x', 'sm') + '</button>'; };
+    var chips = (useFin ? chip('Dasar: Selesai', 'b:') : '') + F.status.map(function (s) { return chip(s, 's:' + s); }).join('') + F.svc.map(function (s) { return chip(s, 'v:' + s); }).join('');
+    var soTables = '';
+    if (isSo) {
+      var km = function (x) { return x.est && x.est.km ? Number(x.est.km) : 0; }, r1 = function (n) { return String(Math.round(n * 10) / 10).replace('.', ','); };
+      var bySvc = {}, byStaff = {};
+      rk.forEach(function (x) {
+        var a = bySvc[x.serviceName || '-'] = bySvc[x.serviceName || '-'] || { n: 0, km: 0 }; a.n++; a.km += km(x);
+        if (x.assigneeName) { var b = byStaff[x.assigneeName] = byStaff[x.assigneeName] || { n: 0, done: 0, pts: 0, km: 0 }; b.n++; if (x.status === 'Selesai') b.done++; b.pts += (x.stops || []).length || 2; b.km += km(x); }
+      });
+      var ks = Object.keys(bySvc).sort(function (a, b) { return bySvc[b].n - bySvc[a].n; }), kp = Object.keys(byStaff).sort(function (a, b) { return byStaff[b].n - byStaff[a].n; });
+      soTables = '<section class="dt-card"><div class="dt-h"><h2>Per layanan</h2><span>pesanan · km</span></div>' + (ks.length ? '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Layanan</th><th class="r">Pesanan</th><th class="r">Total km</th><th class="r">Rata-rata</th></tr></thead><tbody>' +
+        ks.map(function (k) { var a = bySvc[k]; return '<tr><td class="b">' + esc(k) + '</td><td class="r">' + a.n + '</td><td class="r">' + r1(a.km) + '</td><td class="r">' + (a.n ? r1(a.km / a.n) + ' km' : '–') + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Tidak ada data.</p>') + '</section>' +
+        '<section class="dt-card"><div class="dt-h"><h2>Per petugas</h2><span>sesuai filter</span></div>' + (kp.length ? '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Petugas</th><th class="r">Pesanan</th><th class="r">Selesai</th><th class="r">Titik</th><th class="r">Total km</th></tr></thead><tbody>' +
+        kp.map(function (k) { var b = byStaff[k]; return '<tr><td class="b">' + esc(k) + '</td><td class="r">' + b.n + '</td><td class="r">' + b.done + '</td><td class="r">' + b.pts + '</td><td class="r">' + r1(b.km) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Belum ada petugas pada data ini.</p>') + '</section>';
+    }
+    p1.innerHTML = '<div class="db-body">' +
+      '<div class="db-rbar"><button class="btn primary" type="button" id="flt">' + ic('filter', 'sm') + ' Filter' + (nF ? ' · ' + nF : '') + '</button><button class="btn db-xls" type="button" id="xls">' + ic('download', 'sm') + ' Excel</button></div>' +
+      (chips ? '<div class="tk-chips db-fchips">' + chips + '</div>' : '') +
+      '<div class="dt-card db-sum"><span class="db-ti">' + ic(useFin ? 'check' : isSo ? 'truck' : 'clipboard') + '</span><span class="grow"><small>' + (nF ? 'Sesuai filter' : 'Semua ' + noun + ' periode ini') + '</small><b>' + rk.length + ' ' + noun + '</b></span></div>' +
+      (isSo ? soTables : '<div id="rk" class="db-rk"></div>') +
+      '<section class="dt-card"><div class="dt-h"><h2>Daftar ' + noun + '</h2><span>' + rows.length + '</span></div>' +
+        '<div class="dt-pad" style="padding-top:12px"><label class="tk-search">' + ic('search') + '<input id="q" type="search" aria-label="Cari" placeholder="Cari klien, layanan, kode" value="' + esc(st.q) + '"></label></div>' +
+        '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>' + (isSo ? 'Pesanan' : 'Nama perusahaan klien') + '</th><th>' + (isSo ? 'Petugas' : 'Layanan') + '</th><th>' + (useFin ? 'Selesai' : 'Diajukan') + '</th><th>Status</th></tr></thead><tbody>' +
+        (rows.length ? rows.slice(0, st.all ? 500 : 10).map(function (x) {
+          return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? (x.serviceName || '') + ' · ' + (x.fromArea || '') + ' → ' + (x.toArea || '') : x.clientName) + '</td><td>' + esc(isSo ? x.assigneeName || '-' : x.serviceName) + '</td><td>' + fmtDate(useFin ? fT(x) : cT(x)) + '</td><td>' + stChip(x.status) + '</td></tr>';
+        }).join('') : '<tr><td colspan="4" class="muted" style="text-align:center">Tidak ada data yang sesuai</td></tr>') + '</tbody></table></div>' +
         (rows.length > 10 ? '<button type="button" class="db-all" id="all">' + (st.all ? 'Tampilkan lebih sedikit' : 'Tampilkan semua (' + rows.length + ')') + '</button>' : '') + '</section></div>';
+    pager.append(p0, p1); v.append(pager);
+    var head = v.firstElementChild;
+    var mark = function () { Array.prototype.forEach.call(head.querySelectorAll('[data-tab]'), function (x) { x.setAttribute('aria-selected', String(Number(x.dataset.tab) === st.tab)); }); };
+    var pg = HPager(pager, function (i) { st.tab = i; mark(); });
+    pg.go(st.tab, false);
 
+    var reRender = function () { var y = window.scrollY; PageDash.render(v); window.scrollTo(0, y); };
     var qi = $('#q', v);
-    qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { PageDash.render(v); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
-    var reRender = function () { PageDash.render(v); };
+    qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { reRender(); var x = $('#q', v); x.focus(); x.setSelectionRange(x.value.length, x.value.length); }, 250); };
     $('#per', v).onclick = function () { dashPeriodSheet(st, reRender); };
     $('#unit', v).onclick = function () {
       var pick = st.unit;
@@ -921,33 +971,62 @@ var PageDash = {
       }));
       modal({ title: 'Unit', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) { st.unit = pick; c(); reRender(); } }] });
     };
+    $('#flt', v).onclick = function () { dashFilterSheet(st, isSo, svcs, reRender); };
     if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(NAVS[role()] && NAVS[role()].some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
     $('#cum', v).onclick = function () { st.cum = !st.cum; reRender(); };
     if ($('#all', v)) $('#all', v).onclick = function () { st.all = !st.all; reRender(); };
     $('#xls', v).onclick = function (e) {
       var b = e.currentTarget; busy(b, true);
-      API.call('dash.export', { from: st.from, to: st.to, companyId: st.unit, kind: isSo ? 'so' : 'req', basis: st.basis }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
+      API.call('dash.export', { from: st.from, to: st.to, companyId: st.unit, kind: isSo ? 'so' : 'req', basis: useFin ? 'finished' : 'created', status: F.status, services: F.svc }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
         .catch(function (er) { toast(er.message, 'err'); }).finally(function () { busy(b, false); });
     };
-    var goTrack = function (target) {
+    var goTrack = function (target, fin) {
       TrackPreset = Object.assign({ tile: '', special: '' }, target || {}, { from: st.from, to: st.to, unit: st.unit, basis: fin ? 'finished' : 'created', label: label, unitName: st.unit ? unitName : '', all: st.preset === 'all' });
       Router.go('track');
     };
     v.onclick = function (e) {
-      var b = e.target.closest('[data-basis]');
-      if (b) { st.basis = b.dataset.basis; reRender(); return; }
-      var k = e.target.closest('[data-tk]');
-      if (k) { goTrack(k.dataset.tk === 'all' ? null : cards[Number(k.dataset.tk)][3]); return; }
+      var tb = e.target.closest('[data-tab]');
+      if (tb) { st.tab = Number(tb.dataset.tab); pg.go(st.tab, true); mark(); return; }
+      var rm = e.target.closest('[data-rm]');
+      if (rm) {
+        var k = rm.dataset.rm, val = k.slice(2);
+        if (k === 'b:') F.basis = 'created'; else if (k[0] === 's') F.status = F.status.filter(function (x) { return x !== val; }); else F.svc = F.svc.filter(function (x) { return x !== val; });
+        reRender(); return;
+      }
+      if (e.target.closest('#doneN')) { goTrack(null, true); return; }
+      var tk = e.target.closest('[data-tk]');
+      if (tk) { goTrack(tk.dataset.tk === 'all' ? null : cards[Number(tk.dataset.tk)][3]); return; }
       var dt = e.target.closest('[data-dot]');
-      if (dt) { var tk = $('#trk', v); tk.scrollTo({ left: Number(dt.dataset.dot) * (tk.firstElementChild.offsetWidth + 14), behavior: 'smooth' }); return; }
+      if (dt) { var tr = $('#trk', v); tr.scrollTo({ left: Number(dt.dataset.dot) * (tr.firstElementChild.offsetWidth + 14), behavior: 'smooth' }); return; }
       var s = e.target.closest('[data-sl]');
-      if (s) { var tr = $('#trk', v); tr.scrollBy({ left: Number(s.dataset.sl) * (tr.firstElementChild.offsetWidth + 14), behavior: 'smooth' }); return; }
+      if (s) { var tr2 = $('#trk', v); tr2.scrollBy({ left: Number(s.dataset.sl) * (tr2.firstElementChild.offsetWidth + 14), behavior: 'smooth' }); return; }
       var t = e.target.closest('[data-go]'); if (t) Router.go(t.dataset.go);
     };
     dashDots(v);
-    if (!isSo) dashRekap(v, st);
+    if (!isSo) { dashRekap(v, st); dashAvg(v, st); }
   }
 };
+/** Lembar Filter Rekapitulasi: dasar tanggal (pengajuan), status & layanan boleh beberapa sekaligus. */
+function dashFilterSheet(st, isSo, svcs, done) {
+  var f = { basis: st.f.basis, status: st.f.status.slice(), svc: st.f.svc.slice() };
+  var STS = isSo ? ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'] : ['Pemberkasan', 'Diproses', 'Hold', 'Selesai', 'Dibatalkan', 'Tidak Aktif'];
+  var group = function (title, items, arr) {
+    return el('div', { class: 'db-fg' }, el('div', { class: 'db-fl' }, title), el('div', { class: 'tk-radio db-checks' }, items.map(function (t) {
+      return el('label', null, el('input', { type: 'checkbox', checked: arr.indexOf(t) >= 0, onchange: function (e) { var i = arr.indexOf(t); if (e.target.checked && i < 0) arr.push(t); if (!e.target.checked && i >= 0) arr.splice(i, 1); } }), el('b', null, t));
+    })));
+  };
+  var seg = null;
+  if (!isSo) {
+    seg = el('div', { class: 'db-seg', role: 'radiogroup', 'aria-label': 'Dasar tanggal' });
+    var paintSeg = function () { Array.prototype.forEach.call(seg.children, function (b) { b.setAttribute('aria-selected', String(b.dataset.b === f.basis)); }); };
+    [['created', 'Diajukan'], ['finished', 'Selesai']].forEach(function (o) { seg.append(el('button', { type: 'button', role: 'radio', 'data-b': o[0], onclick: function () { f.basis = o[0]; paintSeg(); } }, o[1])); });
+    paintSeg();
+  }
+  var body = el('div', { class: 'db-fsheet' }, seg ? el('div', { class: 'db-fg' }, el('div', { class: 'db-fl' }, 'Dasar tanggal'), seg) : null, group('Status', STS, f.status), svcs.length ? group('Layanan', svcs, f.svc) : null);
+  modal({ title: 'Filter', body: body, actions: [
+    { label: 'Reset', onClick: function (c) { st.f = { basis: 'created', status: [], svc: [] }; st.all = false; c(); done(); } },
+    { label: 'Tampilkan', cls: 'primary', onClick: function (c) { st.f = f; st.all = false; c(); done(); } }] });
+}
 var BULAN_L = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 function dashPeriodLabel(st) {
   if (st.preset === 'all') return 'Sepanjang waktu';
@@ -1034,56 +1113,55 @@ function dashDots(v) {
   setTimeout(draw, 0);
 }
 
-/** Rekap kinerja dari server: rata-rata waktu (hari kerja, khusus Unit Kerja & Superadmin), per layanan, per orang. */
+/** Rekap kinerja dari server sesuai filter: rata-rata waktu (khusus Unit Kerja & Superadmin), per layanan, per orang. */
+function dashRekapLoad(st, params, cb, fail) {
+  var key = 'rekap_' + JSON.stringify(params);
+  var c = LS.get(key, null);
+  if (c) cb(c);
+  st._rk = st._rk || {};
+  if (c && Date.now() - (st._rk[key] || 0) < 60000) return;   // render ulang (ketik, sinkron) tidak memanggil server lagi
+  st._rk[key] = Date.now();
+  API.call('dash.rekap', params).then(function (k) { LS.set(key, k); cb(k); }).catch(function (e) { if (!c && fail) fail(e); });
+}
 function dashRekap(v, st) {
   var box = $('#rk', v); if (!box) return;
-  var key = 'rekap_' + [st.from, st.to, st.basis, st.unit].join('_');
+  var params = { from: st.from, to: st.to, basis: st.f.basis, companyId: st.unit, status: st.f.status, services: st.f.svc };
+  var num = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ','); };
   var paint = function (k) {
     if (!box.isConnected) return;
-    var num = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ','); };
     var h = '';
     if (k.showTime && k.avg) h += '<section class="dt-card"><div class="dt-h"><h2>Rata-rata waktu</h2><span>hari kerja</span></div><div class="db-avg">' +
-      [['Pemeriksaan pertama', k.avg.check], ['Persetujuan Direktur', k.avg.approve], ['Pengerjaan (tanpa Hold)', k.avg.work], ['Selesai di periode', k.avg.done]].map(function (c, i) {
+      [['Pemeriksaan pertama', k.avg.check], ['Persetujuan Direktur', k.avg.approve], ['Pengerjaan (tanpa Hold)', k.avg.work], ['Selesai', k.avg.done]].map(function (c, i) {
         return '<div><small>' + c[0] + '</small><b>' + (i === 3 ? c[1] : num(c[1])) + '</b><span>' + (i === 3 ? 'pengajuan' : c[1] === null ? '' : 'hari') + '</span></div>';
       }).join('') + '</div></section>';
     h += '<section class="dt-card"><div class="dt-h"><h2>Per layanan</h2><span>' + k.perService.length + ' layanan</span></div>' + (k.perService.length ? '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Layanan</th><th class="r">Jumlah</th><th class="r">Selesai</th><th class="r">Batal</th>' + (k.showTime ? '<th class="r">Rata-rata kerja</th>' : '') + '</tr></thead><tbody>' +
       k.perService.map(function (x) { return '<tr><td class="b">' + esc(x.name) + '</td><td class="r">' + x.total + '</td><td class="r">' + x.done + '</td><td class="r">' + x.cancel + '</td>' + (k.showTime ? '<td class="r">' + (x.work === null ? '–' : num(x.work) + ' hari') + '</td>' : '') + '</tr>'; }).join('') +
-      '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Tidak ada data pada periode ini.</p>') + '</section>';
+      '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Tidak ada data yang sesuai.</p>') + '</section>';
     if (k.perPerson) h += '<section class="dt-card"><div class="dt-h"><h2>Per orang</h2><span>jumlah aksi di periode ini</span></div>' + (k.perPerson.length ? '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Nama</th>' +
       k.acts.map(function (a) { return '<th class="r">' + esc(a.label) + '</th>'; }).join('') + '</tr></thead><tbody>' +
       k.perPerson.map(function (p) { return '<tr><td class="b">' + esc(p.name) + '<div class="xs muted" style="font-weight:400">' + esc(p.role) + '</div></td>' + k.acts.map(function (a) { return '<td class="r">' + (p.counts[a.key] || 0) + '</td>'; }).join('') + '</tr>'; }).join('') +
       '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Belum ada aksi pada periode ini.</p>') + '</section>';
     box.innerHTML = h;
-    // halaman grafik yang memakai data rekap
-    var cs = $('#chSvc .db-cin', v), ca = $('#chAvg', v);
-    if (cs) {
-      var mx = Math.max.apply(null, [1].concat(k.perService.map(function (x) { return x.total; })));
-      cs.innerHTML = k.perService.length ? '<div class="db-bars">' + k.perService.slice(0, 6).map(function (x) {
-        var run = Math.max(0, x.total - x.done - x.cancel);
-        return '<div class="db-bar"><div class="db-bt"><span>' + esc(x.name) + '</span><b>' + x.total + '</b></div><div class="db-stack" style="width:' + Math.round(x.total * 100 / mx) + '%">' +
-          (x.done ? '<i class="ok" style="flex:' + x.done + '"></i>' : '') + (run ? '<i class="run" style="flex:' + run + '"></i>' : '') + (x.cancel ? '<i class="no" style="flex:' + x.cancel + '"></i>' : '') + '</div></div>';
-      }).join('') + '</div><div class="db-leg3"><span><i class="ok"></i>Selesai</span><span><i class="run"></i>Berjalan</span><span><i class="no"></i>Batal</span></div>' : '<p class="muted">Tidak ada data pada periode ini.</p>';
-    }
-    if (ca) {
-      if (k.showTime && k.avg) {
-        var sla = Number(DB.cfg.slaDays) || 3, list = [['Pemeriksaan pertama', k.avg.check, sla], ['Persetujuan Direktur', k.avg.approve, sla], ['Pengerjaan', k.avg.work, null]];
-        var m2 = Math.max.apply(null, [sla * 1.5].concat(list.map(function (x) { return Number(x[1]) || 0; }))) * 1.1;
-        ca.hidden = false;
-        $('.db-cin', ca).innerHTML = '<div class="db-bars">' + list.map(function (x) {
-          var val = Number(x[1]) || 0, okc = x[2] && x[1] !== null && val <= x[2];
-          return '<div class="db-bar"><div class="db-bt"><span>' + x[0] + '</span><b>' + (x[1] === null ? '–' : num(x[1]) + ' hari') + '</b></div><div class="db-track1"><i class="' + (okc ? 'ok' : 'run') + '" style="width:' + (val * 100 / m2).toFixed(1) + '%"></i>' +
-            (x[2] ? '<em style="left:' + (x[2] * 100 / m2).toFixed(1) + '%"></em>' : '') + '</div></div>';
-        }).join('') + '</div><div class="db-leg3"><span><em></em>Batas SLA ' + sla + ' hari kerja</span></div>';
-      } else ca.hidden = true;
-    }
-    var tr = $('#trk', v); if (tr && tr._redraw) tr._redraw();
   };
-  var c = LS.get(key, null);
-  if (c) paint(c); else box.innerHTML = '<section class="dt-card"><p class="muted dt-pad" style="padding-top:12px">Memuat rekap…</p></section>';
-  if (c && st._rkKey === key && Date.now() - (st._rkT || 0) < 60000) return;   // render ulang (ketik, sinkron) tidak memanggil server lagi
-  st._rkKey = key; st._rkT = Date.now();
-  API.call('dash.rekap', { from: st.from, to: st.to, basis: st.basis, companyId: st.unit }).then(function (k) { LS.set(key, k); paint(k); })
-    .catch(function (e) { if (!c && box.isConnected) box.innerHTML = '<section class="dt-card"><p class="muted dt-pad" style="padding-top:12px">' + esc(e.network ? 'Butuh sinyal untuk memuat rekap.' : e.message) + '</p></section>'; });
+  box.innerHTML = '<section class="dt-card"><p class="muted dt-pad" style="padding-top:12px">Memuat rekap…</p></section>';
+  dashRekapLoad(st, params, paint, function (e) { if (box.isConnected) box.innerHTML = '<section class="dt-card"><p class="muted dt-pad" style="padding-top:12px">' + esc(e.network ? 'Butuh sinyal untuk memuat rekap.' : e.message) + '</p></section>'; });
+}
+/** Grafik Rata-rata waktu di Ringkasan: dari pekerjaan yang selesai di periode (tanpa filter). */
+function dashAvg(v, st) {
+  var num = function (x) { return x === null || x === undefined ? '–' : String(x).replace('.', ','); };
+  dashRekapLoad(st, { from: st.from, to: st.to, basis: 'finished', companyId: st.unit, status: [], services: [] }, function (k) {
+    var ca = $('#chAvg', v); if (!ca || !ca.isConnected) return;
+    if (!(k.showTime && k.avg)) { ca.hidden = true; return; }
+    var sla = Number(DB.cfg.slaDays) || 3, list = [['Pemeriksaan pertama', k.avg.check, sla], ['Persetujuan Direktur', k.avg.approve, sla], ['Pengerjaan', k.avg.work, null]];
+    var m2 = Math.max.apply(null, [sla * 1.5].concat(list.map(function (x) { return Number(x[1]) || 0; }))) * 1.1;
+    ca.hidden = false;
+    $('.db-cin', ca).innerHTML = '<div class="db-bars">' + list.map(function (x) {
+      var val = Number(x[1]) || 0, okc = x[2] && x[1] !== null && val <= x[2];
+      return '<div class="db-bar"><div class="db-bt"><span>' + x[0] + '</span><b>' + (x[1] === null ? '–' : num(x[1]) + ' hari') + '</b></div><div class="db-track1"><i class="' + (okc ? 'ok' : 'run') + '" style="width:' + (val * 100 / m2).toFixed(1) + '%"></i>' +
+        (x[2] ? '<em style="left:' + (x[2] * 100 / m2).toFixed(1) + '%"></em>' : '') + '</div></div>';
+    }).join('') + '</div><div class="db-leg3"><span><em></em>Batas SLA ' + sla + ' hari kerja</span></div>';
+    var tr = $('#trk', v); if (tr && tr._redraw) tr._redraw();
+  });
 }
 
 /* ================= MyTask (update-42) ================= */

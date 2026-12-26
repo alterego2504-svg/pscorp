@@ -149,7 +149,16 @@ function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).se
 function doPost(e) {
   let req;
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Format permintaan salah' }); }
-  return json_(api(req));
+  // update-44: apa pun yang gagal tetap dibalas sebagai JSON (bukan halaman error Google) dan tercatat di log Eksekusi
+  try {
+    console.log('aksi: ' + (req.action || (Array.isArray(req.batch) ? 'batch ' + req.batch.map(function (b) { return b.action; }).join(',') : '-')));
+    const out = api(req);
+    if (out && out.ok === false) console.warn('gagal: ' + req.action + ' — ' + out.error);
+    return json_(out);
+  } catch (err) {
+    console.error('doPost gagal (' + req.action + '): ' + (err && err.stack ? err.stack : err));
+    try { return json_({ ok: false, error: 'Server gagal memproses: ' + String((err && err.message) || err).slice(0, 300), code: 'SERVER' }); } catch (e2) { return ContentService.createTextOutput('{"ok":false,"error":"Server gagal memproses"}').setMimeType(ContentService.MimeType.JSON); }
+  }
 }
 
 function doGet(e) {

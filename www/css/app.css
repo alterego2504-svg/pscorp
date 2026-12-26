@@ -1153,3 +1153,30 @@ button.dt-ev{width:100%;border:0;background:none;font:inherit;color:var(--text);
   .kf-tiles{grid-column:1/-1;grid-row:2;gap:12px}.kf-tile{padding:14px 8px}.kf-tile b{font-size:22px}.kf-tile span{font-size:13px}
   .kf-head .tk-tabs{grid-column:1/-1;grid-row:3}
 }
+
+/* ================= update-44: Dashboard Ringkasan | Rekapitulasi ================= */
+.db-head:has(.db-tabs){padding-bottom:0}
+.db-tabs{border-bottom:0}
+.db-pager>.hp-pane>.db-body{padding-top:16px}
+.db-done{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:16px;background:var(--ok-bg);color:var(--ok);border:0;font:inherit;text-align:left;width:100%}
+button.db-done{cursor:pointer}
+.db-done b{display:block}.db-done small{font-size:12px}
+.db-rbar{display:flex;gap:8px}
+.db-rbar .btn{height:44px;border-radius:14px;font-weight:800}
+.db-rbar .btn.primary{flex:1}
+.db-fchips{display:flex;flex-wrap:wrap;gap:6px}
+.db-sum{display:flex;align-items:center;gap:12px;padding:14px}
+.db-sum .db-ti{background:var(--ok-bg);color:var(--ok)}
+.db-sum small{display:block;font-size:12px;color:var(--muted);font-weight:600}
+.db-sum b{font-size:24px;line-height:1.15}
+.db-fsheet{display:flex;flex-direction:column;gap:14px}
+.db-fg{display:flex;flex-direction:column;gap:6px}
+.db-fl{font-size:12px;font-weight:800;color:var(--muted)}
+.db-checks label{min-height:48px}
+@media(min-width:980px){
+  .db-head:has(.db-tabs){grid-template-columns:auto 1fr minmax(360px,440px)}
+  .db-head .db-title{grid-column:1;grid-row:1}
+  .db-head:has(.db-tabs) .db-pick{grid-column:3;grid-row:1}
+  .db-tabs{grid-column:1/-1;grid-row:2}
+  .db-rbar{justify-content:flex-end}.db-rbar .btn.primary{flex:none;min-width:180px}
+}

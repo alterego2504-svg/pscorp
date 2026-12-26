@@ -38,7 +38,7 @@ function dashData_(p, u) {
   }
   if (u.role === 'superadmin' || u.role === 'admin_us') {
     const orders = readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o) && (!unit || o.supportId === unit || o.requesterCompanyId === unit); })
-      .filter(function (o) { return Number(o.createdAt) >= per.from && Number(o.createdAt) <= per.to; });
+      .filter(function (o) { return Number(o.createdAt) >= per.from && Number(o.createdAt) <= per.to; }).filter(rekapFilter_(p, true));
     const by = {}, staff = {};
     orders.forEach(function (o) {
       by[o.status] = (by[o.status] || 0) + 1;
@@ -55,6 +55,16 @@ function dashData_(p, u) {
 }
 
 function hDashboard_(p, ctx) { return dashData_(p, ctx.user); }
+
+/** Filter Rekapitulasi (update-44): status (kelompok seperti kotak Dashboard) dan layanan; boleh beberapa sekaligus. */
+function listArg_(x) { return Array.isArray(x) ? x.map(function (v) { return String(v).slice(0, 160); }).filter(Boolean).slice(0, 60) : []; }
+function rekapFilter_(p, isSo) {
+  const st = listArg_(p.status), sv = listArg_(p.services);
+  return function (r) {
+    const b = isSo ? r.status : statBucket_(r.status);
+    return (!st.length || st.indexOf(b) >= 0) && (!sv.length || sv.indexOf(r.serviceName || '-') >= 0);
+  };
+}
 
 /* ================= Rekap kinerja: dasar periode, lama per tahap (hari kerja), per layanan, per orang ================= */
 const ACT_LABEL = { submit: 'Mengajukan', approve: 'Persetujuan Direktur', check: 'Memeriksa', emergency: 'Proses darurat', hold: 'Hold',
@@ -77,9 +87,56 @@ function avg_(list) { return list.length ? Math.round(list.reduce(function (a, b
 function isDone_(r) { return r.status === ST.SELESAI || r.status === ST.NONAKTIF; }
 function isCancel_(r) { return r.status === ST.BATAL || r.status === ST.TOLAK; }
 
+/**
+ * Sekali jalan: isi waktu tahap (mulai/selesai/batal) untuk pengajuan lama yang dibuat sebelum kolom waktu ada (update-34),
+ * diambil dari Riwayat di spreadsheet unit. Tanpa ini, dasar periode "Selesai" tidak menemukan pengajuan lama.
+ */
+function timesBackfill_() {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TIMES_BACKFILL_V1')) {
+    // update-38 sudah mengisi waktu tetapi perangkat masih memegang data lama: minta sinkron penuh sekali
+    if (!props.getProperty('RESYNC_V1')) { props.setProperty('RESYNC_V1', '1'); props.setProperty('RESYNC_AFTER', String(Date.now() + 1000)); }
+    return 0;
+  }
+  props.setProperty('RESYNC_V1', '1');
+  const n = function (x) { return Number(x) || 0; };
+  const done = [ST.SELESAI, ST.NONAKTIF], cancel = [ST.BATAL, ST.TOLAK];
+  const need = readAll_('Requests').filter(function (r) {
+    return (done.indexOf(r.status) >= 0 && !n(r.finishedAt)) || (cancel.indexOf(r.status) >= 0 && !n(r.cancelledAt)) ||
+      (r.status !== ST.BERKAS && cancel.indexOf(r.status) < 0 && !n(r.startedAt));
+  });
+  let fixed = 0;
+  if (need.length) withLock_(function () {
+    const hist = {};
+    need.forEach(function (r) {
+      if (!hist[r.ownerId]) { hist[r.ownerId] = {}; try { uRead_(r.ownerId, 'Riwayat').forEach(function (h) { (hist[r.ownerId][h.requestId] = hist[r.ownerId][h.requestId] || []).push(h); }); } catch (e) {} }
+      const hs = (hist[r.ownerId][r.id] || []).slice().sort(function (a, b) { return n(a.at) - n(b.at); });
+      const first = function (fn) { for (let i = 0; i < hs.length; i++) if (fn(hs[i])) return hs[i]; return null; };
+      let ch = false;
+      if (done.indexOf(r.status) >= 0 && !n(r.finishedAt)) {
+        const h = first(function (x) { return x.action === 'Selesai' || x.status === ST.SELESAI; });
+        r.finishedAt = h ? n(h.at) : n(r.updatedAt); r.finishedByName = r.finishedByName || (h ? h.byName : ''); ch = true;
+      }
+      if (cancel.indexOf(r.status) >= 0 && !n(r.cancelledAt)) {
+        const h = first(function (x) { return cancel.indexOf(x.status) >= 0; });
+        r.cancelledAt = h ? n(h.at) : n(r.updatedAt); ch = true;
+      }
+      if (r.status !== ST.BERKAS && cancel.indexOf(r.status) < 0 && !n(r.startedAt)) {
+        const h = first(function (x) { return RUNNING.indexOf(x.status) >= 0; });
+        if (h) { r.startedAt = n(h.at); ch = true; }
+      }
+      if (ch) { update_('Requests', r); fixed++; }
+    });
+  });
+  props.setProperty('TIMES_BACKFILL_V1', String(Date.now()));
+  if (fixed) props.setProperty('RESYNC_AFTER', String(Date.now() + 1000));
+  return fixed;
+}
+
 function rekap_(p, u) {
+  timesBackfill_();
   const per = periodOf_(p), basis = p.basis === 'finished' ? 'finished' : 'created', unit = str_(p.companyId, 40);
-  const vis = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r) && (!unit || r.companyId === unit || r.ownerId === unit); });
+  const vis = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r) && (!unit || r.companyId === unit || r.ownerId === unit); }).filter(rekapFilter_(p, false));
   const inPer = function (t) { t = Number(t) || 0; return t > 0 && t >= per.from && t <= per.to; };
   const rows = vis.filter(function (r) { return basis === 'finished' ? inPer(r.finishedAt) : inPer(r.createdAt); });
   const uk = isUkSide_(u);
@@ -167,7 +224,7 @@ function hExport_(p, ctx) {
   const ppl = [['Nama', 'Peran'].concat(rk.acts.map(function (a) { return a.label; }))];
   (rk.perPerson || []).forEach(function (x) { ppl.push([x.name, x.role].concat(rk.acts.map(function (a) { return x.counts[a.key] || 0; }))); });
   const info = [['Periode', (p.from || 'awal') + ' s/d ' + (p.to || 'sekarang')], ['Dasar periode', rk.basis === 'finished' ? 'Tanggal selesai' : 'Tanggal diajukan'],
-    ['Unit', p.companyId ? names[p.companyId] || '' : 'Semua unit'], ['Satuan waktu', 'Hari kerja (Senin–Jumat, tanpa hari libur di kalender libur)'],
+    ['Unit', p.companyId ? names[p.companyId] || '' : 'Semua unit'], ['Status', listArg_(p.status).join(', ') || 'Semua'], ['Layanan', listArg_(p.services).join(', ') || 'Semua'], ['Satuan waktu', 'Hari kerja (Senin–Jumat, tanpa hari libur di kalender libur)'],
     ['Diunduh', fmtDate_(Date.now(), 'yyyy-MM-dd HH:mm') + ' oleh ' + u.name]];
   log_(u.id, 'dash_export', (p.from || '') + '..' + (p.to || '') + ' ' + rk.basis);
   return xlsx_('Rekap-PSCorp-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx',

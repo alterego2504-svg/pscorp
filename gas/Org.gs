@@ -37,6 +37,7 @@ function hCompanySave_(p, ctx) {
     parentId = par.id;
   }
   let storage = null, driveFolderId = '', sheetId = '';
+  console.log('company.save: ' + p.type + ' ' + name + (p.id ? ' (ubah)' : ' (baru)') + ' logo ' + String(p.logo || '').length + ' logoDoc ' + String(p.logoDoc || '').length);
   if (p.type === 'kerja' || p.type === 'support') {
     driveFolderId = idFrom_(p.driveFolderId); sheetId = idFrom_(p.sheetId);
     if (!driveFolderId || !sheetId) throw err_('ID folder Google Drive dan ID Spreadsheet unit wajib diisi', 'VALIDATION');
@@ -66,7 +67,9 @@ function hCompanySave_(p, ctx) {
     if (parentId && readAll_('Users').some(function (u) { return u.companyId === obj.id && u.role === 'dir_uu' && u.status === 'active'; })) {
       throw err_('Anak perusahaan tidak boleh punya Direktur. Nonaktifkan/pindahkan akun Direktur terlebih dahulu.');
     }
+    console.log('company.save: menulis baris');
     if (ex) { Object.assign(ex, obj); update_('Companies', ex); } else insert_('Companies', obj);
+    console.log('company.save: tersimpan ' + obj.id);
     log_(ctx.user.id, 'company_save', obj.name);
     return Object.assign(companyOut_(obj), { driveFolderId: driveFolderId, sheetId: sheetId, storage: storage });
   });
