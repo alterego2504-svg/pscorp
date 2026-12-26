@@ -80,7 +80,7 @@ function areaLabel_(loc) {
 /** Teks rute untuk notifikasi & rekap: "Kantor Alfa → Kota Bogor - 3 titik". */
 function soRoute_(o) {
   const n = parseJson_(o.stops, []).length;
-  return (o.fromArea || '') + ' → ' + (o.toArea || '') + (n ? ' - ' + n + ' titik' : '');
+  return (o.fromArea || '') + ' → ' + (o.toArea || '') + (n > 2 ? ' - ' + n + ' titik' : '');
 }
 function locHasPt_(l) { return !!(l && l.lat !== '' && l.lng !== '' && geoOkPt_(Number(l.lat), Number(l.lng))); }
 

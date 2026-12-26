@@ -190,7 +190,7 @@ var PageService = {
     var cycle = mode === 'cycle' ? DB.cycles.find(function (y) { return y.id === modeArg; }) : null;
     var c = comp(s.ownerId) || {}, cat = catName(s.categoryId);
     var orderable = canOrder(s);
-    var jenis = cycle ? cycle.name : (editItem ? editItem.jenis : (s.jenisDefault || (s.kind === 'support' ? '' : 'Pengajuan baru')));
+    var jenis = s.kind === 'support' ? '' : cycle ? cycle.name : (editItem ? editItem.jenis : (s.jenisDefault || 'Pengajuan baru'));
     v.innerHTML = '';
     var left = el('div', { class: 'svc-left' }, el('div', { html: serviceCard(s, { noFav: false }) }).firstChild);
     var reqBtn = el('button', { class: 'btn soft block mt', type: 'button', html: ic('file', 'sm') + ' Data Persyaratan' });
@@ -232,27 +232,15 @@ var PageService = {
         el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Alamat'), addrIn)));
     } else {
       var today = isoDate();
-      /* alamat jemput & tujuan (isian lokasi) + estimasi jarak yang berubah selama mengisi, terkunci saat dikirim */
+      /* update-46: kontainer Alamat jemput & Alamat tujuan terpisah (maks. 5 titik); Messenger: PIC di tiap tujuan; Driver: penumpang di tiap jemput */
+      var sType = soType(s), mineId = DB.me && DB.me.companyId;
       var estBox = el('div', { class: 'est-box' }), estKey = '', estT;
-      var multi = { on: false, stops: [] }, stopsBox = el('div', { hidden: true }), simpleBox = el('div');
-      var est = function () {
-        clearTimeout(estT);
-        estT = setTimeout(function () {
-          if (multi.on) return estMulti();
-          var office = (comp(s.ownerId) || {}).location, f = route.fromLoc, t = route.toLoc;
-          var n = [office, f, t].filter(GEO.has).length;
-          if (n < 2 || !GEO.has(f)) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila alamat jemput & tujuan punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
-          var key = [GEO.q(office), GEO.q(f), GEO.q(t)].join('|');
-          if (key === estKey) return;
-          estKey = key; estBox.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
-          API.call('geo.estimate', { supportId: s.ownerId, from: f, to: t }).then(function (e) {
-            if (key !== estKey) return;
-            estBox.innerHTML = estHtml(e, true);
-          }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
-        }, 500);
-      };
-      /* update-45: label rute dibuat otomatis — kantor unit → nama unit, alamat lain → kota */
-      var lblFrom = el('div', { class: 'so-lbl', hidden: true }), lblTo = el('div', { class: 'so-lbl', hidden: true });
+      var item = function (kind) { return { kind: kind, loc: '', name: '', phone: '', note: '', pax: [] }; };
+      var R = { pick: [item('jemput')], drop: [item('antar')] };
+      route._R = R; route._type = sType;
+      var all = function () { return R.pick.concat(R.drop); };
+      var usesMine = function (it) { return it.loc && it.loc.src === 'unit' && it.loc.unitId === mineId; };
+      var boxJ = el('div', { class: 'card so-box' }), boxT = el('div', { class: 'card so-box' });
       var preview = function (box, loc) {
         clearTimeout(box._t);
         if (!loc || !(loc.text || GEO.has(loc))) { box.hidden = true; return; }
@@ -262,68 +250,79 @@ var PageService = {
           API.call('geo.area', { loc: loc }).then(function (r) { if (box._k === key && r.label) { box.hidden = false; box.textContent = 'Label: ' + r.label; } }).catch(function () { box.hidden = true; });
         }, 700);
       };
-      var fromL = locInput({ quick: true, placeholder: 'Alamat jemput', onChange: function (nv) { route.fromLoc = nv || ''; preview(lblFrom, nv); est(); } });
-      var toL = locInput({ quick: true, placeholder: 'Alamat tujuan', onChange: function (nv) { route.toLoc = nv || ''; preview(lblTo, nv); est(); } });
-      var locFld = function (label, li, lb, k) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, el('span', { class: 'req' }, ' *')), li.el, lb, el('div', { class: 'emsg', 'data-k': k })); };
-      /* ---- multi-titik: maks. 5 titik, urutan sesuai isian pemesan ---- */
-      function estMulti() {
-        var st = multi.stops, office = (comp(s.ownerId) || {}).location;
-        if (st.length < 2 || !st.every(function (x) { return x.loc && GEO.has(x.loc); })) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi seluruh perjalanan muncul bila semua titik punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
-        var key = 'm|' + GEO.q(office) + '|' + st.map(function (x) { return GEO.q(x.loc); }).join('|');
-        if (key === estKey) return;
-        estKey = key; estBox.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
-        API.call('geo.estimate', { supportId: s.ownerId, stops: st.map(function (x) { return { kind: x.kind, loc: x.loc }; }) }).then(function (e) {
-          if (key === estKey) estBox.innerHTML = estLegsHtml(e.legs, true);
-        }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
-      }
-      function drawStops() {
-        stopsBox.innerHTML = '';
-        multi.stops.forEach(function (x, i) {
-          var li = locInput({ quick: true, value: x.loc, placeholder: 'Alamat titik ' + (i + 1), onChange: function (nv) { x.loc = nv || ''; est(); } });
-          var kinds = el('div', { class: 'row', style: 'gap:6px' }, [['jemput', 'Jemput'], ['antar', 'Antar']].map(function (k) {
-            return el('button', { type: 'button', class: 'chip' + (x.kind === k[0] ? ' on' : ''), onclick: function () { x.kind = k[0]; drawStops(); } }, k[1]);
-          }));
-          var mv = function (d) { var j = i + d; if (j < 0 || j >= multi.stops.length) return; var t = multi.stops[i]; multi.stops[i] = multi.stops[j]; multi.stops[j] = t; drawStops(); est(); };
-          stopsBox.append(el('div', { class: 'stop-card' },
-            el('div', { class: 'between' }, el('div', { class: 'row', style: 'gap:8px' }, el('span', { class: 'stop-no' }, String(i + 1)), kinds),
-              el('div', { class: 'row', style: 'gap:2px' },
-                el('button', { type: 'button', class: 'iconbtn', title: 'Naik', html: ic('up', 'sm'), disabled: i === 0, onclick: function () { mv(-1); } }),
-                el('button', { type: 'button', class: 'iconbtn', title: 'Turun', html: ic('down', 'sm'), disabled: i === multi.stops.length - 1, onclick: function () { mv(1); } }),
-                el('button', { type: 'button', class: 'iconbtn danger', title: 'Hapus titik', html: ic('trash', 'sm'), disabled: multi.stops.length <= 2, onclick: function () { multi.stops.splice(i, 1); drawStops(); est(); } }))),
-            li.el,
-            el('div', { class: 'grid2', style: 'margin-top:8px' },
-              el('input', { placeholder: 'Nama kontak', value: x.name, oninput: function (e) { x.name = e.target.value; } }),
-              el('input', { placeholder: 'Telepon', inputmode: 'tel', value: x.phone, oninput: function (e) { x.phone = e.target.value; } })),
-            el('input', { placeholder: 'Catatan titik (opsional)', value: x.note, style: 'margin-top:8px', oninput: function (e) { x.note = e.target.value; } })));
+      var est = function () {
+        clearTimeout(estT);
+        estT = setTimeout(function () {
+          var list = all().filter(function (x) { return x.loc && (x.loc.text || GEO.has(x.loc)); });
+          if (list.length < 2 || !list.every(function (x) { return GEO.has(x.loc); })) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila semua alamat punya titik lokasi (cari di peta, link, lokasi HP, atau titik patokan).</div>'; return; }
+          var two = list.length === 2, office = (comp(s.ownerId) || {}).location;
+          var key = [GEO.q(office)].concat(list.map(function (x) { return GEO.q(x.loc); })).join('|');
+          if (key === estKey) return;
+          estKey = key; estBox.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
+          API.call('geo.estimate', two ? { supportId: s.ownerId, from: list[0].loc, to: list[1].loc } : { supportId: s.ownerId, stops: list.map(function (x) { return { kind: x.kind, loc: x.loc }; }) }).then(function (e) {
+            if (key === estKey) estBox.innerHTML = two ? estHtml(e, true) : estLegsHtml(e.legs, true);
+          }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
+        }, 500);
+      };
+      var people = null;
+      var pickPax = function (it, after) {
+        var open = function (list) {
+          Pick.multi({ title: 'Pilih nama PIC', selected: it.pax.map(function (p) { return p.id; }),
+            items: list.map(function (p) { return { value: p.id, label: p.name + ' — ' + p.role + ' · ' + p.companyName }; }),
+            done: function (vs) { it.pax = list.filter(function (p) { return vs.indexOf(p.id) >= 0; }).map(function (p) { return { id: p.id, name: p.name }; }); after(); } });
+        };
+        if (people) return open(people);
+        API.call('so.people', {}).then(function (l) { people = l; open(l); }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk memuat daftar nama' : e.message, 'err'); });
+      };
+      function refreshQuick() { all().forEach(function (x) { if (x._li && x._li.refresh) x._li.refresh(); }); }
+      function drawBox(kind) {
+        var box = kind === 'jemput' ? boxJ : boxT, list = kind === 'jemput' ? R.pick : R.drop, word = kind === 'jemput' ? 'jemput' : 'tujuan';
+        box.innerHTML = '';
+        box.append(el('h3', null, kind === 'jemput' ? 'Alamat jemput' : 'Alamat tujuan', el('span', { class: 'req' }, ' *')));
+        list.forEach(function (it, i) {
+          var no = (kind === 'jemput' ? 0 : R.pick.length) + i + 1;
+          var lb = el('div', { class: 'so-lbl', hidden: true });
+          var li = locInput({ quick: true, value: it.loc, placeholder: kind === 'jemput' ? 'Alamat jemput' : 'Alamat tujuan',
+            hideMine: function () { return all().some(function (x) { return x !== it && usesMine(x); }); },
+            onChange: function (nv) { it.loc = nv || ''; preview(lb, nv); refreshQuick(); est(); } });
+          it._li = li;
+          var card = el('div', { class: 'stop-card' },
+            el('div', { class: 'between' }, el('div', { class: 'row', style: 'gap:8px' }, el('span', { class: 'stop-no' }, String(no)), el('b', null, (kind === 'jemput' ? 'Jemput ' : 'Tujuan ') + (i + 1))),
+              list.length > 1 ? el('button', { type: 'button', class: 'linkbtn xs', style: 'color:var(--err)', onclick: function () { list.splice(i, 1); drawAll(); est(); } }, 'Hapus') : null),
+            li.el, lb, el('div', { class: 'emsg', 'data-k': 'loc_' + kind + '_' + i }));
+          if (kind === 'antar' && sType === 'messenger') card.append(el('div', { class: 'grid2', style: 'margin-top:8px' },
+              el('input', { placeholder: 'Nama PIC', value: it.name, oninput: function (e) { it.name = e.target.value; } }),
+              el('input', { placeholder: 'No. kontak', inputmode: 'tel', value: it.phone, oninput: function (e) { it.phone = e.target.value; } })),
+            el('input', { placeholder: 'Catatan', value: it.note, style: 'margin-top:8px', oninput: function (e) { it.note = e.target.value; } }));
+          if (kind === 'jemput' && sType === 'driver') {
+            var paxBox = el('div', { class: 'so-pax' });
+            var drawPax = function () {
+              paxBox.innerHTML = '';
+              paxBox.append(el('div', { class: 'lbl' }, 'Nama PIC / penumpang', el('span', { class: 'req' }, ' *')));
+              var row = el('div', { class: 'so-paxrow' });
+              it.pax.forEach(function (p, j) { row.append(el('button', { type: 'button', class: 'tk-chip', 'aria-label': 'Hapus ' + p.name, onclick: function () { it.pax.splice(j, 1); drawPax(); } }, p.name + ' ', icEl('x', 'sm'))); });
+              row.append(el('button', { type: 'button', class: 'so-paxadd', onclick: function () { pickPax(it, drawPax); } }, '+ Tambah nama'));
+              paxBox.append(row, el('div', { class: 'emsg', 'data-k': 'pax_' + i }));
+            };
+            drawPax(); card.append(paxBox);
+          }
+          box.append(card);
+          preview(lb, it.loc);
         });
-        stopsBox.append(el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' },
-          multi.stops.length < 5 ? el('button', { type: 'button', class: 'btn soft sm', onclick: function () { multi.stops.push({ kind: 'antar', loc: '', name: '', phone: '', note: '' }); drawStops(); est(); } }, icEl('plus', 'sm'), ' Tambah titik (' + multi.stops.length + '/5)') : el('span', { class: 'xs muted' }, 'Maksimal 5 titik'),
-          el('button', { type: 'button', class: 'linkbtn xs', onclick: function () { setMulti(false); } }, 'Kembali ke 1 jemput & 1 tujuan')));
+        if (all().length < 5) box.append(el('button', { type: 'button', class: 'btn soft sm', onclick: function () { list.push(item(kind)); drawAll(); est(); } }, icEl('plus', 'sm'), ' Tambah alamat ' + word + (all().length > 2 ? ' (' + all().length + '/5)' : '')));
+        else box.append(el('span', { class: 'xs muted' }, 'Maksimal 5 alamat'));
       }
-      function setMulti(on) {
-        multi.on = on;
-        if (on) {
-          multi.stops = [{ kind: 'jemput', loc: route.fromLoc || '', name: '', phone: '', note: '' }, { kind: 'antar', loc: route.toLoc || '', name: '', phone: '', note: '' }, { kind: 'antar', loc: '', name: '', phone: '', note: '' }];
-          drawStops();
-        } else {
-          var st = multi.stops; fromL.set(st[0] && st[0].loc || ''); toL.set(st.length > 1 && st[st.length - 1].loc || '');
-        }
-        stopsBox.hidden = !on; simpleBox.hidden = on; addStopBtn.hidden = on;
-        estKey = ''; est();
-      }
-      var addStopBtn = el('button', { type: 'button', class: 'btn soft sm', style: 'margin:-4px 0 10px', onclick: function () { setMulti(true); } }, icEl('plus', 'sm'), ' Tambah titik (lebih dari 1 alamat)');
-      route._multi = multi;
-      est();
+      function drawAll() { drawBox('jemput'); drawBox('antar'); }
       var rf = function (k, label, type, req, ph) {
         return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, req ? el('span', { class: 'req' }, ' *') : null),
           el('input', { type: type || 'text', placeholder: ph || '', min: type === 'date' ? today : null, disabled: !orderable, oninput: function (e) { route[k] = e.target.value; } }), el('div', { class: 'emsg', 'data-k': k }));
       };
-      right.append(el('div', { class: 'card' }, el('h3', null, 'Rute & jadwal'),
-        simpleBox, addStopBtn, stopsBox, estBox,
+      if (orderable && DB.me) { var me0 = comp(mineId); if (me0 && me0.location && (me0.location.text || GEO.has(me0.location))) { var l0 = me0.location; R.pick[0].loc = { text: l0.text || me0.name, lat: l0.lat, lng: l0.lng, src: 'unit', mark: l0.mark || '', unitId: me0.id }; } }   // lazimnya dijemput di kantor pemesan
+      drawAll();
+      right.append(boxJ, boxT, el('div', { class: 'card' }, el('h3', null, 'Jadwal'), estBox,
         el('div', { class: 'grid2' }, rf('needDate', 'Tanggal', 'date', true), rf('needTime', 'Jam', 'time', true)),
-        rf('item', 'Barang / keterangan', 'text', false, 'mis. Dokumen sertifikasi, 1 amplop'), rf('clientName', 'Klien terkait (opsional)')));
-      simpleBox.append(locFld('Alamat jemput', fromL, lblFrom, 'fromLoc'), locFld('Alamat tujuan', toL, lblTo, 'toLoc'));
-      if (orderable) fromL.useMine();   // lazimnya dijemput di kantor pemesan; bisa diganti
+        sType === 'messenger' ? rf('item', 'Barang / keterangan', 'text', false, 'mis. Dokumen sertifikasi, 1 amplop') : rf('item', 'Keterangan', 'text', false, 'mis. Rapat di kantor klien'), rf('clientName', 'Klien terkait (opsional)')));
+      est();
     }
     var formWrap = el('div', { class: 'mt' });
     right.append(formWrap, reqBox);
@@ -354,25 +353,24 @@ var PageService = {
     }
     if (s.kind === 'support') {
       bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Ajukan', onclick: function () {
-        var mul0 = route._multi, hasLoc = function (l) { return !!(l && String(l.text || '').trim()); };
-        var miss = ['needDate', 'needTime'].filter(function (k) { return !String(route[k] || '').trim(); });
-        if (!(mul0 && mul0.on)) { if (!hasLoc(route.fromLoc)) miss.push('fromLoc'); if (!hasLoc(route.toLoc)) miss.push('toLoc'); }
-        var MSG = { fromLoc: 'Alamat jemput wajib diisi', toLoc: 'Alamat tujuan wajib diisi' };
-        $$('.emsg[data-k]', v).forEach(function (m) { m.textContent = miss.indexOf(m.dataset.k) >= 0 ? (MSG[m.dataset.k] || 'Wajib diisi') : ''; });
-        if (miss.length) return toast(miss.indexOf('toLoc') >= 0 ? 'Alamat tujuan wajib diisi' : miss.indexOf('fromLoc') >= 0 ? 'Alamat jemput wajib diisi' : 'Lengkapi rute dan jadwal', 'err');
+        var Rr = route._R, hasLoc = function (l) { return !!(l && String(l.text || '').trim()); }, miss = [];
+        ['needDate', 'needTime'].forEach(function (k) { if (!String(route[k] || '').trim()) miss.push(k); });
+        Rr.pick.forEach(function (x, i) { if (!hasLoc(x.loc)) miss.push('loc_jemput_' + i); if (route._type === 'driver' && !x.pax.length) miss.push('pax_' + i); });
+        Rr.drop.forEach(function (x, i) { if (!hasLoc(x.loc)) miss.push('loc_antar_' + i); });
+        $$('.emsg[data-k]', v).forEach(function (m) {
+          var k = m.dataset.k, bad = miss.indexOf(k) >= 0;
+          m.textContent = !bad ? '' : /^loc_jemput/.test(k) ? 'Alamat jemput wajib diisi' : /^loc_antar/.test(k) ? 'Alamat tujuan wajib diisi' : /^pax_/.test(k) ? 'Pilih minimal 1 nama' : 'Wajib diisi';
+        });
+        if (miss.length) return toast(miss.some(function (k) { return /^loc_antar/.test(k); }) ? 'Alamat tujuan wajib diisi' : miss.some(function (k) { return /^loc_jemput/.test(k); }) ? 'Alamat jemput wajib diisi' : miss.some(function (k) { return /^pax_/.test(k); }) ? 'Pilih nama PIC / penumpang' : 'Lengkapi jadwal', 'err');
         var ans = check(); if (!ans) return;
-        var mul = route._multi;
-        if (mul && mul.on) {
-          var stp = mul.stops.filter(function (x) { return x.loc && x.loc.text; });
-          if (stp.length < 2) return toast('Isi minimal 2 titik alamat', 'err');
-          route.stops = stp.map(function (x) { return { kind: x.kind, loc: x.loc, name: x.name, phone: x.phone, note: x.note }; });
-          route.fromLoc = stp[0].loc; route.toLoc = stp[stp.length - 1].loc;
-        } else delete route.stops;
-        route.fromAddr = route.fromLoc ? route.fromLoc.text : ''; route.toAddr = route.toLoc ? route.toLoc.text : '';
+        var pts = Rr.pick.concat(Rr.drop);
+        route.stops = pts.map(function (x) { return { kind: x.kind, loc: x.loc, name: x.kind === 'jemput' && x.pax.length ? x.pax.map(function (p) { return p.name; }).join(', ') : x.name, phone: x.phone, note: x.note }; });
+        route.fromLoc = pts[0].loc; route.toLoc = pts[pts.length - 1].loc;
+        route.fromAddr = route.fromLoc.text || ''; route.toAddr = route.toLoc.text || '';
         var quick = function (l) { if (!l) return ''; if (l.src === 'unit' && l.unitId && comp(l.unitId)) return comp(l.unitId).name; return String(l.text || '').split(',')[0].trim().slice(0, 40); };
         delete route.fromArea; delete route.toArea;
         var payload = {};
-        Object.keys(route).forEach(function (k) { if (k !== '_multi') payload[k] = route[k]; });
+        Object.keys(route).forEach(function (k) { if (k[0] !== '_') payload[k] = route[k]; });
         var tmp = 'tmp_' + Date.now();
         DB.orders[tmp] = Object.assign({ id: tmp, code: '…', serviceId: s.id, serviceName: s.name, supportId: s.ownerId, requesterId: DB.me.id, requesterName: DB.me.name,
           status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, payload,

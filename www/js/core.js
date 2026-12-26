@@ -228,7 +228,9 @@ function svcById(id) { return DB.services.find(function (s) { return s.id === id
 function catName(id) { var c = DB.categories.find(function (x) { return x.id === id; }); return c ? c.name : ''; }
 function reqList() { return Object.keys(DB.requests).map(function (k) { return DB.requests[k]; }).sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }); }
 /** Rute pesanan support: "Kantor Alfa → Kota Bogor - 3 titik" (label area dibuat otomatis oleh server). */
-function soRoute(o) { var n = (o.stops || []).length; return (o.fromArea || '') + (o.toArea ? ' → ' + o.toArea : '') + (n ? ' - ' + n + ' titik' : ''); }
+function soRoute(o) { var n = (o.stops || []).length; return (o.fromArea || '') + (o.toArea ? ' → ' + o.toArea : '') + (n > 2 ? ' - ' + n + ' titik' : ''); }
+/** Tipe layanan Unit Support (diatur di Builder; bila belum, ditebak dari nama layanan). */
+function soType(s) { var t = s && s.jenisDefault; if (t === 'driver' || t === 'messenger') return t; return /driver|sopir|supir|antar jemput/i.test((s && s.name) || '') ? 'driver' : 'messenger'; }
 function orderList() { return Object.keys(DB.orders).map(function (k) { return DB.orders[k]; }).sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }); }
 
 var Sync = {

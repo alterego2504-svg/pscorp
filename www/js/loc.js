@@ -117,6 +117,7 @@ function locInput(opts) {
     if (!opts.quick) return;
     var me = DB.me && comp(DB.me.companyId), mine = me && me.location && (me.location.text || GEO.has(me.location)) ? me : null;
     var chip = function (lbl, on, fn) { return el('button', { type: 'button', class: 'chip' + (on ? ' on' : ''), onclick: fn }, lbl); };
+    if (mine && opts.hideMine && opts.hideMine() && !(mode === 'unit' && v.unitId === mine.id)) mine = null;   // kantor saya sudah dipakai di alamat lain
     if (mine) quick.append(chip('Kantor saya', mode === 'unit' && v.unitId === mine.id, function () { useUnit(mine); inp.value = v.text; }));
     quick.append(chip('Kantor unit lain…', mode === 'unit' && (!mine || v.unitId !== mine.id), chooseUnit));
     quick.append(chip('Alamat lain', mode !== 'unit', function () { mode = 'other'; if (v.src === 'unit') { inp.value = ''; set({ text: '' }); } else drawQuick(); setTimeout(function () { inp.focus(); }, 50); }));
@@ -136,6 +137,6 @@ function locInput(opts) {
     }
   }
   draw();
-  return { el: root, get: function () { return v.text || GEO.has(v) ? Object.assign({}, v) : ''; }, set: function (nv) { set(nv || { text: '' }); inp.value = v.text || ''; }, input: inp,
+  return { el: root, refresh: drawQuick, get: function () { return v.text || GEO.has(v) ? Object.assign({}, v) : ''; }, set: function (nv) { set(nv || { text: '' }); inp.value = v.text || ''; }, input: inp,
     useMine: function () { var me = DB.me && comp(DB.me.companyId); if (me && me.location && (me.location.text || GEO.has(me.location))) { useUnit(me); inp.value = v.text; return true; } return false; } };
 }

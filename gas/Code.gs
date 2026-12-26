@@ -35,6 +35,7 @@ function routes_() {
 
     'so.create': { roles: R_ALL, fn: hSupportCreate_ },
     'so.get': { roles: R_ALL, fn: hSupportGet_ },
+    'so.people': { roles: R_ALL, fn: hSupportPeople_ },
     'so.act': { roles: R_ALL, fn: hSupportAct_ },
     'vehicle.save': { roles: ['superadmin', 'admin_us'], fn: hVehicleSave_ },
 

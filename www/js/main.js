@@ -243,7 +243,8 @@ $('#btnAvatar').onclick = function () { Router.go('account'); };
 var UiUpdate = {
   base: 0, bar: null,
   reload: function () {
-    if (Native.available) Native.call('reloadUi').catch(function () { location.reload(); });
+    // APK/EXE memuat ulang ke alamat yang sama → WebView bisa mengabaikannya; setelah native mengganti folder tampilan, paksa muat ulang dari sini
+    if (Native.available) Native.call('reloadUi').then(function () { setTimeout(function () { location.reload(); }, 1500); }, function () { location.reload(); });
     else location.reload();
   },
   offer: function () {

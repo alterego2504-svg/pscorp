@@ -730,7 +730,7 @@ var PageOrder = {
     var col = F.col;
     var inf = dtCard('Informasi pesanan');
     inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', (comp(d.requesterCompanyId) || {}).name || ''], ['Jenis layanan', d.serviceName],
-      ['Dibutuhkan', d.needDate ? fmtIso(d.needDate) + (d.needTime ? ' · ' + d.needTime : '') : '-'], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
+      ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
       ['Petugas', (d.assigneeName || 'Belum ditugaskan') + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null]));
     col.append(inf);
     var fc = finCard('so', d); if (fc) col.append(fc);

@@ -77,6 +77,9 @@ function hSupportCreate_(p, ctx) {
     // multi-titik (2–5 titik berurutan sesuai isian pemesan) atau order biasa (1 jemput + 1 tujuan)
     const stops = stopsClean_(p.stops);
     if (Array.isArray(p.stops) && p.stops.length && stops.length < 2) { const e = err_('Isi minimal 2 titik alamat', 'VALIDATION'); e.data = { errors: { stops: 'Minimal 2 titik' } }; throw e; }
+    if (stops.length && (!stops.some(function (x) { return x.kind === 'jemput'; }) || !stops.some(function (x) { return x.kind === 'antar'; }))) {
+      const e = err_('Isi minimal 1 alamat jemput dan 1 alamat tujuan', 'VALIDATION'); e.data = { errors: { stops: 'Jemput & tujuan wajib' } }; throw e;
+    }
     const fromLoc = stops.length ? stops[0].loc : locClean_(p.fromLoc) || (str_(p.fromAddr) ? { text: str_(p.fromAddr, 300) } : null);
     const toLoc = stops.length ? stops[stops.length - 1].loc : locClean_(p.toLoc) || (str_(p.toAddr) ? { text: str_(p.toAddr, 300) } : null);
     const fromArea = str_(p.fromArea, 80) || areaLabel_(fromLoc), toArea = str_(p.toArea, 80) || areaLabel_(toLoc);
@@ -109,6 +112,18 @@ function hSupportCreate_(p, ctx) {
     notifyUsers_(supportAdmins_(owner.id), 'Pesanan baru: ' + s.name, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id);
     return orderOut_(o);
   });
+}
+
+/** Daftar nama akun untuk PIC/penumpang Driver: unit pemesan, induk, dan anak perusahaannya (update-46). */
+function hSupportPeople_(p, ctx) {
+  const u = ctx.user;
+  if (SO_REQUESTERS.indexOf(u.role) < 0) throw err_('Akses ditolak', 'FORBIDDEN');
+  const me = company_(u.companyId) || {};
+  const ids = {};
+  readAll_('Companies').forEach(function (c) { if (c.id === me.id || (me.parentId && c.id === me.parentId) || c.parentId === me.id) ids[c.id] = c.name; });
+  return readAll_('Users').filter(function (a) { return a.status === 'active' && ids[a.companyId]; })
+    .map(function (a) { return { id: a.id, name: a.name, role: (ROLE_INFO[a.role] || {}).label || a.role, companyName: ids[a.companyId] }; })
+    .sort(function (a, b) { return String(a.companyName).localeCompare(b.companyName) || String(a.name).localeCompare(b.name); });
 }
 
 function hSupportGet_(p, ctx) {
