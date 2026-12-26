@@ -200,7 +200,7 @@ function finRows_(u, p) {
     out.push({
       kind: it.kind, id: r.id, code: r.code, status: st, createdAt: Number(r.createdAt) || 0,
       title: it.kind === 'so' ? (r.serviceName + (r.clientName ? ' · ' + r.clientName : '')) : r.clientName,
-      sub: it.kind === 'so' ? ((r.fromArea || '') + (r.toArea ? ' → ' + r.toArea : '')) : r.serviceName,
+      sub: it.kind === 'so' ? soRoute_(r) : r.serviceName,
       side: finSide_(it.unit, it.kind, r), unitName: multi ? ((company_(it.unit) || {}).name || '') : '',
       fin: f, cancelled: cancelled
     });

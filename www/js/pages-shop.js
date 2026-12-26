@@ -251,9 +251,20 @@ var PageService = {
           }).catch(function (er) { estKey = ''; estBox.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
         }, 500);
       };
-      var fromL = locInput({ quick: true, placeholder: 'Alamat jemput', onChange: function (nv) { route.fromLoc = nv || ''; est(); } });
-      var toL = locInput({ quick: true, placeholder: 'Alamat tujuan (mis. alamat klien)', onChange: function (nv) { route.toLoc = nv || ''; est(); } });
-      var locFld = function (label, li) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label), li.el); };
+      /* update-45: label rute dibuat otomatis — kantor unit → nama unit, alamat lain → kota */
+      var lblFrom = el('div', { class: 'so-lbl', hidden: true }), lblTo = el('div', { class: 'so-lbl', hidden: true });
+      var preview = function (box, loc) {
+        clearTimeout(box._t);
+        if (!loc || !(loc.text || GEO.has(loc))) { box.hidden = true; return; }
+        if (loc.src === 'unit' && loc.unitId) { var cu = comp(loc.unitId); if (cu) { box.hidden = false; box.textContent = 'Label: ' + cu.name; return; } }
+        box._t = setTimeout(function () {
+          var key = JSON.stringify([loc.text, loc.lat, loc.lng]); box._k = key;
+          API.call('geo.area', { loc: loc }).then(function (r) { if (box._k === key && r.label) { box.hidden = false; box.textContent = 'Label: ' + r.label; } }).catch(function () { box.hidden = true; });
+        }, 700);
+      };
+      var fromL = locInput({ quick: true, placeholder: 'Alamat jemput', onChange: function (nv) { route.fromLoc = nv || ''; preview(lblFrom, nv); est(); } });
+      var toL = locInput({ quick: true, placeholder: 'Alamat tujuan', onChange: function (nv) { route.toLoc = nv || ''; preview(lblTo, nv); est(); } });
+      var locFld = function (label, li, lb, k) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, el('span', { class: 'req' }, ' *')), li.el, lb, el('div', { class: 'emsg', 'data-k': k })); };
       /* ---- multi-titik: maks. 5 titik, urutan sesuai isian pemesan ---- */
       function estMulti() {
         var st = multi.stops, office = (comp(s.ownerId) || {}).location;
@@ -308,11 +319,10 @@ var PageService = {
           el('input', { type: type || 'text', placeholder: ph || '', min: type === 'date' ? today : null, disabled: !orderable, oninput: function (e) { route[k] = e.target.value; } }), el('div', { class: 'emsg', 'data-k': k }));
       };
       right.append(el('div', { class: 'card' }, el('h3', null, 'Rute & jadwal'),
-        el('div', { class: 'grid2' }, rf('fromArea', 'Area jemput', 'text', true, 'mis. Sudirman'), rf('toArea', 'Area tujuan', 'text', true, 'mis. Gatot Subroto')),
         simpleBox, addStopBtn, stopsBox, estBox,
         el('div', { class: 'grid2' }, rf('needDate', 'Tanggal', 'date', true), rf('needTime', 'Jam', 'time', true)),
         rf('item', 'Barang / keterangan', 'text', false, 'mis. Dokumen sertifikasi, 1 amplop'), rf('clientName', 'Klien terkait (opsional)')));
-      simpleBox.append(locFld('Alamat jemput', fromL), locFld('Alamat tujuan', toL));
+      simpleBox.append(locFld('Alamat jemput', fromL, lblFrom, 'fromLoc'), locFld('Alamat tujuan', toL, lblTo, 'toLoc'));
       if (orderable) fromL.useMine();   // lazimnya dijemput di kantor pemesan; bisa diganti
     }
     var formWrap = el('div', { class: 'mt' });
@@ -344,9 +354,12 @@ var PageService = {
     }
     if (s.kind === 'support') {
       bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Ajukan', onclick: function () {
-        var miss = ['fromArea', 'toArea', 'needDate', 'needTime'].filter(function (k) { return !String(route[k] || '').trim(); });
-        $$('.emsg[data-k]', v).forEach(function (m) { m.textContent = miss.indexOf(m.dataset.k) >= 0 ? 'Wajib diisi' : ''; });
-        if (miss.length) return toast('Lengkapi rute dan jadwal', 'err');
+        var mul0 = route._multi, hasLoc = function (l) { return !!(l && String(l.text || '').trim()); };
+        var miss = ['needDate', 'needTime'].filter(function (k) { return !String(route[k] || '').trim(); });
+        if (!(mul0 && mul0.on)) { if (!hasLoc(route.fromLoc)) miss.push('fromLoc'); if (!hasLoc(route.toLoc)) miss.push('toLoc'); }
+        var MSG = { fromLoc: 'Alamat jemput wajib diisi', toLoc: 'Alamat tujuan wajib diisi' };
+        $$('.emsg[data-k]', v).forEach(function (m) { m.textContent = miss.indexOf(m.dataset.k) >= 0 ? (MSG[m.dataset.k] || 'Wajib diisi') : ''; });
+        if (miss.length) return toast(miss.indexOf('toLoc') >= 0 ? 'Alamat tujuan wajib diisi' : miss.indexOf('fromLoc') >= 0 ? 'Alamat jemput wajib diisi' : 'Lengkapi rute dan jadwal', 'err');
         var ans = check(); if (!ans) return;
         var mul = route._multi;
         if (mul && mul.on) {
@@ -356,11 +369,14 @@ var PageService = {
           route.fromLoc = stp[0].loc; route.toLoc = stp[stp.length - 1].loc;
         } else delete route.stops;
         route.fromAddr = route.fromLoc ? route.fromLoc.text : ''; route.toAddr = route.toLoc ? route.toLoc.text : '';
+        var quick = function (l) { if (!l) return ''; if (l.src === 'unit' && l.unitId && comp(l.unitId)) return comp(l.unitId).name; return String(l.text || '').split(',')[0].trim().slice(0, 40); };
+        delete route.fromArea; delete route.toArea;
         var payload = {};
         Object.keys(route).forEach(function (k) { if (k !== '_multi') payload[k] = route[k]; });
         var tmp = 'tmp_' + Date.now();
         DB.orders[tmp] = Object.assign({ id: tmp, code: '…', serviceId: s.id, serviceName: s.name, supportId: s.ownerId, requesterId: DB.me.id, requesterName: DB.me.name,
-          status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, payload);
+          status: 'Menunggu', assigneeName: '', schedDate: route.needDate, schedTime: route.needTime, createdAt: Date.now(), updatedAt: Date.now(), pending: true }, payload,
+          { fromArea: quick(route.fromLoc), toArea: quick(route.toLoc) });
         changed('orders');
         toast(navigator.onLine ? 'Pesanan dikirim' : 'Pesanan disimpan di perangkat — terkirim otomatis saat ada sinyal', 'ok');
         Router.go('track/support');

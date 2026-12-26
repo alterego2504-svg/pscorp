@@ -46,7 +46,7 @@ function dashData_(p, u) {
     });
     out.so = { total: orders.length, by: by, staff: Object.keys(staff).map(function (k) { return { name: k, count: staff[k] }; }).sort(function (a, b) { return b.count - a.count; }),
       rows: orders.sort(function (a, b) { return b.createdAt - a.createdAt; }).map(function (o) {
-        return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: o.fromArea + ' → ' + o.toArea, status: o.status,
+        return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: soRoute_(o), status: o.status,
           assigneeName: o.assigneeName, requesterName: o.requesterName, date: o.schedDate, createdAt: o.createdAt,
           fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o), stops: parseJson_(o.stops, []), optEst: parseJson_(o.optEst, null) };
       }) };
@@ -269,9 +269,9 @@ function myTasks_(u) {
     const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm');
     readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o); }).forEach(function (o) {
       const late = (o.status === SO.WAIT || o.status === SO.SCHED) && (o.schedDate + ' ' + o.schedTime) < today;
-      if (u.role === 'admin_us' && o.status === SO.WAIT) add('jadwal', 'Jadwalkan: ' + o.serviceName, o.fromArea + ' → ' + o.toArea + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id, o.createdAt);
+      if (u.role === 'admin_us' && o.status === SO.WAIT) add('jadwal', 'Jadwalkan: ' + o.serviceName, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id, o.createdAt);
       else if (u.role === 'admin_us' && late) add('terlambat', 'Terlambat: ' + o.serviceName, o.assigneeName + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.createdAt);
-      if (u.role === 'team_us' && (o.status === SO.SCHED || o.status === SO.RUN)) add('tugas', o.serviceName + ' · ' + (o.clientName || o.toArea), o.fromArea + ' → ' + o.toArea + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.updatedAt);
+      if (u.role === 'team_us' && (o.status === SO.SCHED || o.status === SO.RUN)) add('tugas', o.serviceName + ' · ' + (o.clientName || o.toArea), soRoute_(o) + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.updatedAt);
     });
   }
   if (u.role === 'superadmin') {

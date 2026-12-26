@@ -59,9 +59,14 @@ function hSupportCreate_(p, ctx) {
     const s = findBy_('Services', 'id', p.serviceId);
     const owner = s ? company_(s.ownerId) : null;
     if (!s || !isTrue_(s.active) || !owner || owner.type !== 'support') throw err_('Layanan support tidak tersedia');
-    const req = { fromArea: 'Area jemput', toArea: 'Area tujuan', needDate: 'Tanggal', needTime: 'Jam' };
+    const req = { needDate: 'Tanggal', needTime: 'Jam' };
     const errors = {};
     Object.keys(req).forEach(function (k) { if (!str_(p[k])) errors[k] = 'Wajib diisi'; });
+    // update-45: cukup alamat jemput & tujuan (wajib); label area dibuat otomatis
+    if (!Array.isArray(p.stops) || !p.stops.length) {
+      if (!locClean_(p.fromLoc) && !str_(p.fromAddr)) errors.fromLoc = 'Alamat jemput wajib diisi';
+      if (!locClean_(p.toLoc) && !str_(p.toAddr)) errors.toLoc = 'Alamat tujuan wajib diisi';
+    }
     if (p.needDate && !/^\d{4}-\d{2}-\d{2}$/.test(p.needDate)) errors.needDate = 'Format tanggal salah';
     const fields = svcFields_(s);
     const v = lgValidate_(fields, p.answers || {});
@@ -74,6 +79,7 @@ function hSupportCreate_(p, ctx) {
     if (Array.isArray(p.stops) && p.stops.length && stops.length < 2) { const e = err_('Isi minimal 2 titik alamat', 'VALIDATION'); e.data = { errors: { stops: 'Minimal 2 titik' } }; throw e; }
     const fromLoc = stops.length ? stops[0].loc : locClean_(p.fromLoc) || (str_(p.fromAddr) ? { text: str_(p.fromAddr, 300) } : null);
     const toLoc = stops.length ? stops[stops.length - 1].loc : locClean_(p.toLoc) || (str_(p.toAddr) ? { text: str_(p.toAddr, 300) } : null);
+    const fromArea = str_(p.fromArea, 80) || areaLabel_(fromLoc), toArea = str_(p.toArea, 80) || areaLabel_(toLoc);
     let est = { distA: '', durA: '', distB: '', durB: '' }, legs = null;
     try {
       if (stops.length) {
@@ -88,8 +94,8 @@ function hSupportCreate_(p, ctx) {
     } catch (e) { console.warn('estimasi: ' + e.message); }
     const o = {
       id: uid_('o'), code: nextCode_(owner.code || 'SO'), serviceId: s.id, serviceName: s.name, supportId: owner.id, requesterId: u.id, requesterName: u.name,
-      requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: str_(p.fromArea, 80), fromAddr: fromLoc ? fromLoc.text : '',
-      toArea: str_(p.toArea, 80), toAddr: toLoc ? toLoc.text : '', item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
+      requesterCompanyId: u.companyId, clientName: str_(p.clientName, 150), fromArea: fromArea, fromAddr: fromLoc ? fromLoc.text : '',
+      toArea: toArea, toAddr: toLoc ? toLoc.text : '', item: str_(p.item, 200), needDate: p.needDate, needTime: str_(p.needTime, 5),
       answers: JSON.stringify(answersOut_(fields, v)), status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate,
       schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now,
       fromLoc: fromLoc ? JSON.stringify(fromLoc) : '', toLoc: toLoc ? JSON.stringify(toLoc) : '', distA: est.distA, durA: est.durA, distB: est.distB, durB: est.durB,
@@ -100,7 +106,7 @@ function hSupportCreate_(p, ctx) {
       uInsert_(owner.id, 'Pesanan', o);
       addSoLog_(o, u, 'Pesanan dibuat', '');
     });
-    notifyUsers_(supportAdmins_(owner.id), 'Pesanan baru: ' + s.name, o.fromArea + ' → ' + o.toArea + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id);
+    notifyUsers_(supportAdmins_(owner.id), 'Pesanan baru: ' + s.name, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id);
     return orderOut_(o);
   });
 }
@@ -153,7 +159,7 @@ function hSupportAct_(p, ctx) {
           const prevAssignee = o.assigneeId;
           Object.assign(o, { assigneeId: t.id, assigneeName: t.name, vehicleId: str_(p.vehicleId, 40), schedDate: p.schedDate, schedTime: p.schedTime, status: SO.SCHED });
           addSoLog_(o, u, 'Ditugaskan ke ' + t.name, p.schedDate + ' ' + p.schedTime + (note ? ' — ' + note : ''));
-          notice.push([[t.id], 'Tugas baru: ' + o.serviceName, o.fromArea + ' → ' + o.toArea + ' · ' + p.schedDate + ' ' + p.schedTime, 'so/' + o.id]);
+          notice.push([[t.id], 'Tugas baru: ' + o.serviceName, soRoute_(o) + ' · ' + p.schedDate + ' ' + p.schedTime, 'so/' + o.id]);
           if (prevAssignee && prevAssignee !== t.id) notice.push([[prevAssignee], 'Tugas dialihkan', o.code + ' kini ditangani ' + t.name, 'tasks']);
           notice.push([[o.requesterId], 'Pesanan dijadwalkan', o.serviceName + ' · ' + p.schedDate + ' ' + p.schedTime + ' oleh ' + t.name, 'so/' + o.id]);
           break;
@@ -217,7 +223,7 @@ function hSupportAct_(p, ctx) {
           const from = o.assigneeName;
           o.assigneeId = t.id; o.assigneeName = t.name;
           addSoLog_(o, u, 'Dialihkan dari ' + from + ' ke ' + t.name, note);
-          notice.push([[t.id], 'Tugas dialihkan kepada Anda', o.serviceName + ' · ' + o.fromArea + ' → ' + o.toArea + ' — ' + note, 'so/' + o.id]);
+          notice.push([[t.id], 'Tugas dialihkan kepada Anda', o.serviceName + ' · ' + soRoute_(o) + ' — ' + note, 'so/' + o.id]);
           notice.push([supportAdmins_(o.supportId).filter(function (x) { return x !== u.id; }), 'Tugas dialihkan', o.code + ': ' + from + ' → ' + t.name + ' — ' + note, 'so/' + o.id]);
           break;
         }

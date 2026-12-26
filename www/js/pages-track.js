@@ -75,7 +75,7 @@ function reqCardHtml(r, a) {
 }
 function soCardHtml(o) {
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length;
-  var sub = esc(o.fromArea || '') + (o.toArea ? ' → ' + esc(o.toArea) : '') + (stops.length ? ' · ' + stops.length + ' titik' : '') + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
+  var sub = esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
   return '<div class="tk-card' + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '">' +
     '<div class="tk-top"><div class="grow"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div><div class="tk-s">' + sub + '</div></div>' +
     '<div class="tk-bd">' + stChip(o.status) + '</div></div>' +
@@ -724,7 +724,7 @@ var PageOrder = {
       back: ro === 'admin_us' ? 'ops' : ro === 'team_us' ? 'today' : 'track/support', code: d.code,
       badges: stChip(d.status) + (d.schedDate && (d.status === 'Terjadwal' || d.status === 'Berjalan') ? ' <span class="st st-Terjadwal">' + (d.schedDate === isoDate() ? 'Hari ini' : fmtIso(d.schedDate)) + ' · ' + esc(d.schedTime || '') + '</span>' : ''),
       title: d.serviceName + (d.clientName ? ' · ' + d.clientName : ''),
-      sub: (d.fromArea || '') + (d.toArea ? ' → ' + d.toArea : '') + (stops.length ? ' · ' + stops.length + ' titik' : '') + (d.est && d.est.km ? ' · ±' + Math.round(d.est.km) + ' km' : ''),
+      sub: soRoute(d) + (d.est && d.est.km ? ' · ±' + Math.round(d.est.km) + ' km' : ''),
       steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null
     });
     var col = F.col;
@@ -951,7 +951,7 @@ var PageDash = {
         '<div class="dt-pad" style="padding-top:12px"><label class="tk-search">' + ic('search') + '<input id="q" type="search" aria-label="Cari" placeholder="Cari klien, layanan, kode" value="' + esc(st.q) + '"></label></div>' +
         '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>' + (isSo ? 'Pesanan' : 'Nama perusahaan klien') + '</th><th>' + (isSo ? 'Petugas' : 'Layanan') + '</th><th>' + (useFin ? 'Selesai' : 'Diajukan') + '</th><th>Status</th></tr></thead><tbody>' +
         (rows.length ? rows.slice(0, st.all ? 500 : 10).map(function (x) {
-          return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? (x.serviceName || '') + ' · ' + (x.fromArea || '') + ' → ' + (x.toArea || '') : x.clientName) + '</td><td>' + esc(isSo ? x.assigneeName || '-' : x.serviceName) + '</td><td>' + fmtDate(useFin ? fT(x) : cT(x)) + '</td><td>' + stChip(x.status) + '</td></tr>';
+          return '<tr data-go="' + (isSo ? 'so/' : 'req/') + x.id + '" style="cursor:pointer"><td class="b">' + esc(isSo ? (x.serviceName || '') + ' · ' + soRoute(x) : x.clientName) + '</td><td>' + esc(isSo ? x.assigneeName || '-' : x.serviceName) + '</td><td>' + fmtDate(useFin ? fT(x) : cT(x)) + '</td><td>' + stChip(x.status) + '</td></tr>';
         }).join('') : '<tr><td colspan="4" class="muted" style="text-align:center">Tidak ada data yang sesuai</td></tr>') + '</tbody></table></div>' +
         (rows.length > 10 ? '<button type="button" class="db-all" id="all">' + (st.all ? 'Tampilkan lebih sedikit' : 'Tampilkan semua (' + rows.length + ')') + '</button>' : '') + '</section></div>';
     pager.append(p0, p1); v.append(pager);

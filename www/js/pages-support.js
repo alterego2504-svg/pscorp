@@ -9,7 +9,7 @@ function taskCard(o, opts) {
   return '<div class="task' + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '"><div class="top"><div class="ic" style="display:grid;place-items:center;width:50px;height:50px;border-radius:15px;background:var(--soft);color:var(--navy)">' + ic(soIcon(o)) + '</div>' +
     '<div class="grow b" style="font-size:17px">' + esc(o.serviceName) + '</div>' + stChip(soLate(o) ? 'Hold' : o.status, soLate(o) ? 'Terlambat' : o.status) + '</div>' +
     (o.clientName ? '<div class="b mt">' + esc(o.clientName) + '</div>' : '') +
-    '<div class="route">' + ic('pin', 'sm') + esc(o.fromArea) + ' → ' + esc(o.toArea) + ((o.stops || []).length ? ' <span class="est-chip">' + o.stops.length + ' titik</span>' : '') + (o.est ? ' <span class="est-chip">' + GEO.km(o.est.km) + ' · ' + GEO.min(o.est.min) + '</span>' : '') + '</div>' +
+    '<div class="route">' + ic('pin', 'sm') + esc(soRoute(o)) + (o.est ? ' <span class="est-chip">' + GEO.km(o.est.km) + ' · ' + GEO.min(o.est.min) + '</span>' : '') + '</div>' +
     '<div class="foot">' + ic('clock', 'sm') + '<b>' + esc(o.schedTime) + ' WIB</b><span class="muted sm">' + (o.schedDate !== isoDate() ? fmtIso(o.schedDate) : '') + '</span><div class="grow"></div><span class="muted">' +
     esc(opts.who === 'requester' ? o.requesterName : (o.assigneeName || 'Belum ditugaskan')) + '</span></div>' +
     (opts.actions ? '<div class="row mt" style="flex-wrap:nowrap">' + opts.actions + '</div>' : '') + '</div>';
@@ -26,7 +26,7 @@ function soCard2(o, opt) {
   opt = opt || {};
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length, late = soLate(o);
   var sub = o.status === 'Menunggu' && o.needDate ? 'Dibutuhkan ' + fmtIso(o.needDate) + ' · ' : '';
-  sub += esc(o.fromArea || '') + (o.toArea ? ' → ' + esc(o.toArea) : '') + (stops.length ? ' · ' + stops.length + ' titik' : '') + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
+  sub += esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
   var badge = opt.time ? '<span class="st st-Terjadwal">' + esc(o.schedTime || '') + '</span>' : late ? '<span class="st mn-err">Terlambat</span>' : stChip(o.status);
   var mid = opt.noBar ? '' : stops.length && o.status === 'Berjalan' ? '<div class="tk-dots">' + stops.map(function (x) { return '<i class="' + (x.doneAt ? 'on' : '') + '"></i>'; }).join('<b></b>') + '<span>' + done + '/' + stops.length + ' titik</span></div>' : stepsHtml(soSteps(o));
   return '<div class="tk-card' + (opt.urgent ? ' urgent' : '') + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '">' +
@@ -220,7 +220,7 @@ function tdNowCard(o) {
   var list = stops.length ? '<div class="td-stops">' + stops.map(function (x, i) {
     var k = x.doneAt ? 'ok' : x === nx ? 'next' : 'todo';
     return '<div class="td-stop ' + k + '"><span>' + (x.doneAt ? '✓' : i + 1) + '</span><div class="grow"><b>' + esc(x.loc ? x.loc.text : '-') + '</b>' + (x.note || x.name ? '<small>' + esc([x.name, x.note].filter(Boolean).join(' · ')) + '</small>' : '') + '</div>' + (k === 'next' ? '<em>Berikutnya</em>' : '') + '</div>';
-  }).join('') + '</div>' : '<div class="tk-s">' + esc(o.fromArea || '') + ' → ' + esc(o.toArea || '') + (o.stage ? ' · ' + esc(o.stage) : '') + '</div>';
+  }).join('') + '</div>' : '<div class="tk-s">' + esc(soRoute(o)) + (o.stage ? ' · ' + esc(o.stage) : '') + '</div>';
   return '<div class="tk-card td-now" data-go="so/' + esc(o.id) + '"><div class="tk-top"><div class="grow"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div><div class="tk-s">pemesan ' + esc(o.requesterName || '-') + ' · ' + esc(o.code) + '</div></div><div class="tk-bd">' + stChip('Berjalan') + '</div></div>' +
     (stops.length ? '<div class="tk-dots">' + stops.map(function (x) { return '<i class="' + (x.doneAt ? 'on' : '') + '"></i>'; }).join('<b></b>') + '<span>' + done + '/' + stops.length + ' titik</span></div>' : '') + list +
     '<div class="td-btns">' + (nx ? '<button class="btn primary" type="button" data-stop="' + esc(o.id) + '">Tiba di titik ' + (stops.indexOf(nx) + 1) + '</button>' : '<button class="btn primary" type="button" data-prog="' + esc(o.id) + '">Catat progres</button>') +

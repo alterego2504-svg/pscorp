@@ -78,6 +78,7 @@ function routes_() {
     'geo.link': { roles: R_ALL, fn: hGeoLink_ },
     'geo.reverse': { roles: R_ALL, fn: hGeoReverse_ },
     'geo.estimate': { roles: R_ALL, fn: hGeoEstimate_ },
+    'geo.area': { roles: R_ALL, fn: function (p) { return { label: areaLabel_(locClean_(p.loc)) }; } },
     'holiday.save': { roles: R_SUPER, fn: hHolidaySave_ },
     'holiday.delete': { roles: R_SUPER, fn: hHolidayDelete_ },
     'event.targets': { roles: R_ALL, fn: hEventTargets_ },
@@ -151,10 +152,10 @@ function doPost(e) {
   try { req = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Format permintaan salah' }); }
   // update-44: apa pun yang gagal tetap dibalas sebagai JSON (bukan halaman error Google) dan tercatat di log Eksekusi
   try {
-    console.log('aksi: ' + (req.action || (Array.isArray(req.batch) ? 'batch ' + req.batch.map(function (b) { return b.action; }).join(',') : '-')));
     const out = api(req);
     if (out && out.ok === false) console.warn('gagal: ' + req.action + ' — ' + out.error);
-    return json_(out);
+    const res = json_(out);
+    return res;
   } catch (err) {
     console.error('doPost gagal (' + req.action + '): ' + (err && err.stack ? err.stack : err));
     try { return json_({ ok: false, error: 'Server gagal memproses: ' + String((err && err.message) || err).slice(0, 300), code: 'SERVER' }); } catch (e2) { return ContentService.createTextOutput('{"ok":false,"error":"Server gagal memproses"}').setMimeType(ContentService.MimeType.JSON); }

@@ -33,7 +33,54 @@ function locClean_(v) {
   const text = str_(v.text, 300), lat = geoNum_(v.lat), lng = geoNum_(v.lng);
   const has = geoOkPt_(lat, lng);
   if (!text && !has) return null;
-  return { text: text, lat: has ? lat : '', lng: has ? lng : '', src: has ? str_(v.src, 8) : '', mark: has ? str_(v.mark, 150) : '' };
+  const out = { text: text, lat: has ? lat : '', lng: has ? lng : '', src: has ? str_(v.src, 8) : '', mark: has ? str_(v.mark, 150) : '' };
+  if (v.src === 'unit' && v.unitId) { out.src = 'unit'; out.unitId = str_(v.unitId, 40); }
+  return out;
+}
+
+/* ---------- Label rute otomatis (update-45): nama unit untuk kantor unit, kota untuk alamat lain ---------- */
+function cityFromResults_(res) {
+  const list = (res && res.results) || [];
+  for (let i = 0; i < list.length; i++) {
+    const comps = list[i].address_components || [];
+    const a2 = comps.find(function (c) { return (c.types || []).indexOf('administrative_area_level_2') >= 0; });
+    if (a2 && a2.long_name) return a2.long_name.replace(/^Kabupaten\s+/i, 'Kab. ');
+    const loc = comps.find(function (c) { return (c.types || []).indexOf('locality') >= 0; });
+    if (loc && loc.long_name) return loc.long_name;
+  }
+  return '';
+}
+function cityOf_(loc) {
+  if (!loc) return '';
+  const has = locHasPt_(loc);
+  if (!has && !loc.text) return '';
+  return geoCached_('city|' + (has ? Number(loc.lat).toFixed(4) + ',' + Number(loc.lng).toFixed(4) : loc.text), function () {
+    try {
+      const g = Maps.newGeocoder().setRegion('id').setLanguage('id');
+      return cityFromResults_(has ? g.reverseGeocode(Number(loc.lat), Number(loc.lng)) : g.geocode(loc.text));
+    } catch (e) { console.warn('kota: ' + e.message); return ''; }
+  });
+}
+function shortAddr_(text) {
+  const t = String(text || '').split(',')[0].trim();
+  return t.length > 40 ? t.slice(0, 38) + '…' : t;
+}
+function areaLabel_(loc) {
+  if (!loc || !(loc.text || locHasPt_(loc))) return '';
+  if (loc.src === 'unit' && loc.unitId) { const c = company_(loc.unitId); if (c) return c.name; }
+  if (locHasPt_(loc)) {
+    const hit = readAll_('Companies').find(function (c) {
+      const l = locClean_(c.location);
+      return locHasPt_(l) && Math.abs(Number(l.lat) - Number(loc.lat)) < 0.0005 && Math.abs(Number(l.lng) - Number(loc.lng)) < 0.0005;
+    });
+    if (hit) return hit.name;
+  }
+  return cityOf_(loc) || shortAddr_(loc.text) || 'Lokasi peta';
+}
+/** Teks rute untuk notifikasi & rekap: "Kantor Alfa → Kota Bogor - 3 titik". */
+function soRoute_(o) {
+  const n = parseJson_(o.stops, []).length;
+  return (o.fromArea || '') + ' → ' + (o.toArea || '') + (n ? ' - ' + n + ' titik' : '');
 }
 function locHasPt_(l) { return !!(l && l.lat !== '' && l.lng !== '' && geoOkPt_(Number(l.lat), Number(l.lng))); }
 

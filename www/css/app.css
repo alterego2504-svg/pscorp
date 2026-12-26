@@ -1180,3 +1180,6 @@ button.db-done{cursor:pointer}
   .db-tabs{grid-column:1/-1;grid-row:2}
   .db-rbar{justify-content:flex-end}.db-rbar .btn.primary{flex:none;min-width:180px}
 }
+
+/* ================= update-45: label rute otomatis ================= */
+.so-lbl{align-self:flex-start;display:inline-block;margin-top:6px;padding:3px 10px;border-radius:999px;background:var(--info-bg);color:var(--info);font-size:11.5px;font-weight:700}
