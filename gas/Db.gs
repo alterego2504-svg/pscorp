@@ -362,10 +362,36 @@ function uPatch_(companyId, name, id, patch) {
   return row;
 }
 
+/** Cek akses file lewat Drive API (tanpa memicu galat izin yang membuat Google membalas halaman error). */
+function driveAccess_(id) {
+  try {
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?supportsAllDrives=true&fields=id,name,mimeType,trashed,capabilities(canEdit)', {
+      headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return { ok: false, code: res.getResponseCode() };
+    const f = JSON.parse(res.getContentText());
+    return { ok: !f.trashed, canEdit: !!(f.capabilities && f.capabilities.canEdit), mime: f.mimeType, name: f.name, trashed: !!f.trashed };
+  } catch (e) { return { ok: null }; }   // pemeriksaan tidak tersedia → lanjut ke cara lama
+}
+function scriptOwnerEmail_() {
+  try { const e = Session.getEffectiveUser().getEmail(); if (e) return e; } catch (x) { /* akses anonim */ }
+  try {
+    const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+    if (res.getResponseCode() === 200) return JSON.parse(res.getContentText()).user.emailAddress;
+  } catch (x) { /* abaikan */ }
+  return 'akun Google pemilik Apps Script';
+}
+
 /** Cek akses & siapkan tab di Spreadsheet unit. Dipanggil saat Superadmin menyimpan unit. */
 function prepareUnitStorage_(type, sheetId, folderId) {
   let ss, folder;
-  const owner = (function () { try { return Session.getEffectiveUser().getEmail(); } catch (e) { return 'akun pemilik skrip'; } })();
+  const owner = scriptOwnerEmail_();
+  const a = driveAccess_(sheetId), b = driveAccess_(folderId);
+  if (a.ok === false) throw err_('Spreadsheet unit tidak bisa dibuka' + (a.trashed ? ' (ada di Sampah)' : '') + '. Pastikan ID benar dan bagikan sebagai Editor ke ' + owner, 'VALIDATION');
+  if (a.ok && a.mime !== 'application/vnd.google-apps.spreadsheet') throw err_('ID Spreadsheet unit bukan Google Sheets (' + (a.name || 'file lain') + ')', 'VALIDATION');
+  if (a.ok && !a.canEdit) throw err_('Spreadsheet unit hanya bisa dilihat. Bagikan sebagai Editor ke ' + owner, 'VALIDATION');
+  if (b.ok === false) throw err_('Folder Drive unit tidak bisa dibuka' + (b.trashed ? ' (ada di Sampah)' : '') + '. Pastikan ID benar dan bagikan sebagai Editor ke ' + owner, 'VALIDATION');
+  if (b.ok && b.mime !== 'application/vnd.google-apps.folder') throw err_('ID folder Drive unit bukan folder (' + (b.name || 'file lain') + ')', 'VALIDATION');
+  if (b.ok && !b.canEdit) throw err_('Folder Drive unit hanya bisa dilihat. Bagikan sebagai Editor ke ' + owner, 'VALIDATION');
   try { ss = SpreadsheetApp.openById(sheetId); } catch (e) { throw err_('Spreadsheet tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
   try { folder = DriveApp.getFolderById(folderId); folder.getName(); } catch (e) { throw err_('Folder Drive tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
   const tabs = UNIT_SHEETS[type];
