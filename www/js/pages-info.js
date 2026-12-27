@@ -152,14 +152,14 @@ var PageInfoNew = {
       });
       if (!f.files.length) fileList.append(el('p', { class: 'sm muted', style: 'margin:0' }, 'Belum ada lampiran. Boleh lebih dari satu file.'));
     }
-    function addFiles() {
-      pickFiles(true).then(function (list) {
-        list.forEach(function (x) {
-          Outbox.upload(x, { type: 'info' }, 'Lampiran ' + x.name).then(function (id) { f.files.push({ id: id, name: x.name, size: x.size }); drawFiles(); })
-            .catch(function (e) { toast(x.name + ': ' + e.message, 'err'); });
-        });
-      }).catch(function (e) { toast(e.message, 'err'); });
+    function addList(list) {
+      list.forEach(function (x) {
+        Outbox.upload(x, { type: 'info' }, 'Lampiran ' + x.name).then(function (id) { f.files.push({ id: id, name: x.name, size: x.size }); drawFiles(); })
+          .catch(function (e) { toast(x.name + ': ' + e.message, 'err'); });
+      });
     }
+    function addFiles() { pickFiles(true).then(addList).catch(function (e) { toast(e.message, 'err'); }); }
+    dropZone(fileList.parentNode, addList, { label: 'Lepas untuk melampirkan' });
     function submit() {
       if (!f.title.trim()) return toast('Judul wajib diisi', 'err');
       if (f.target !== 'all' && !f.ids.length) return toast('Pilih penerima', 'err');

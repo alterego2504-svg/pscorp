@@ -227,6 +227,26 @@ public class MainForm : Form
                 case "saveFile": Reply(id, SaveFile(a)); break;
                 case "openExternal": OpenExternal(a["url"]?.GetValue<string>()); Reply(id, true); break;
                 case "reloadUi": Reply(id, true); _ = ApplyUiAsync(); break;
+                // update-48: berkas yang diseret dari Explorer → path asli (unggah langsung ke Drive)
+                case "dropRefs":
+                {
+                    var arr = new JsonArray();
+                    if (e.AdditionalObjects != null)
+                        foreach (var o in e.AdditionalObjects)
+                            if (o is CoreWebView2File cf && File.Exists(cf.Path))
+                                arr.Add(new JsonObject { ["ref"] = cf.Path, ["name"] = Path.GetFileName(cf.Path), ["size"] = new FileInfo(cf.Path).Length, ["mime"] = Mime(cf.Path) });
+                    Reply(id, arr);
+                    break;
+                }
+                // update-48: perkecil foto sebelum diunggah
+                case "compressImage":
+                {
+                    var src = a["ref"]!.GetValue<string>();
+                    int max = a["max"]?.GetValue<int>() ?? 1920, q = a["q"]?.GetValue<int>() ?? 80;
+                    var outPath = await Task.Run(() => CompressImage(src, max, q));
+                    Reply(id, new JsonObject { ["ref"] = outPath, ["size"] = new FileInfo(outPath).Length, ["mime"] = "image/jpeg" });
+                    break;
+                }
                 default: Fail(id, "Perintah tidak dikenal"); break;
             }
         }
@@ -309,6 +329,39 @@ public class MainForm : Form
             foreach (var p in a["parts"]!.AsArray()) { var b = Convert.FromBase64String(p!.GetValue<string>()); fs.Write(b, 0, b.Length); }
         OpenExternal(dlg.FileName);
         return dlg.FileName;
+    }
+
+    /// <summary>update-48: sisi terpanjang ≤ max px, JPEG kualitas q, rotasi EXIF diterapkan, latar putih untuk transparan.</summary>
+    private static string CompressImage(string src, int max, int q)
+    {
+        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "PSCorp", "cmp");
+        Directory.CreateDirectory(dir);
+        foreach (var old in Directory.GetFiles(dir)) try { if (File.GetLastWriteTimeUtc(old) < DateTime.UtcNow.AddDays(-7)) File.Delete(old); } catch { }
+        using var img = System.Drawing.Image.FromFile(src);
+        const int OrientationId = 0x0112;
+        if (Array.IndexOf(img.PropertyIdList, OrientationId) >= 0)
+        {
+            var o = img.GetPropertyItem(OrientationId)?.Value?[0] ?? 1;
+            var rf = o switch { 3 => System.Drawing.RotateFlipType.Rotate180FlipNone, 6 => System.Drawing.RotateFlipType.Rotate90FlipNone, 8 => System.Drawing.RotateFlipType.Rotate270FlipNone, _ => System.Drawing.RotateFlipType.RotateNoneFlipNone };
+            if (rf != System.Drawing.RotateFlipType.RotateNoneFlipNone) img.RotateFlip(rf);
+        }
+        double k = Math.Min(1.0, (double)max / Math.Max(img.Width, img.Height));
+        int w = Math.Max(1, (int)Math.Round(img.Width * k)), h = Math.Max(1, (int)Math.Round(img.Height * k));
+        using var bmp = new System.Drawing.Bitmap(w, h);
+        using (var g = System.Drawing.Graphics.FromImage(bmp))
+        {
+            g.Clear(System.Drawing.Color.White);
+            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.HighQuality;
+            g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+            g.DrawImage(img, 0, 0, w, h);
+        }
+        var enc = System.Drawing.Imaging.ImageCodecInfo.GetImageEncoders().First(c => c.FormatID == System.Drawing.Imaging.ImageFormat.Jpeg.Guid);
+        using var ps = new System.Drawing.Imaging.EncoderParameters(1);
+        ps.Param[0] = new System.Drawing.Imaging.EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)Math.Clamp(q, 40, 95));
+        var dst = Path.Combine(dir, DateTime.UtcNow.Ticks.ToString("x") + ".jpg");
+        bmp.Save(dst, enc, ps);
+        return dst;
     }
 
     private static string Mime(string f) => Path.GetExtension(f).ToLowerInvariant() switch

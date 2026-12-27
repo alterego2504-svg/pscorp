@@ -243,19 +243,29 @@ function tkFilterSheet(st, tab, all, done) {
     { label: 'Tampilkan', cls: 'primary', onClick: function (c) { st.special = pick; st.tile = ''; c(); done(); } }] });
 }
 
+var DtTab = null;   // tab detail terakhir (dipulihkan saat detail digambar ulang dengan data terbaru)
 /* ---------- Kerangka detail (update-41): kepala + Detail | Tindakan (HP: digeser; laptop: berdampingan) ---------- */
 function dtFrame(v, o) {
   // o: { back, code, badges, title, sub, steps, actions:[{icon,label,fn,key,disabled,title}], menu:[{label,fn,danger}|Element], note }
   v.innerHTML = '';
   var acts = (o.actions || []).filter(Boolean), menu = (o.menu || []).filter(Boolean);
-  var pages = el('div', { class: 'dt-pages' + (acts.length ? '' : ' noact'), 'data-p': 'info' });
+  var chat = o.chat && typeof chatPane === 'function' ? o.chat : null, fkey = chat ? chat.kind + ':' + chat.refId : '';
+  var order = ['info'].concat(chat ? ['chat'] : [], acts.length ? ['act'] : []);
+  var pages = el('div', { class: 'dt-pages' + (acts.length ? '' : ' noact') + (chat ? ' haschat' : ''), 'data-p': 'info' });
   var tabs = null;
-  var pager = null;
-  var mark = function (p) { pages.dataset.p = p; if (tabs) Array.prototype.forEach.call(tabs.children, function (b) { b.setAttribute('aria-selected', String(b.dataset.p === p)); }); };
-  var show = function (p) { mark(p); if (pager) pager.go(p === 'act' ? 1 : 0, true); };
-  if (acts.length) tabs = el('div', { class: 'dt-tabs', role: 'tablist', 'aria-label': 'Halaman detail' },
-    el('button', { type: 'button', role: 'tab', 'data-p': 'info', 'aria-selected': 'true', onclick: function () { show('info'); } }, 'Detail'),
-    el('button', { type: 'button', role: 'tab', 'data-p': 'act', 'aria-selected': 'false', onclick: function () { show('act'); } }, 'Tindakan ', el('span', { class: 'dt-n' }, String(acts.length))));
+  var pager = null, cp = null, chatN = null;
+  var mark = function (p) {
+    pages.dataset.p = p; if (tabs) Array.prototype.forEach.call(tabs.children, function (b) { b.setAttribute('aria-selected', String(b.dataset.p === p)); });
+    if (fkey) DtTab = { key: fkey, p: p, at: Date.now() };
+    if (p === 'chat' && cp) cp.load();
+  };
+  var show = function (p, instant) { mark(p); if (pager) pager.go(Math.max(0, order.indexOf(p)), !instant); };
+  if (order.length > 1) {
+    tabs = el('div', { class: 'dt-tabs', role: 'tablist', 'aria-label': 'Halaman detail' },
+      el('button', { type: 'button', role: 'tab', 'data-p': 'info', 'aria-selected': 'true', onclick: function () { show('info'); } }, 'Detail'));
+    if (chat) { chatN = el('span', { class: 'dt-n dt-nc', hidden: true }); tabs.append(el('button', { type: 'button', role: 'tab', 'data-p': 'chat', 'aria-selected': 'false', onclick: function () { show('chat'); } }, 'Diskusi ', chatN)); }
+    if (acts.length) tabs.append(el('button', { type: 'button', role: 'tab', 'data-p': 'act', 'aria-selected': 'false', onclick: function () { show('act'); } }, 'Tindakan ', el('span', { class: 'dt-n' }, String(acts.length))));
+  }
   var menuBtn = menu.length ? el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Lainnya', html: ic('more'), onclick: function () {
     var close = modal({ title: 'Lainnya', body: el('div', { class: 'dt-menu' }, menu.map(function (m) {
       if (m instanceof Element) { m.addEventListener('click', function () { setTimeout(close, 0); }); return m; }
@@ -280,10 +290,21 @@ function dtFrame(v, o) {
     box.append(lst); actPane.append(box);
     if (o.actNote) actPane.append(o.actNote);
   }
-  pages.append(el('div', { class: 'dt-info' }, col, prog), actPane);
+  pages.append(el('div', { class: 'dt-info' }, col, prog));
+  if (chat) {
+    cp = chatPane(chat, function (u) { chatN.hidden = !u; chatN.textContent = String(u); });
+    pages.append(el('div', { class: 'dt-chat' }, cp.el));
+  }
+  pages.append(actPane);
   v.append(hero, pages);
-  if (acts.length) pager = HPager(pages, function (i) { mark(i ? 'act' : 'info'); });
-  return { col: col, prog: prog, act: actPane, show: show, acts: acts };
+  if (order.length > 1) pager = HPager(pages, function (i) { mark(order[i] || 'info'); });
+  if (chat) {
+    var want = ChatOpen === fkey ? 'chat' : (DtTab && DtTab.key === fkey && Date.now() - DtTab.at < 60000 ? DtTab.p : '');
+    if (ChatOpen === fkey) ChatOpen = null;
+    if (want && order.indexOf(want) > 0) requestAnimationFrame(function () { show(want, true); });
+    else if (window.matchMedia('(min-width:900px)').matches && chat.ready) cp.load();
+  }
+  return { col: col, prog: prog, act: actPane, show: show, acts: acts, chat: cp };
 }
 function dtCard(title, right) {
   return el('section', { class: 'dt-card' }, el('div', { class: 'dt-h' }, el('h2', null, title), right != null ? el('span', null, right) : null));
@@ -489,7 +510,7 @@ var PageRequest = {
 
     var F = dtFrame(v, {
       back: 'track', code: d.code, badges: reqBadge(d), title: d.clientName, sub: d.serviceName + (c.code || c.name ? ' · ' + (c.code || c.name) : ''),
-      steps: reqSteps(d), actions: A, menu: M,
+      steps: reqSteps(d), actions: A, menu: M, chat: { kind: 'req', refId: d.id, n: d.chatN || 0, ready: !d.loading && !d._cached },
       note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null,
       actNote: can.finish && can.finishBlocked ? el('div', { class: 'note warn mt' }, 'Belum bisa Selesai: belum ada Persetujuan Direktur pihak pengaju.') : null
     });
@@ -565,6 +586,7 @@ var PageRequest = {
     });
     if (!dbox.children.length) dbox.append(el('p', { class: 'muted', style: 'margin:0' }, 'Belum ada dokumen.'));
     dc.append(dbox); col.append(dc);
+    if (can.upload) dropZone(dc, function (list) { uploadSusulanFiles(d, '', list); }, { label: 'Lepas untuk mengunggah dokumen susulan' });
 
     /* Dokumen hasil & informasi dari Unit Kerja */
     var infos = (d.infos || []).slice();
@@ -656,14 +678,17 @@ function finishDlg(d, act, kind) {
 }
 
 function uploadSusulan(d, docRequestId) {
-  pickFiles(true).then(function (list) {
+  pickFiles(true).then(function (list) { uploadSusulanFiles(d, docRequestId, list); }).catch(function (e) { toast(e.message, 'err'); });
+}
+function uploadSusulanFiles(d, docRequestId, list) {
+  (function () {
     list.forEach(function (f) {
       Outbox.upload(f, { type: 'request', requestId: d.id, docRequestId: docRequestId || '' }).then(function () {
         toast(navigator.onLine ? 'Mengunggah ' + f.name + '…' : f.name + ' disimpan di perangkat — terunggah otomatis saat ada sinyal', 'ok');
         if (Router.cur && Router.cur.key === 'req/' + d.id) Router.paint(Router.cur);
       }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); });
     });
-  }).catch(function (e) { toast(e.message, 'err'); });
+  })();
 }
 
 /* ================= Detail pesanan support ================= */
@@ -725,7 +750,8 @@ var PageOrder = {
       badges: stChip(d.status) + (d.schedDate && (d.status === 'Terjadwal' || d.status === 'Berjalan') ? ' <span class="st st-Terjadwal">' + (d.schedDate === isoDate() ? 'Hari ini' : fmtIso(d.schedDate)) + ' · ' + esc(d.schedTime || '') + '</span>' : ''),
       title: d.serviceName + (d.clientName ? ' · ' + d.clientName : ''),
       sub: soRoute(d) + (d.est && d.est.km ? ' · ±' + Math.round(d.est.km) + ' km' : ''),
-      steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null
+      steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null,
+      chat: { kind: 'so', refId: d.id, n: d.chatN || 0, ready: !d.loading && !d._cached }
     });
     var col = F.col;
     if (d.trip || (role() === 'admin_us' || role() === 'team_us') && tripOfOrder(d.id)) {

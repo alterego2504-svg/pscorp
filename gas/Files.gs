@@ -54,6 +54,14 @@ function hUploadStart_(p, ctx) {
       .reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
     folderId = unitInfo_(r.ownerId).driveFolderId;
     t.ownerId = r.ownerId;
+  } else if (t.type === 'chat') {
+    chatReady_();
+    const ref = chatRef_(u, t.kind, t.refId);
+    if (ref.closed) throw err_('Diskusi sudah ditutup', 'VALIDATION');
+    if (size > 25 * 1048576) throw err_('Lampiran diskusi maksimal 25 MB', 'VALIDATION');
+    t.kind = ref.kind; t.refId = ref.id;
+    folderId = unitInfo_(ref.ownerId).driveFolderId;
+    t.ownerId = ref.ownerId;
   } else if (t.type === 'info') {
     if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Anda tidak bisa mengunggah informasi', 'FORBIDDEN');
     folderId = infoFolderId_(u);
@@ -150,8 +158,10 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
   const target = t.target || {};
   let notice = null;
   const doc = withLock_(function () {
-    const d = { id: uid_('d'), ownerId: target.ownerId || '', requestIds: target.type === 'request' ? target.requestId : '', cartUserId: target.type === 'request' ? '' : u.id,
-      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : 'awal',
+    const isChat = target.type === 'chat';
+    const d = { id: uid_('d'), ownerId: target.ownerId || '', requestIds: target.type === 'request' ? target.requestId : isChat ? (target.kind === 'so' ? 'so:' : '') + target.refId : '',
+      cartUserId: target.type === 'request' || isChat ? '' : u.id,
+      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : isChat ? 'chat' : 'awal',
       docRequestId: str_(target.docRequestId, 40), uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
     insert_('Documents', d);
     if (target.type === 'request') {

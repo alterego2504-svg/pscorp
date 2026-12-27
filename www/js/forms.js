@@ -218,6 +218,9 @@ function condEditor(group, refs) {
  * Mengembalikan [{name,size,mime, ref (native) | file (browser)}]
  */
 function pickFiles(multiple, accept) {
+  return pickFilesRaw(multiple, accept).then(function (l) { return typeof prepUpload === 'function' ? prepUpload(l) : l; });
+}
+function pickFilesRaw(multiple, accept) {
   if (Native.available) {
     return Native.call('pickFiles', { multiple: !!multiple, accept: accept || '*/*' }).then(function (list) { return (list || []).map(function (x) { return { name: x.name, size: x.size, mime: x.mime, ref: x.ref }; }); });
   }

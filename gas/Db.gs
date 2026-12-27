@@ -34,6 +34,7 @@ const SHEETS = {
   Avatars: ['userId', 'data', 'updatedAt'],
   MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error'],
   Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted'],
+  Chats: ['id', 'kind', 'refId', 'ownerId', 'userId', 'userName', 'userRole', 'text', 'docIds', 'mentions', 'createdAt', 'deleted'],
   Leaves: ['id', 'batchId', 'userId', 'userName', 'companyId', 'type', 'day', 'status', 'note', 'decidedBy', 'decidedByName', 'decidedAt', 'decisionNote', 'createdAt', 'cancelledAt'],
   Assets: ['id', 'companyId', 'code', 'name', 'category', 'brand', 'serial', 'condition', 'note', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   AssetPhotos: ['assetId', 'data', 'updatedAt'],
@@ -79,7 +80,7 @@ function ss_() {
 
 /** Tabel modul tambahan (Cuti, Inventaris, dan modul berikutnya) disimpan di spreadsheet terpisah
  *  dari database proses kerja. ID diisi Superadmin di Pengaturan (Script Property MODULE_DB_ID). */
-const MODULE_TABLES = ['Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves', 'Events', 'Attendance'];
+const MODULE_TABLES = ['Chats', 'Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves', 'Events', 'Attendance'];
 let _mss = null;
 function moduleSs_() {
   if (_mss) return _mss;

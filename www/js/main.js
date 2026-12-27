@@ -30,6 +30,8 @@ Router.add(/^checkout$/, guard(PageCheckout, R.req));
 Router.add(/^track(?:\/(support))?$/, guard(PageTrack, R.track));
 Router.add(/^req\/(.+)$/, PageRequest);
 Router.add(/^so\/(.+)$/, PageOrder);
+Router.add(/^chat\/(req|so)\/(.+)$/, PageChatGo);
+Router.add(/^share$/, PageShare);
 Router.add(/^trip\/(.+)$/, guard(PageTrip, ['admin_us', 'team_us', 'superadmin']));
 Router.add(/^mon$/, guard(PageMonitoring, R.track));
 Router.add(/^cyc\/(.+)$/, guard(PageCycle, R.track));

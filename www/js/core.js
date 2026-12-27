@@ -140,7 +140,15 @@ var Native = (function () {
     call: function (cmd, args, onProgress) {
       if (!kind) return Promise.reject(new Error('Fitur native tidak tersedia di browser'));
       return new Promise(function (resolve, reject) { var id = ++seq; pending[id] = { resolve: resolve, reject: reject, onProgress: onProgress }; send({ id: id, cmd: cmd, args: args || {} }); });
-    }
+    },
+    // update-48 (EXE): kirim File dari drag & drop agar aplikasi Windows mendapat path aslinya
+    callWith: kind === 'windows' && window.chrome.webview.postMessageWithAdditionalObjects ? function (cmd, args, objs) {
+      return new Promise(function (resolve, reject) {
+        var id = ++seq; pending[id] = { resolve: resolve, reject: reject };
+        try { window.chrome.webview.postMessageWithAdditionalObjects(JSON.stringify({ id: id, cmd: cmd, args: args || {} }), objs); }
+        catch (e) { delete pending[id]; reject(e); }
+      });
+    } : null
   };
 })();
 

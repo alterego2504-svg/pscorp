@@ -497,19 +497,23 @@ var PageCart = {
         el('span', { class: 'st st-Menunggu up-st' }, Outbox.stateText(u)),
         el('button', { class: 'iconbtn danger', type: 'button', html: ic('trash', 'sm'), onclick: function () { Outbox.cancel(u.opId); } })));
     });
+    function addFiles(list) {
+      list.forEach(function (f) {
+        if (used + f.size > maxMB * 1048576) return toast(f.name + ': melebihi batas ' + maxMB + ' MB', 'err');
+        used += f.size;
+        Outbox.upload(f, { type: 'cart' }).then(function (id) {
+          docMap.push({ docId: id, keys: items.map(function (i) { return i.key; }) });
+          if (!direct) Cart.save(); else changed();
+          if (!navigator.onLine) toast(f.name + ' disimpan di perangkat — terunggah otomatis saat ada sinyal', 'ok');
+        }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); });
+      });
+    }
     docCard.append(dlist, el('button', { class: 'btn soft block mt', type: 'button', html: ic('upload', 'sm') + ' Unggah dokumen', onclick: function () {
-      pickFiles(true).then(function (list) {
-        list.forEach(function (f) {
-          if (used + f.size > maxMB * 1048576) return toast(f.name + ': melebihi batas ' + maxMB + ' MB', 'err');
-          used += f.size;
-          Outbox.upload(f, { type: 'cart' }).then(function (id) {
-            docMap.push({ docId: id, keys: items.map(function (i) { return i.key; }) });
-            if (!direct) Cart.save(); else changed();
-            if (!navigator.onLine) toast(f.name + ' disimpan di perangkat — terunggah otomatis saat ada sinyal', 'ok');
-          }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); });
-        });
-      }).catch(function (e) { toast(e.message, 'err'); });
+      pickFiles(true).then(addFiles).catch(function (e) { toast(e.message, 'err'); });
     } }));
+    dropZone(docCard, addFiles, { label: 'Lepas untuk menambah dokumen' });
+    // update-48: berkas yang dibagikan dari aplikasi lain untuk pengajuan baru
+    if (typeof Share !== 'undefined' && Share.forNew()) Share.consume(addFiles);
     colB.append(docCard);
     // tinjau
     var client = src.client = src.client || { name: '', address: '' };

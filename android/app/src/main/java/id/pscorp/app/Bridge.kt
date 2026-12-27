@@ -65,6 +65,11 @@ class Bridge(private val act: MainActivity) {
                     .addOnCanceledListener { reply(id, "") }
                     .addOnFailureListener { e -> fail(id, e.message ?: "Pemindai tidak tersedia") }
             }
+            "share.take" -> pool.execute { reply(id, ShareIn.take(act)) }
+            "compressImage" -> pool.execute {
+                try { reply(id, ShareIn.compress(act, args.getString("ref"), args.optInt("max", 1920), args.optInt("q", 80))) }
+                catch (e: Throwable) { fail(id, "Gagal memperkecil: " + (e.message ?: e.javaClass.simpleName)) }
+            }
             "reloadUi" -> { reply(id, true); act.runOnUiThread { act.reloadUi() } }
             "openExternal" -> act.runOnUiThread { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(args.optString("url")))) }; reply(id, true) }
             else -> fail(id, "Perintah tidak dikenal")

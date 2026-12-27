@@ -144,6 +144,7 @@ class MainActivity : AppCompatActivity() {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             askNotif.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        if (savedInstanceState == null) shareIn(intent)
         val go = intent?.getStringExtra("go")
         web.loadUrl(Ota.entryUrl(this) + (if (!go.isNullOrBlank()) "#/$go" else ""))
         checkOta()
@@ -168,8 +169,15 @@ class MainActivity : AppCompatActivity() {
         web.loadUrl(Ota.entryUrl(this) + (if (frag.isNotEmpty()) "#$frag" else ""))
     }
 
+    /** update-48: salin berkas yang dibagikan di latar belakang, lalu beri tahu web. */
+    private fun shareIn(i: Intent?) {
+        if (i == null || (i.action != Intent.ACTION_SEND && i.action != Intent.ACTION_SEND_MULTIPLE)) return
+        Thread { if (ShareIn.capture(this, i) > 0) runOnUiThread { if (::bridge.isInitialized) bridge.emit("share", "") } }.start()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        if (intent.action == Intent.ACTION_SEND || intent.action == Intent.ACTION_SEND_MULTIPLE) { shareIn(intent); return }
         val go = intent.getStringExtra("go")
         if (!go.isNullOrBlank()) bridge.emit("go", "\"link\":" + org.json.JSONObject.quote(go))
     }

@@ -139,6 +139,7 @@ function hSupportGet_(p, ctx) {
     logs: uRead_(o.supportId, 'LogProgres').filter(function (l) { return l.orderId === o.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); })
       .map(function (l) { return { at: l.at, byName: l.byName, action: l.action, stage: l.stage, note: l.note, photoId: l.photoId }; }),
     stages: SO_STAGES,
+    chatN: chatCount_('so', o.id),
     can: {
       assign: tr && adm && (o.status === SO.WAIT || o.status === SO.SCHED),
       cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),

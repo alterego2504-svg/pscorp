@@ -295,7 +295,7 @@ function hRequestGet_(p, ctx) {
   const u = ctx.user;
   const r = getVisibleRequest_(u, p.id);
   const d = detailOf_(r);
-  const docs = readAll_('Documents').filter(function (x) { return String(x.requestIds).split(',').indexOf(r.id) >= 0; })
+  const docs = readAll_('Documents').filter(function (x) { return x.kind !== 'chat' && String(x.requestIds).split(',').indexOf(r.id) >= 0; })
     .map(docOut_).sort(function (a, b) { return a.createdAt - b.createdAt; });
   const cycle = readAll_('Cycles').find(function (c) { return c.requestId === r.id; });
   const prevCycle = r.cycleOf ? findBy_('Cycles', 'id', r.cycleOf) : null;
@@ -310,6 +310,7 @@ function hRequestGet_(p, ctx) {
     docRequests: readAll_('DocRequests').filter(function (q) { return q.requestId === r.id; })
       .map(function (q) { return { id: q.id, name: q.name, note: q.note, status: q.status, createdAt: q.createdAt }; }),
     infos: infosFor_(u, r.id),
+    chatN: chatCount_('req', r.id),
     checklists: uRead_(r.ownerId, 'Checklist').filter(function (c) { return c.requestId === r.id; }).sort(function (a, b) { return b.version - a.version; })
       .map(function (c) { return { version: c.version, result: normResult_(c.result), checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, docxId: c.docxId || '', createdAt: c.createdAt }; }),
     cycle: cycle ? cycleOut_(cycle, r) : null,

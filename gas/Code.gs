@@ -35,6 +35,9 @@ function routes_() {
 
     'so.create': { roles: R_ALL, fn: hSupportCreate_ },
     'so.get': { roles: R_ALL, fn: hSupportGet_ },
+    'chat.list': { roles: R_ALL, fn: hChatList_ },
+    'chat.send': { roles: R_ALL, fn: hChatSend_ },
+    'chat.del': { roles: R_ALL, fn: hChatDelete_ },
     'so.people': { roles: R_ALL, fn: hSupportPeople_ },
     'trip.create': { roles: ['admin_us'], fn: hTripCreate_ },
     'trip.get': { roles: R_ALL, fn: hTripGet_ },
