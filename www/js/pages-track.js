@@ -199,7 +199,9 @@ function HPager(box, onChange) {
   var wide = function () { return getComputedStyle(box).overflowX === 'visible' || getComputedStyle(box).display === 'grid'; };
   var fit = function () {
     if (wide()) { box.style.height = ''; return; }
-    var p = panes()[cur]; if (p) box.style.height = p.offsetHeight + 'px';
+    var p = panes()[cur]; if (!p) return;
+    var cs = getComputedStyle(box), extra = cs.boxSizing === 'border-box' ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
+    box.style.height = (p.offsetHeight + extra) + 'px';
   };
   var go = function (i, smooth) {
     cur = Math.max(0, Math.min(panes().length - 1, i));
