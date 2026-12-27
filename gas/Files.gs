@@ -57,8 +57,8 @@ function hUploadStart_(p, ctx) {
   } else if (t.type === 'chat') {
     chatReady_();
     const ref = chatRef_(u, t.kind, t.refId);
-    if (ref.closed) throw err_('Diskusi sudah ditutup', 'VALIDATION');
-    if (size > 25 * 1048576) throw err_('Lampiran diskusi maksimal 25 MB', 'VALIDATION');
+    if (ref.closed) throw err_('Chat sudah ditutup', 'VALIDATION');
+    if (size > 25 * 1048576) throw err_('Lampiran chat maksimal 25 MB', 'VALIDATION');
     t.kind = ref.kind; t.refId = ref.id;
     folderId = unitInfo_(ref.ownerId).driveFolderId;
     t.ownerId = ref.ownerId;

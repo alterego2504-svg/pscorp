@@ -5,7 +5,7 @@
  */
 const CHAT_MAX = 2000;
 
-function chatReady_() { if (!moduleReady_()) throw err_('Diskusi belum tersedia: spreadsheet modul belum diatur oleh Superadmin.', 'MODULE_DB'); }
+function chatReady_() { if (!moduleReady_()) throw err_('Chat belum tersedia: spreadsheet modul belum diatur oleh Superadmin.', 'MODULE_DB'); }
 
 /** Sumber diskusi + siapa saja yang terlibat. Melempar galat bila tidak boleh melihat. */
 function chatRef_(u, kind, refId) {
@@ -23,7 +23,7 @@ function chatRef_(u, kind, refId) {
     return { kind: 'so', id: o.id, ownerId: o.supportId, title: (o.code || 'Pesanan') + ' · ' + (o.serviceName || ''), link: 'chat/so/' + o.id,
       notify: base, people: base, closed: o.status === SO.CANCEL };
   }
-  throw err_('Jenis diskusi tidak dikenal', 'VALIDATION');
+  throw err_('Jenis chat tidak dikenal', 'VALIDATION');
 }
 
 function chatRows_(kind, refId) {
@@ -63,7 +63,7 @@ function hChatList_(p, ctx) {
 function hChatSend_(p, ctx) {
   chatReady_();
   const u = ctx.user, ref = chatRef_(u, p.kind, p.refId);
-  if (ref.closed) throw err_('Diskusi sudah ditutup karena pengajuan/pesanan tidak aktif', 'VALIDATION');
+  if (ref.closed) throw err_('Chat sudah ditutup karena pengajuan/pesanan tidak aktif', 'VALIDATION');
   const id = /^c[a-z0-9]{6,40}$/.test(String(p.id || '')) ? String(p.id) : uid_('c');
   const text = String(p.text == null ? '' : p.text).replace(/\r/g, '').trim().slice(0, CHAT_MAX);
   const want = (Array.isArray(p.docIds) ? p.docIds : []).slice(0, 10).map(function (x) { return str_(x, 40); });
@@ -84,7 +84,7 @@ function hChatSend_(p, ctx) {
     const body = u.name.split(' ')[0] + ': ' + (text || ('mengirim ' + docIds.length + ' lampiran'));
     const others = ref.notify.concat(prev.map(function (x) { return x.userId; }))
       .filter(function (x, i, a) { return x && x !== u.id && mentions.indexOf(x) < 0 && a.indexOf(x) === i; });
-    notice = [[mentions, u.name + ' menyebut Anda', body + ' · ' + ref.title], [others, 'Diskusi baru · ' + ref.title, body]];
+    notice = [[mentions, u.name + ' menyebut Anda', body + ' · ' + ref.title], [others, 'Chat baru · ' + ref.title, body]];
     return chatOut_(m);
   });
   if (notice) notice.forEach(function (n) { if (n[0].length) notifyUsers_(n[0], n[1], n[2], ref.link); });

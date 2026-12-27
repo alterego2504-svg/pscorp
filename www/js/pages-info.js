@@ -10,6 +10,7 @@ function infoFileRow(f, pending) {
   return el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'ic', html: ic('file') }),
     el('div', { class: 'grow' }, el('div', { class: 't' }, f.name), el('div', { class: 's' }, fmtSize(f.size))),
     DocCache.has[f.id] ? el('span', { class: 'off-badge', title: 'Tersimpan di perangkat' }, 'offline') : null,
+    pending ? null : Wa.btn(f),
     pending ? el('span', { class: 'st st-Menunggu' }, 'mengunggah') :
     el('button', { class: 'iconbtn', type: 'button', title: 'Unduh', html: ic('download', 'sm'), onclick: function (e) { downloadDoc(f, e.currentTarget); } }));
 }

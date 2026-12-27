@@ -11,6 +11,13 @@ function unitLogo(c, cls) {
   return '<span class="' + (cls || '') + '" style="color:' + esc(c.color || '#14233a') + '">' + esc(c.code) + '</span>';
 }
 
+/** Tanda unit kecil (logo, atau kode berwarna bila belum ada logo). Dipakai di kartu Tracking, detail, daftar akun, rekap. */
+function unitMark(c, cls) {
+  if (!c) return '';
+  return '<span class="um' + (cls ? ' ' + cls : '') + (c.logo ? ' img' : '') + '" title="' + esc(c.name) + '"' + (c.logo ? '' : ' style="--uc:' + esc(c.color || '#5d6b7e') + '"') + '>' +
+    (c.logo ? '<img src="' + esc(c.logo) + '" alt="">' : esc(String(c.code || c.name || '?').slice(0, 4))) + '</span>';
+}
+
 function serviceCard(s, opts) {
   opts = opts || {};
   var c = comp(s.ownerId), fav = DB.favorites.indexOf(s.id) >= 0, cat = catName(s.categoryId);

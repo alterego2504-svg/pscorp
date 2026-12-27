@@ -89,6 +89,8 @@ var App = {
     $('#btnAvatar').innerHTML = avatarHtml(u.name, DB.photo);
     Remote.banner();
     $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';
+    var uc = comp(u.companyId), ul = $('#unitLogo');   // logo Unit Usaha di header akun pengaju
+    if (ul) { var showUl = !!(uc && uc.type === 'usaha' && uc.logo); ul.hidden = !showUl; ul.innerHTML = showUl ? '<img src="' + esc(uc.logo) + '" alt="' + esc(uc.name) + '" title="' + esc(uc.name) + '">' : ''; }
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
     App.badges();
   },
@@ -301,7 +303,7 @@ var UiUpdate = {
   };
   var tasks = [];
   if (Native.available) {
-    tasks.push(Native.call('info').then(function (i) { if (i && i.fcm) S.fcm = i.fcm; if (i && i.deviceId) { S.device = i.deviceId; LS.set('device', i.deviceId); } }).catch(function () {}));
+    tasks.push(Native.call('info').then(function (i) { if (i) LS.set('nativeCaps', i.caps || []); if (i && i.fcm) S.fcm = i.fcm; if (i && i.deviceId) { S.device = i.deviceId; LS.set('device', i.deviceId); } }).catch(function () {}));
     if (!S.token) tasks.push(Native.call('token.get').then(function (t) { if (t && t.token) { S.token = t.token; LS.set('token', t.token); } }).catch(function () {}));
   }
   Promise.all(tasks).then(go);

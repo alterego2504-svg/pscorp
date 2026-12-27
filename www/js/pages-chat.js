@@ -36,7 +36,7 @@ function chatPane(o, onBadge) {
   var key = o.kind + ':' + o.refId, me = (DB.me || {}).id;
   var list = el('div', { class: 'ch-list', role: 'log', 'aria-live': 'polite' });
   var atts = el('div', { class: 'ch-atts' });
-  var ta = el('textarea', { class: 'ch-in', rows: 1, placeholder: 'Tulis pesan', maxlength: 2000, 'aria-label': 'Pesan diskusi' });
+  var ta = el('textarea', { class: 'ch-in', rows: 1, placeholder: 'Tulis pesan', maxlength: 2000, 'aria-label': 'Pesan chat' });
   var men = el('div', { class: 'ch-men', hidden: true, role: 'listbox' });
   var draft = ChatDraft[key] || (ChatDraft[key] = { text: '', pend: [], mentioned: {}, focus: false });
   var pend = draft.pend, mentioned = draft.mentioned, loaded = false, loading = false, state = ChatCache[key] || null;
@@ -44,7 +44,7 @@ function chatPane(o, onBadge) {
   var sendBtn = el('button', { class: 'ch-send', type: 'button', 'aria-label': 'Kirim', html: ic('send') });
   var attBtn = el('button', { class: 'ch-attb', type: 'button', 'aria-label': 'Lampirkan berkas', html: ic('clip') });
   var comp = el('div', { class: 'ch-comp' }, attBtn, ta, sendBtn);
-  var closedNote = el('div', { class: 'ch-closed', hidden: true }, 'Diskusi ditutup karena pengajuan/pesanan tidak aktif.');
+  var closedNote = el('div', { class: 'ch-closed', hidden: true }, 'Chat ditutup karena pengajuan/pesanan tidak aktif.');
   var card = el('section', { class: 'dt-card ch-card' }, list, atts, men, closedNote, comp);
 
   function people() { return (state && state.people) || []; }
@@ -52,8 +52,8 @@ function chatPane(o, onBadge) {
   function draw() {
     list.innerHTML = '';
     var msgs = (state && state.msgs) || [];
-    if (!loaded && !state) { list.append(el('div', { class: 'ch-empty' }, loading ? 'Memuat diskusi…' : '')); return; }
-    if (!msgs.length) list.append(el('div', { class: 'ch-empty' }, 'Belum ada diskusi.'));
+    if (!loaded && !state) { list.append(el('div', { class: 'ch-empty' }, loading ? 'Memuat chat…' : '')); return; }
+    if (!msgs.length) list.append(el('div', { class: 'ch-empty' }, 'Belum ada chat.'));
     var lastDay = '';
     msgs.forEach(function (m) {
       var day = chDay(m.createdAt);
@@ -62,7 +62,9 @@ function chatPane(o, onBadge) {
       var files = (m.docIds || []).map(function (id) {
         var d = docOf(id) || (m._files || []).find(function (f) { return f.id === id; });
         if (!d) return null;
-        return el('button', { class: 'ch-file', type: 'button', onclick: function (e) { if (d.fileId || d.mime) downloadDoc(d, e.currentTarget); } }, icEl('file', 'sm'), el('span', null, d.name), d.size ? el('small', null, fmtSize(d.size)) : null);
+        var fb = el('button', { class: 'ch-file', type: 'button', onclick: function (e) { if (d.fileId || d.mime) downloadDoc(d, e.currentTarget); } }, icEl('file', 'sm'), el('span', null, d.name), d.size ? el('small', null, fmtSize(d.size)) : null);
+        var wa = !m.pending && d.id && !/^lu/.test(d.id) ? Wa.btn(d, 'ch-wa') : null;
+        return wa ? el('div', { class: 'ch-frow' }, fb, wa) : fb;
       }).filter(Boolean);
       var bub = el('div', { class: 'ch-bub' + (m.deleted ? ' del' : ''), html: m.deleted ? '<i>Pesan dihapus</i>' : chText(m, people()) });
       if (mine && !m.deleted && !m.pending) bub.addEventListener('click', function (e) {
@@ -98,7 +100,7 @@ function chatPane(o, onBadge) {
       draw(); badge();
     }).catch(function (e) {
       loading = false;
-      if (!state) { list.innerHTML = ''; list.append(el('div', { class: 'ch-empty' }, e.network ? 'Diskusi butuh koneksi internet.' : e.message)); }
+      if (!state) { list.innerHTML = ''; list.append(el('div', { class: 'ch-empty' }, e.network ? 'Chat butuh koneksi internet.' : e.message)); }
     });
   }
   /* ---------- lampiran ---------- */
@@ -113,16 +115,16 @@ function chatPane(o, onBadge) {
   function addFiles(l) {
     if (state && state.closed) return;
     l.forEach(function (f) {
-      if (f.size > 25 * 1048576) return toast(f.name + ': lampiran diskusi maksimal 25 MB', 'err');
+      if (f.size > 25 * 1048576) return toast(f.name + ': lampiran chat maksimal 25 MB', 'err');
       if (pend.length >= 10) return toast('Maksimal 10 lampiran per pesan', 'err');
       var a = { name: f.name, size: f.size, mime: f.mime, id: null };
       pend.push(a); drawAtts();
-      Outbox.upload(f, { type: 'chat', kind: o.kind, refId: o.refId }, 'Lampiran diskusi ' + f.name).then(function (id) { a.id = id; }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); pend = draft.pend = pend.filter(function (x) { return x !== a; }); drawAtts(); });
+      Outbox.upload(f, { type: 'chat', kind: o.kind, refId: o.refId }, 'Lampiran chat ' + f.name).then(function (id) { a.id = id; }).catch(function (e) { toast(f.name + ': ' + e.message, 'err'); pend = draft.pend = pend.filter(function (x) { return x !== a; }); drawAtts(); });
     });
     ta.focus();
   }
   attBtn.onclick = function () { pickFiles(true).then(addFiles).catch(function (e) { toast(e.message, 'err'); }); };
-  dropZone(card, addFiles, { label: 'Lepas untuk melampirkan ke diskusi', focus: true });
+  dropZone(card, addFiles, { label: 'Lepas untuk melampirkan ke chat', focus: true });
   /* ---------- sebut (@) ---------- */
   var menQ = null, menSel = 0, menList = [];
   function caretToken() { var v = ta.value.slice(0, ta.selectionStart || 0), m = v.match(/(^|\s)@([^\s@]{0,30})$/); return m ? { q: m[2], at: v.length - m[2].length - 1 } : null; }
@@ -135,7 +137,7 @@ function chatPane(o, onBadge) {
     if (!menList.length) { men.hidden = true; return; }
     menQ = t; menSel = Math.min(menSel, menList.length - 1);
     men.innerHTML = '';
-    men.append(el('div', { class: 'ch-menh' }, 'Sebut di diskusi ini'));
+    men.append(el('div', { class: 'ch-menh' }, 'Sebut di chat ini'));
     menList.forEach(function (p, i) {
       men.append(el('button', { type: 'button', class: 'ch-mi' + (i === menSel ? ' on' : ''), role: 'option', onmousedown: function (e) { e.preventDefault(); pickMen(p); } },
         chAv(p.name), el('div', null, el('b', null, p.name), el('small', null, p.roleLabel + (p.unit ? ' · ' + p.unit : '')))));
@@ -175,7 +177,7 @@ function chatPane(o, onBadge) {
     if (!state) state = ChatCache[key] = { msgs: [], docs: [], people: [], closed: false, at: 0 };
     state.msgs.push(m);
     ta.value = ''; grow(); pend = draft.pend = []; mentioned = draft.mentioned = {}; draft.text = ''; drawAtts(); draw();
-    Outbox.push('chat.send', { kind: o.kind, refId: o.refId, id: id, text: text, mentions: ids, docIds: m.docIds }, 'Pesan diskusi').then(function (res) {
+    Outbox.push('chat.send', { kind: o.kind, refId: o.refId, id: id, text: text, mentions: ids, docIds: m.docIds }, 'Pesan chat').then(function (res) {
       var i = state.msgs.indexOf(m); if (i >= 0) state.msgs[i] = res;
       chSeen(key, state.msgs.length);
       refreshDocs(res); draw();
@@ -297,7 +299,7 @@ var PageShare = {
         asBox.innerHTML = '';
         var r = st.pick && DB.requests[st.pick]; if (!r) { asBox.hidden = true; return; }
         asBox.hidden = false;
-        var opts = (shReqSide(r) ? [['susulan', 'Dokumen susulan']] : []).concat([['chat', 'Lampiran diskusi']]);
+        var opts = (shReqSide(r) ? [['susulan', 'Dokumen susulan']] : []).concat([['chat', 'Lampiran chat']]);
         asBox.append(el('div', { class: 'lbl' }, 'Masuk sebagai'), el('div', { class: 'chips' }, opts.map(function (x) {
           return el('button', { type: 'button', class: 'chip' + (st.as === x[0] ? ' on' : ''), onclick: function () { st.as = x[0]; drawAs(); } }, x[1]);
         })));
@@ -312,12 +314,12 @@ var PageShare = {
         }
         busy(go, true);
         var ids = [], chain = Promise.resolve();
-        list.forEach(function (f) { chain = chain.then(function () { return Outbox.upload(f, { type: 'chat', kind: 'req', refId: r.id }, 'Lampiran diskusi ' + f.name).then(function (id) { ids.push(id); }); }); });
+        list.forEach(function (f) { chain = chain.then(function () { return Outbox.upload(f, { type: 'chat', kind: 'req', refId: r.id }, 'Lampiran chat ' + f.name).then(function (id) { ids.push(id); }); }); });
         chain.then(function () {
           var id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
-          Outbox.push('chat.send', { kind: 'req', refId: r.id, id: id, text: '', mentions: [], docIds: ids }, 'Lampiran diskusi').catch(function (e) { toast(e.message, 'err'); });
+          Outbox.push('chat.send', { kind: 'req', refId: r.id, id: id, text: '', mentions: [], docIds: ids }, 'Lampiran chat').catch(function (e) { toast(e.message, 'err'); });
           delete ChatCache['req:' + r.id];
-          Share.set([]); toast(ids.length + ' berkas dikirim ke diskusi', 'ok');
+          Share.set([]); toast(ids.length + ' berkas dikirim ke chat', 'ok');
           Router.go('chat/req/' + r.id);
         }).catch(function (e) { busy(go, false); toast(e.message, 'err'); });
       };

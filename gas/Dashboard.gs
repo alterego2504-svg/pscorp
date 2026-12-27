@@ -157,6 +157,15 @@ function rekap_(p, u) {
   });
   out.perService = Object.keys(svc).map(function (k) { const x = svc[k]; return { name: x.name, total: x.total, done: x.done, cancel: x.cancel, work: uk ? avg_(x.work) : null }; })
     .sort(function (a, b) { return b.total - a.total; });
+  // per unit pengaju (logo ditampilkan di aplikasi)
+  const uni = {};
+  rows.forEach(function (r) {
+    const k = r.companyId || '-';
+    const x = uni[k] = uni[k] || { id: k, total: 0, done: 0, cancel: 0 };
+    x.total++; if (isDone_(r)) x.done++; if (isCancel_(r)) x.cancel++;
+  });
+  out.perUnit = Object.keys(uni).map(function (k) { const c = k !== '-' ? findBy_('Companies', 'id', k) : null; return Object.assign(uni[k], { name: c ? c.name : '-' }); })
+    .sort(function (a, b) { return b.total - a.total; });
   // per orang: aksi pada periode (berdasarkan waktu aksi), di pengajuan yang terlihat
   const ids = {};
   vis.forEach(function (r) { ids[r.id] = 1; });

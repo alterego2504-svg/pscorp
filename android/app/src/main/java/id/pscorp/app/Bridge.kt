@@ -34,7 +34,7 @@ class Bridge(private val act: MainActivity) {
         val args = m.optJSONObject("args") ?: JSONObject()
         when (m.optString("cmd")) {
             "info" -> reply(id, JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME)
-                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)))
+                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile")))
             "token.get" -> reply(id, JSONObject().put("token", Prefs.token(act) ?: JSONObject.NULL))
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }
             "token.clear" -> { Prefs.setToken(act, null); reply(id, true) }
@@ -54,6 +54,7 @@ class Bridge(private val act: MainActivity) {
             "queue.results" -> pool.execute { reply(id, NativeQueue.results(act)) }
             "queue.ack" -> pool.execute { NativeQueue.ack(act, args.optJSONArray("ids") ?: JSONArray()); reply(id, true) }
             "saveFile" -> pool.execute { saveFile(id, args) }
+            "shareFile" -> pool.execute { shareFile(id, args) }
             "exit" -> act.runOnUiThread { reply(id, true); act.finish() }
             "haptic" -> act.runOnUiThread { act.web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); reply(id, true) }
             // Pindai QR (label inventaris) memakai Google Code Scanner: tanpa izin kamera, UI dari Google Play Services
@@ -103,6 +104,39 @@ class Bridge(private val act: MainActivity) {
                 a.optInt("chunk", 4 * 1024 * 1024), a.optString("mime", "application/octet-stream"), a.optBoolean("resume")) { p -> progress(id, p) }
             reply(id, JSONObject().put("fileId", fileId))
         } catch (e: Exception) { fail(id, "Unggah gagal: " + (e.message ?: e.javaClass.simpleName)) }
+    }
+
+    /** update-49: bagikan berkas ke WhatsApp. Satu WhatsApp terpasang → langsung terbuka; dua (biasa & Business) → Android menanyakan;
+     *  tidak ada → lembar Bagikan umum. Pengguna memilih kontak/grup di layar WhatsApp sendiri. */
+    private fun shareFile(id: Int, a: JSONObject) {
+        try {
+            val name = a.optString("name", "dokumen").replace(Regex("[\\\\/:*?\"<>|]"), "_").take(120).ifBlank { "dokumen" }
+            val mime = a.optString("mime", "application/octet-stream").ifBlank { "application/octet-stream" }
+            val parts = a.getJSONArray("parts")
+            val dir = File(act.cacheDir, "share-out").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 86_400_000L) it.deleteRecursively() }
+            val sub = File(dir, System.currentTimeMillis().toString(36)).apply { mkdirs() }
+            val f = File(sub, name)
+            FileOutputStream(f).use { os -> for (i in 0 until parts.length()) os.write(Base64.decode(parts.getString(i), Base64.DEFAULT)) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(act, act.packageName + ".files", f)
+            val pkgs = listOf("com.whatsapp", "com.whatsapp.w4b").filter { p ->
+                try { act.packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false }
+            }
+            val base = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
+                .setClipData(android.content.ClipData.newRawUri(name, uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            pkgs.forEach { p -> act.grantUriPermission(p, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+            act.runOnUiThread {
+                try {
+                    when (pkgs.size) {
+                        1 -> act.startActivity(Intent(base).setPackage(pkgs[0]))
+                        2 -> act.startActivity(Intent.createChooser(Intent(base).setPackage(pkgs[0]), "Bagikan ke WhatsApp")
+                            .putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(Intent(base).setPackage(pkgs[1]))).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                        else -> act.startActivity(Intent.createChooser(base, "Bagikan").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+                    }
+                    reply(id, JSONObject().put("app", if (pkgs.isEmpty()) "chooser" else "whatsapp"))
+                } catch (e: Exception) { fail(id, "Tidak bisa membuka WhatsApp: " + (e.message ?: "")) }
+            }
+        } catch (e: Throwable) { fail(id, "Gagal menyiapkan berkas: " + (e.message ?: e.javaClass.simpleName)) }
     }
 
     private fun saveFile(id: Int, a: JSONObject) {

@@ -3,6 +3,7 @@
 var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Unit Usaha', 'usaha'],
   ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support']];
 var CTYPES = [['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
+var COMPANY_LABEL = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support' };
 var COLORS = ['blue', 'purple', 'green', 'orange', 'red', 'teal', 'slate', 'maroon', 'indigo', 'gold'];
 
 /* ================= Daftar layanan (builder) ================= */
@@ -439,14 +440,40 @@ var PageOrg = {
       if (st.tab === 'users') {
         var q = st.q.toLowerCase();
         var list = st.users.filter(function (u) { return !q || (u.name + ' ' + u.username + ' ' + u.roleLabel + ' ' + u.companyName).toLowerCase().indexOf(q) >= 0; });
-        bodyEl.innerHTML = '<div class="card"><div class="search mb">' + ic('search') + '<input id="uq" type="search" placeholder="Cari nama atau username" value="' + esc(st.q) + '"></div><div class="list">' +
-          list.map(function (u) {
-            return '<div class="li" data-u="' + u.id + '"><div class="ic">' + ic('user') + '</div><div class="grow"><div class="t">' + esc(u.name) + (u.status !== 'active' ? ' <span class="st st-Dibatalkan">nonaktif</span>' : '') + '</div>' +
-              '<div class="s">' + esc(u.roleLabel) + (u.subRole ? ' · ' + esc(u.subRole) : '') + (u.companyName ? ' · ' + esc(u.companyName) : '') + ' · @' + esc(u.username) + (u.sessions ? ' · ' + u.sessions + ' sesi' : '') + '</div></div>' + ic('right', 'sm') + '</div>';
-          }).join('') + '</div></div>';
+        // Dikelompokkan per unit: Unit Usaha (induk lalu cabangnya) → Unit Kerja → Unit Support → Tanpa unit
+        var comps = st.comps || [], order = [];
+        CTYPES.forEach(function (t) {
+          var ofType = comps.filter(function (c) { return c.type === t[0]; }).sort(function (a, b) { return a.name.localeCompare(b.name); });
+          var ids = ofType.map(function (c) { return c.id; });
+          var put = function (c) { order.push(c); ofType.filter(function (x) { return x.parentId === c.id; }).forEach(put); };
+          ofType.filter(function (c) { return !c.parentId || ids.indexOf(c.parentId) < 0; }).forEach(put);
+        });
+        var rank = function (r) { return r === 'superadmin' ? 0 : /^dir_/.test(r) ? 1 : /^admin_/.test(r) ? 2 : /^marketing/.test(r) ? 3 : 4; };
+        var byRole = function (a, b) { return rank(a.role) - rank(b.role) || a.name.localeCompare(b.name); };
+        var known = {}; order.forEach(function (c) { known[c.id] = 1; });
+        var groups = order.map(function (c) { return { id: c.id, c: c, users: list.filter(function (u) { return u.companyId === c.id; }).sort(byRole) }; })
+          .concat([{ id: '_', c: null, users: list.filter(function (u) { return !known[u.companyId]; }).sort(byRole) }])
+          .filter(function (g) { return g.users.length; });
+        st.fold = st.fold || {};
+        var row = function (u) {
+          return '<div class="li" data-u="' + u.id + '"><div class="ic">' + ic('user') + '</div><div class="grow"><div class="t">' + esc(u.name) + (u.status !== 'active' ? ' <span class="st st-Dibatalkan">nonaktif</span>' : '') + '</div>' +
+            '<div class="s">' + esc(u.roleLabel) + (u.subRole ? ' · ' + esc(u.subRole) : '') + ' · @' + esc(u.username) + (u.sessions ? ' · ' + u.sessions + ' sesi' : '') + '</div></div>' + ic('right', 'sm') + '</div>';
+        };
+        bodyEl.innerHTML = '<div class="card ak-search"><div class="search">' + ic('search') + '<input id="uq" type="search" placeholder="Cari nama atau username" value="' + esc(st.q) + '"></div></div>' +
+          (groups.length ? groups.map(function (g) {
+            var open = q || !st.fold[g.id], c = g.c;
+            return '<section class="card ak-grp' + (open ? ' open' : '') + '"><button type="button" class="ak-h" data-g="' + g.id + '" aria-expanded="' + !!open + '">' +
+              (c ? unitMark(c, 'ak-um') : '<span class="um ak-um" style="--uc:#5d6b7e">' + ic('user', 'sm') + '</span>') +
+              '<span class="grow"><b>' + esc(c ? c.name : 'Tanpa unit') + '</b><small>' + esc(c ? (c.parentId && comp(c.parentId) ? 'Cabang ' + comp(c.parentId).name : COMPANY_LABEL[c.type] || '') : 'Superadmin') + '</small></span>' +
+              '<span class="ak-n">' + g.users.length + '</span>' + ic('down', 'sm') + '</button>' +
+              (open ? '<div class="list">' + g.users.map(row).join('') + '</div>' : '') + '</section>';
+          }).join('') : '<div class="card"><p class="muted">Tidak ada akun yang cocok.</p></div>');
         var uq = $('#uq', bodyEl);
         uq.oninput = function () { st.q = uq.value; paint(); var x = $('#uq', bodyEl); x.focus(); x.setSelectionRange(x.value.length, x.value.length); };
-        bodyEl.onclick = function (e) { var t = e.target.closest('[data-u]'); if (t) editUser(st.users.find(function (u) { return u.id === t.dataset.u; })); };
+        bodyEl.onclick = function (e) {
+          var h = e.target.closest('[data-g]'); if (h) { if (!q) { st.fold[h.dataset.g] = !st.fold[h.dataset.g]; paint(); } return; }
+          var t = e.target.closest('[data-u]'); if (t) editUser(st.users.find(function (u) { return u.id === t.dataset.u; }));
+        };
       } else {
         bodyEl.innerHTML = CTYPES.map(function (t) {
           var list = st.comps.filter(function (c) { return c.type === t[0]; });

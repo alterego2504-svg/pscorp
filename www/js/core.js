@@ -56,6 +56,7 @@ function toast(msg, type) {
   var t = el('div', { class: 'tst ' + (type || '') }, msg);
   $('#toast').append(t);
   setTimeout(function () { t.remove(); }, type === 'err' ? 4800 : 2600);
+  return t;
 }
 function modal(opt) {
   var box = el('div', { class: 'modal' + (opt.mini ? ' mini' : '') }, opt.title ? el('h3', null, opt.title) : null);

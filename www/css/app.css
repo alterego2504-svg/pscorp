@@ -1290,3 +1290,36 @@ button.db-done{cursor:pointer}
 .share-bar{position:fixed;left:12px;right:12px;bottom:calc(env(safe-area-inset-bottom) + 76px);z-index:60;background:#14233a;color:#fff;border-radius:16px;padding:10px 12px 10px 14px;display:flex;align-items:center;gap:10px;box-shadow:0 8px 24px rgba(20,35,58,.35);font-size:13px;font-weight:700;max-width:520px;margin:0 auto}
 .share-bar .i{fill:#fff}.share-bar span{flex:1}
 .share-bar button{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:10px;padding:7px 12px;font:inherit;font-weight:700;cursor:pointer}
+
+/* ===== update-49: logo unit, daftar akun per unit, animasi ===== */
+.um{flex:none;display:inline-grid;place-items:center;width:34px;height:34px;border-radius:10px;overflow:hidden;font-size:10px;font-weight:800;letter-spacing:.02em;line-height:1;
+  color:var(--uc,#5d6b7e);background:color-mix(in srgb,var(--uc,#5d6b7e) 12%,#fff);border:1px solid color-mix(in srgb,var(--uc,#5d6b7e) 22%,#fff)}
+.um.img{background:#fff;border:1px solid var(--line2);padding:3px}
+.um img{width:100%;height:100%;object-fit:contain;display:block}
+.tk-um{width:38px;height:38px;border-radius:11px}
+.kv-unit{display:inline-flex;align-items:center;gap:8px;min-width:0;vertical-align:middle}
+.kv-unit .um{width:26px;height:26px;border-radius:8px;font-size:8.5px;padding:2px}
+.kv-unit .um:not(.img){padding:0}
+.kv-unit>span:last-child{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.ulg{flex:none;display:grid;place-items:center;width:40px;height:40px;margin-left:10px;border-radius:12px;border:1px solid var(--line2);background:#fff;padding:3px;overflow:hidden}
+.ulg[hidden]{display:none}
+.ulg img{width:100%;height:100%;object-fit:contain;display:block}
+.ak-search{padding:12px;margin-bottom:12px}
+.ak-grp{padding:0;margin-bottom:12px;overflow:hidden}
+.ak-h{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;background:none;border:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.ak-h .grow{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.ak-h b{font-size:14.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ak-h small{color:var(--muted);font-size:11.5px}
+.ak-um{width:40px;height:40px;border-radius:12px;font-size:11px}
+.ak-n{min-width:26px;height:24px;padding:0 8px;border-radius:999px;background:var(--line2);color:var(--ink2,#3d4a5c);font-size:12px;font-weight:800;display:inline-grid;place-items:center}
+.ak-h>svg:last-child{transition:transform .2s;transform:rotate(-90deg)}
+.ak-grp.open .ak-h>svg:last-child{transform:none}
+.ak-grp .list{border-top:1px solid var(--line2);padding:0 14px}
+.ak-grp .list .li:last-child{border-bottom:0}
+.mv{transition:width .65s cubic-bezier(.2,.8,.2,1),stroke-dasharray .7s cubic-bezier(.2,.8,.2,1),stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)!important}
+@media (prefers-reduced-motion:reduce){.mv{transition:none!important}}
+.wa-btn{color:#1a9c4b}
+.wa-btn:hover{background:#eaf7ef}
+.ch-frow{display:flex;gap:6px;align-items:center;width:100%;min-width:0}
+.ch-frow .ch-file{flex:1;width:auto;min-width:0}
+.ch-wa{flex:none;width:36px;height:36px}

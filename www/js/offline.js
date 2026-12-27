@@ -333,11 +333,10 @@ var DocCache = {
 };
 DocCache.list().then(function (l) { l.forEach(function (x) { DocCache.has[x.key] = 1; }); });
 
-/** Unduh dokumen: pakai salinan di perangkat bila ada (bisa tanpa sinyal), bila tidak ambil dari server lalu simpan. */
-function downloadDoc(doc, btn) {
-  busy(btn, true);
+/** Ambil isi dokumen: salinan di perangkat bila ada (bisa tanpa sinyal), bila tidak dari server lalu disimpan. */
+function fetchDoc(doc, btn) {
   return DocCache.get(doc.id).then(function (hit) {
-    if (hit && hit.parts) { hit.at = Date.now(); IDB.put('docs', doc.id, hit); return saveB64Parts(hit.parts, hit.name || doc.name, hit.mime || doc.mime); }
+    if (hit && hit.parts) { hit.at = Date.now(); IDB.put('docs', doc.id, hit); return { parts: hit.parts, name: hit.name || doc.name, mime: hit.mime || doc.mime }; }
     var parts = [], name = doc.name, mime = doc.mime, size = 0;
     var step = function (off) {
       return API.call('file.read', { docId: doc.id, offset: off }).then(function (r) {
@@ -347,10 +346,50 @@ function downloadDoc(doc, btn) {
     };
     return step(0).then(function () {
       DocCache.put(doc.id, { name: name, mime: mime, size: size, parts: parts }); DocCache.has[doc.id] = 1;
-      return saveB64Parts(parts, name, mime);
+      return { parts: parts, name: name, mime: mime };
     }, function (e) {
-      if (e.network) throw new Error('Dokumen ini belum pernah dibuka di perangkat ini, jadi butuh sinyal untuk mengunduhnya.');
+      if (e.network) throw new Error('Dokumen ini belum pernah dibuka di perangkat ini, jadi butuh sinyal untuk mengambilnya.');
       throw e;
     });
-  }).catch(function (e) { toast(e.message, 'err'); }).finally(function () { busy(btn, false); });
+  });
 }
+/** Unduh dokumen ke perangkat. */
+function downloadDoc(doc, btn) {
+  busy(btn, true);
+  return fetchDoc(doc, btn).then(function (f) { return saveB64Parts(f.parts, f.name, f.mime); })
+    .catch(function (e) { toast(e.message, 'err'); }).finally(function () { busy(btn, false); });
+}
+
+/* ================= update-49: bagikan berkas ke WhatsApp ================= */
+var Wa = {
+  /** APK yang mendukung (v1.4.2+), atau browser HP yang bisa membagikan berkas. EXE & laptop: tidak tampil. */
+  can: function () {
+    if (Native.kind === 'android') return (LS.get('nativeCaps', []) || []).indexOf('shareFile') >= 0;
+    if (Native.kind) return false;
+    var phone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) && navigator.maxTouchPoints > 0;
+    try { return phone && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.pdf', { type: 'application/pdf' })] }); } catch (e) { return false; }
+  },
+  share: function (doc, btn) {
+    if (Wa._busy) return; Wa._busy = true;
+    var t = toast('Menyiapkan berkas untuk WhatsApp…');
+    busy(btn, true);
+    return fetchDoc(doc, btn).then(function (f) {
+      if (Native.kind === 'android') return Native.call('shareFile', { name: f.name, mime: f.mime, parts: f.parts });
+      var bytes = f.parts.map(function (b) { var s = atob(b), a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a; });
+      var file = new File(bytes, f.name, { type: f.mime || 'application/octet-stream' });
+      return navigator.share({ files: [file] }).catch(function (e) {
+        if (e && e.name === 'AbortError') return;
+        if (e && e.name === 'NotAllowedError') return toast('Berkas sudah siap. Ketuk lagi tombol WhatsApp.', 'ok');   // jeda unduh terlalu lama untuk browser
+        throw e;
+      });
+    }).catch(function (e) { toast(e.message || 'Gagal membagikan', 'err'); })
+      .finally(function () { Wa._busy = false; busy(btn, false); if (t && t.remove) t.remove(); });
+  },
+  /** Tombol ikon WhatsApp (kosong bila tidak didukung). */
+  btn: function (doc, cls) {
+    if (!Wa.can()) return null;
+    return el('button', { class: 'iconbtn wa-btn' + (cls ? ' ' + cls : ''), type: 'button', title: 'Bagikan ke WhatsApp', 'aria-label': 'Bagikan ' + (doc.name || 'berkas') + ' ke WhatsApp',
+      html: ic('whatsapp', 'sm'), onclick: function (e) { e.stopPropagation(); Wa.share(doc, e.currentTarget); } });
+  }
+};
+

@@ -64,10 +64,12 @@ function reqCardAct(r) {
     return { key: 'upload', label: 'Lengkapi', why: 'Berkas perlu dilengkapi', urgent: true };
   return null;
 }
+/** Logo unit pengaju di kartu, bila bukan unit akun sendiri. */
+function tkMark(cid) { return cid && DB.me && cid !== DB.me.companyId ? unitMark(comp(cid), 'tk-um') : ''; }
 function reqCardHtml(r, a) {
   var c = comp(r.ownerId) || {};
   return '<div class="tk-card' + (a && a.urgent ? ' urgent' : '') + (r.pending ? ' pending' : '') + '" data-go="req/' + esc(r.id) + '">' +
-    '<div class="tk-top"><div class="grow"><div class="tk-t">' + esc(r.clientName) + '</div><div class="tk-s">' + esc(r.serviceName) + (c.code ? ' · ' + esc(c.code) : '') + '</div></div>' +
+    '<div class="tk-top">' + tkMark(r.companyId) + '<div class="grow"><div class="tk-t">' + esc(r.clientName) + '</div><div class="tk-s">' + esc(r.serviceName) + (c.code ? ' · ' + esc(c.code) : '') + '</div></div>' +
     '<div class="tk-bd">' + reqBadge(r) + '</div></div>' + stepsHtml(reqSteps(r)) +
     (a && a.urgent ? '<div class="tk-row"><span class="tk-why">' + esc(a.why) + '</span><button class="btn primary sm" type="button" data-do="' + a.key + '">' + esc(a.label) + '</button></div>' : '') +
     '<div class="tk-row"><span class="tk-meta">' + esc(r.code) + ' · ' + esc(r.createdByName || '') + ' · ' + fmtDate(r.updatedAt || r.createdAt) + '</span>' +
@@ -77,7 +79,7 @@ function soCardHtml(o) {
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length;
   var sub = esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
   return '<div class="tk-card' + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '">' +
-    '<div class="tk-top"><div class="grow"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div><div class="tk-s">' + sub + '</div></div>' +
+    '<div class="tk-top">' + tkMark(o.requesterCompanyId) + '<div class="grow"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div><div class="tk-s">' + sub + '</div></div>' +
     '<div class="tk-bd">' + stChip(o.status) + '</div></div>' +
     (stops.length && o.status === 'Berjalan' ? '<div class="tk-dots">' + stops.map(function (x) { return '<i class="' + (x.doneAt ? 'on' : '') + '"></i>'; }).join('<b></b>') + '<span>' + done + '/' + stops.length + ' titik</span></div>' : stepsHtml(soSteps(o))) +
     '<div class="tk-row"><span class="tk-meta">' + esc(o.code) + ' · ' + esc(o.assigneeName || 'Belum ditugaskan') + (o.schedDate ? ' · ' + fmtIso(o.schedDate) + ' ' + esc(o.schedTime || '') : '') + '</span></div></div>';
@@ -265,7 +267,7 @@ function dtFrame(v, o) {
   if (order.length > 1) {
     tabs = el('div', { class: 'dt-tabs', role: 'tablist', 'aria-label': 'Halaman detail' },
       el('button', { type: 'button', role: 'tab', 'data-p': 'info', 'aria-selected': 'true', onclick: function () { show('info'); } }, 'Detail'));
-    if (chat) { chatN = el('span', { class: 'dt-n dt-nc', hidden: true }); tabs.append(el('button', { type: 'button', role: 'tab', 'data-p': 'chat', 'aria-selected': 'false', onclick: function () { show('chat'); } }, 'Diskusi ', chatN)); }
+    if (chat) { chatN = el('span', { class: 'dt-n dt-nc', hidden: true }); tabs.append(el('button', { type: 'button', role: 'tab', 'data-p': 'chat', 'aria-selected': 'false', onclick: function () { show('chat'); } }, 'Chat ', chatN)); }
     if (acts.length) tabs.append(el('button', { type: 'button', role: 'tab', 'data-p': 'act', 'aria-selected': 'false', onclick: function () { show('act'); } }, 'Tindakan ', el('span', { class: 'dt-n' }, String(acts.length))));
   }
   var menuBtn = menu.length ? el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Lainnya', html: ic('more'), onclick: function () {
@@ -310,6 +312,11 @@ function dtFrame(v, o) {
 }
 function dtCard(title, right) {
   return el('section', { class: 'dt-card' }, el('div', { class: 'dt-h' }, el('h2', null, title), right != null ? el('span', null, right) : null));
+}
+/** Nilai "Unit pengaju/pemesan" di detail: logo + nama. */
+function kvUnit(cid, name) {
+  var c = comp(cid); name = name || (c || {}).name || '';
+  return c && name ? el('span', { class: 'kv-unit', html: unitMark(c) + '<span>' + esc(name) + '</span>' }) : name;
 }
 function dtKv(pairs) {
   return el('div', { class: 'dt-kv' }, pairs.filter(Boolean).map(function (p) {
@@ -529,7 +536,7 @@ var PageRequest = {
 
     /* Informasi pengajuan */
     var inf = dtCard('Informasi pengajuan');
-    inf.append(dtKv([['Pengaju', d.createdByName], ['Unit pengaju', d.companyName || (comp(d.companyId) || {}).name || ''], ['Jenis proses', d.jenis || '-'], ['Diajukan', fmtDate(d.createdAt)],
+    inf.append(dtKv([['Pengaju', d.createdByName], ['Unit pengaju', kvUnit(d.companyId, d.companyName)], ['Jenis proses', d.jenis || '-'], ['Diajukan', fmtDate(d.createdAt)],
       d.summary ? ['Ringkasan', d.summary, true] : null]));
     col.append(inf);
     var fc = finCard('req', d); if (fc) col.append(fc);
@@ -550,7 +557,8 @@ var PageRequest = {
       var dl = function (id, ext, mime) { return el('button', { class: 'btn sm soft', type: 'button', onclick: function (e) { downloadDoc({ id: id, name: x.letterNo.replace(/\//g, '-') + '.' + ext, mime: mime }, e.currentTarget); } }, ext === 'pdf' ? 'PDF' : 'Word'); };
       ckl.append(el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('file', 'sm') }),
         el('div', { class: 'grow' }, el('b', null, 'Surat Checklist v' + x.version), el('small', null, x.letterNo + ' · ' + x.checkerName + ' · ' + (CK_RES[x.result] || x.result))),
-        el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, dl(x.docId, 'pdf', 'application/pdf'), x.docxId ? dl(x.docxId, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') : null)));
+        el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, dl(x.docId, 'pdf', 'application/pdf'), x.docxId ? dl(x.docxId, 'docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document') : null,
+          Wa.btn({ id: x.docId, name: x.letterNo.replace(/\//g, '-') + '.pdf', mime: 'application/pdf' }))));
     });
     ck.append(ckl); col.append(ck);
 
@@ -576,6 +584,7 @@ var PageRequest = {
       dbox.append(el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('file', 'sm') }),
         el('div', { class: 'grow' }, el('b', null, x.name), el('small', null, (x.kind === 'susulan' ? 'Susulan · ' : '') + fmtSize(x.size) + ' · ' + x.uploadedByName + ' · ' + fmtDate(x.createdAt))),
         DocCache.has[x.id] ? el('span', { class: 'off-badge', title: 'Tersimpan di perangkat, bisa dibuka tanpa sinyal' }, 'offline') : null,
+        x.archived && !DocCache.has[x.id] ? null : Wa.btn(x),
         x.archived && !DocCache.has[x.id] ? el('span', { class: 'st st-Menunggu', title: 'Sudah dipindah ke harddisk backup' }, x.archived) :
         el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Unduh ' + x.name, html: ic('download', 'sm'), onclick: function (e) { downloadDoc(x, e.currentTarget); } })));
     });
@@ -763,7 +772,7 @@ var PageOrder = {
         tf ? el('button', { class: 'btn sm', type: 'button', onclick: function () { Router.go('trip/' + tf.id); } }, 'Buka perjalanan') : null));
     }
     var inf = dtCard('Informasi pesanan');
-    inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', (comp(d.requesterCompanyId) || {}).name || ''], ['Jenis layanan', d.serviceName],
+    inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', kvUnit(d.requesterCompanyId)], ['Jenis layanan', d.serviceName],
       ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
       ['Petugas', (d.assigneeName || 'Belum ditugaskan') + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null]));
     col.append(inf);
@@ -1168,6 +1177,9 @@ function dashRekap(v, st) {
       [['Pemeriksaan pertama', k.avg.check], ['Persetujuan Direktur', k.avg.approve], ['Pengerjaan (tanpa Hold)', k.avg.work], ['Selesai', k.avg.done]].map(function (c, i) {
         return '<div><small>' + c[0] + '</small><b>' + (i === 3 ? c[1] : num(c[1])) + '</b><span>' + (i === 3 ? 'pengajuan' : c[1] === null ? '' : 'hari') + '</span></div>';
       }).join('') + '</div></section>';
+    if (k.perUnit && k.perUnit.length > 1) h += '<section class="dt-card"><div class="dt-h"><h2>Per unit pengaju</h2><span>' + k.perUnit.length + ' unit</span></div><div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Unit</th><th class="r">Jumlah</th><th class="r">Selesai</th><th class="r">Batal</th></tr></thead><tbody>' +
+      k.perUnit.map(function (x) { var c = comp(x.id); return '<tr><td class="b"><span class="kv-unit">' + (c ? unitMark(c) : '') + '<span>' + esc(c ? c.name : x.name) + '</span></span></td><td class="r">' + x.total + '</td><td class="r">' + x.done + '</td><td class="r">' + x.cancel + '</td></tr>'; }).join('') +
+      '</tbody></table></div></section>';
     h += '<section class="dt-card"><div class="dt-h"><h2>Per layanan</h2><span>' + k.perService.length + ' layanan</span></div>' + (k.perService.length ? '<div class="scroll-x"><table class="tbl db-tbl"><thead><tr><th>Layanan</th><th class="r">Jumlah</th><th class="r">Selesai</th><th class="r">Batal</th>' + (k.showTime ? '<th class="r">Rata-rata kerja</th>' : '') + '</tr></thead><tbody>' +
       k.perService.map(function (x) { return '<tr><td class="b">' + esc(x.name) + '</td><td class="r">' + x.total + '</td><td class="r">' + x.done + '</td><td class="r">' + x.cancel + '</td>' + (k.showTime ? '<td class="r">' + (x.work === null ? '–' : num(x.work) + ' hari') + '</td>' : '') + '</tr>'; }).join('') +
       '</tbody></table></div>' : '<p class="muted dt-pad" style="padding-top:12px">Tidak ada data yang sesuai.</p>') + '</section>';
