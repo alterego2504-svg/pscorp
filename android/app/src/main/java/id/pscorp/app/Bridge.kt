@@ -122,8 +122,12 @@ class Bridge(private val act: MainActivity) {
             val pkgs = listOf("com.whatsapp", "com.whatsapp.w4b").filter { p ->
                 try { act.packageManager.getPackageInfo(p, 0); true } catch (e: Exception) { false }
             }
-            val base = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri)
-                .setClipData(android.content.ClipData.newRawUri(name, uri)).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            val base = Intent(Intent.ACTION_SEND).apply {
+                type = mime
+                putExtra(Intent.EXTRA_STREAM, uri)
+                clipData = android.content.ClipData.newRawUri(name, uri)   // setClipData() tidak bisa dirangkai (void)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
             pkgs.forEach { p -> act.grantUriPermission(p, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION) }
             act.runOnUiThread {
                 try {
