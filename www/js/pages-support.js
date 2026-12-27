@@ -45,7 +45,7 @@ var PageOps = {
     var inTile = function (o, t) { return t === 'Terlambat' ? soLate(o) : o.status === t; };
     v.innerHTML = '<div class="tk-head has-tabs">' +
       '<div class="tk-tabs" role="tablist" aria-label="Halaman operasional"><button type="button" role="tab" data-t="aktif" aria-selected="' + (st.tab === 'aktif') + '">Aktif</button><button type="button" role="tab" data-t="riwayat" aria-selected="' + (st.tab === 'riwayat') + '">Riwayat</button>' +
-      '<span class="tk-tools"><label class="btn ops-date">' + ic('calendar', 'sm') + '<span>' + (st.date ? fmtIso(st.date) : 'Semua tanggal') + '</span><input id="dt" type="date" aria-label="Pilih tanggal" value="' + esc(st.date) + '"></label>' +
+      '<span class="tk-tools">' + (role() === 'admin_us' ? (st.sel ? '<button class="btn sm" type="button" id="tpX">Batal</button>' : '<button class="btn sm tp-gab" type="button" id="tpGab">' + ic('car', 'sm') + ' Gabung</button>') : '') + '<label class="btn ops-date">' + ic('calendar', 'sm') + '<span>' + (st.date ? fmtIso(st.date) : 'Semua tanggal') + '</span><input id="dt" type="date" aria-label="Pilih tanggal" value="' + esc(st.date) + '"></label>' +
       (st.date ? '<button class="iconbtn" type="button" id="dtx" aria-label="Semua tanggal">' + ic('x', 'sm') + '</button>' : '') + '</span></div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     ['aktif', 'riwayat'].forEach(function (tab) {
@@ -57,12 +57,31 @@ var PageOps = {
           return '<button type="button" role="tab" class="tk-tile ' + t[1] + (on ? ' on' : '') + '" data-tile="' + t[0] + '" aria-selected="' + on + '"><b>' + n + '</b><span>' + t[0] + '</span></button>';
         }).join('') + '</div></div>';
       var b = '', urgent = [];
+      var inTrip = {}; activeTrips().forEach(function (t) { t.orderIds.forEach(function (id) { inTrip[id] = t; }); });
+      if (tab === 'aktif' && st.sel) {
+        var cands = base.filter(function (o) { return (o.status === 'Menunggu' || o.status === 'Terjadwal') && !inTrip[o.id] && !o.pending && soType(svcOfOrder(o)) === 'driver'; })
+          .sort(function (a, z) { return ((a.schedDate || a.needDate) + (a.schedTime || a.needTime)).localeCompare((z.schedDate || z.needDate) + (z.schedTime || z.needTime)); });
+        b += '<div class="tk-rest"><div class="tk-sec"><h2>Pilih pesanan Driver di tanggal yang sama</h2><span>' + st.sel.ids.length + ' dipilih</span></div>' +
+          (cands.length ? soGroups(cands, function (o) { return o.schedDate || o.needDate; }, function (o) {
+            var on = st.sel.ids.indexOf(o.id) >= 0, dis = !on && st.sel.date && (o.schedDate || o.needDate) !== st.sel.date;
+            return '<div class="tk-card tp-sel' + (on ? ' on' : '') + (dis ? ' dis' : '') + '" data-sel="' + esc(o.id) + '"><div class="tk-top"><span class="tp-chk">' + (on ? ic('check', 'sm') : '') + '</span><div class="grow" style="min-width:0"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div>' +
+              '<div class="tk-s">' + esc(soRoute(o)) + ' · ' + esc(o.schedTime || o.needTime || '') + '</div><div class="tk-meta">' + esc(o.code + ' · ' + (o.requesterName || '')) + ((o.stops || []).some(function (x) { return x.kind === 'jemput' && x.name; }) ? ' · penumpang: ' + esc((o.stops || []).filter(function (x) { return x.kind === 'jemput' && x.name; }).map(function (x) { return x.name; }).join(', ')) : '') + '</div></div><div class="tk-bd">' + stChip(o.status) + '</div></div></div>';
+          }) : emptyHtml('car', 'Tidak ada pesanan Driver yang bisa digabung')) + '</div>';
+        var pane0 = el('div', { class: 'hp-pane', 'data-pane': tab, role: 'tabpanel' });
+        pane0.innerHTML = html + '<div class="tk-body">' + b + '</div>';
+        pager.append(pane0);
+        return;
+      }
+      if (tab === 'aktif') list = list.filter(function (o) { return !inTrip[o.id]; });
       if (tab === 'aktif') {
         if (!tile) urgent = list.filter(function (o) { return o.status === 'Menunggu'; });
         var rest = list.filter(function (o) { return urgent.indexOf(o) < 0; }).sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
         if (urgent.length) b += '<div class="tk-urg"><div class="tk-sec"><h2>Perlu dijadwalkan</h2><span>' + urgent.length + '</span></div><div class="tk-stack">' +
           urgent.sort(function (a, z) { return String(a.needDate).localeCompare(z.needDate); }).map(function (o) { return soCard2(o, { urgent: true, meta: o.requesterName, btn: '<button class="btn primary sm" type="button" data-do="assign">Jadwalkan</button>' }); }).join('') + '</div></div>';
+        if (!tile) rest = rest.concat(activeTrips().filter(function (t) { return !st.date || t.schedDate === st.date; }).map(function (t) { return { _trip: t, schedDate: t.schedDate, schedTime: t.schedTime }; }))
+          .sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
         b += '<div class="tk-rest">' + soGroups(rest, function (o) { return o.schedDate || o.needDate; }, function (o) {
+          if (o._trip) return tripCardHtml(o._trip);
           return soCard2(o, { meta: (o.assigneeName || 'Belum ditugaskan') + (o.schedTime ? ' · ' + o.schedTime : ''), btn: o.status === 'Menunggu' ? '<button class="btn sm tk-out" type="button" data-do="assign">Jadwalkan</button>' : '' });
         }) + '</div>';
       } else {
@@ -85,9 +104,25 @@ var PageOps = {
     Array.prototype.forEach.call(v.querySelectorAll('.ops-q'), function (qi) {
       qi.oninput = function () { st.q = qi.value; clearTimeout(st.t); st.t = setTimeout(function () { var tab = st.tab; PageOps.render(v); var x = v.querySelector('[data-pane="' + tab + '"] .ops-q'); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } }, 250); };
     });
+    if (st.sel && st.tab === 'aktif') v.append(el('div', { class: 'tp-bar' }, el('b', null, st.sel.ids.length + ' pesanan dipilih'),
+      el('button', { class: 'btn', type: 'button', disabled: st.sel.ids.length < 2, onclick: function () {
+        var os = st.sel.ids.map(function (id) { return DB.orders[id]; }).filter(Boolean);
+        tripMergeDlg(os, st.sel.date, function (t) { st.sel = null; Router.go('trip/' + t.id); });
+      } }, 'Gabung perjalanan')));
+    if ($('#tpGab', v)) $('#tpGab', v).onclick = function () { st.sel = { ids: [], date: '' }; st.tab = 'aktif'; st.tile.aktif = ''; PageOps.render(v); };
+    if ($('#tpX', v)) $('#tpX', v).onclick = function () { st.sel = null; PageOps.render(v); };
     $('#dt', v).onchange = function (e) { st.date = e.target.value; PageOps.render(v); };
     if ($('#dtx', v)) $('#dtx', v).onclick = function () { st.date = ''; PageOps.render(v); };
     v.onclick = function (e) {
+      var sl = e.target.closest('[data-sel]');
+      if (sl && st.sel) {
+        var oid = sl.dataset.sel, o0 = DB.orders[oid], dd = o0 ? (o0.schedDate || o0.needDate) : '', ix = st.sel.ids.indexOf(oid);
+        if (ix >= 0) st.sel.ids.splice(ix, 1);
+        else if (st.sel.date && dd !== st.sel.date) return toast('Pilih pesanan di tanggal yang sama (' + fmtIso(st.sel.date) + ')', 'err');
+        else st.sel.ids.push(oid);
+        st.sel.date = st.sel.ids.length ? (st.sel.date || dd) : '';
+        PageOps.render(v); return;
+      }
       var t = e.target.closest('[data-do],[data-t],[data-tile],[data-more],[data-go]'); if (!t) return;
       var pane = t.closest('[data-pane]');
       if (t.dataset.do) { e.stopPropagation(); var c = t.closest('[data-go]'); PendingDo = { id: c.dataset.go.split('/')[1], act: t.dataset.do }; Router.go(c.dataset.go); }
@@ -152,7 +187,10 @@ var PageToday = {
     var st = v._st = v._st || { tab: v._initTab || 'today' };
     var keepY = window.scrollY;
     var today = isoDate(), tmr = isoDate(new Date(Date.now() + 864e5)), d = new Date();
-    var mine = orderList().filter(function (o) { return o.assigneeId === (DB.me || {}).id; });
+    var myTrips = activeTrips().filter(function (t) { return t.assigneeId === (DB.me || {}).id; }), tripIds = {};
+    myTrips.forEach(function (t) { t.orderIds.forEach(function (id) { tripIds[id] = 1; }); });
+    var mine = orderList().filter(function (o) { return o.assigneeId === (DB.me || {}).id && !tripIds[o.id]; });
+    var tRun = myTrips.filter(function (t) { return t.status === 'Berjalan'; }), tToday = myTrips.filter(function (t) { return t.status === 'Terjadwal' && t.schedDate <= today; }), tNext = myTrips.filter(function (t) { return t.status === 'Terjadwal' && t.schedDate > today; });
     var open = mine.filter(function (o) { return o.status === 'Terjadwal' || o.status === 'Berjalan'; }).sort(function (a, b) { return (a.schedDate + a.schedTime).localeCompare(b.schedDate + b.schedTime); });
     var running = open.filter(function (o) { return o.status === 'Berjalan'; });
     var todays = open.filter(function (o) { return o.status === 'Terjadwal' && o.schedDate <= today; });
@@ -162,19 +200,22 @@ var PageToday = {
     var doneMonth = hist.filter(function (o) { return o.status === 'Selesai' && isoDate(new Date(Number(o.updatedAt))).slice(0, 7) === month; }).length;
     var tabs = [['today', 'Hari ini'], ['next', 'Mendatang'], ['hist', 'Riwayat']];
     v.innerHTML = '<div class="tk-head has-tabs td-head"><div class="td-date">' + HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN_L[d.getMonth()] + ' ' + d.getFullYear() + '</div>' +
-      '<div class="tk-tiles td-tiles">' + [['today', todays.length + running.length, 'Hari ini', 'info'], ['today', running.length, 'Berjalan', 'ok'], ['next', upcoming.filter(function (o) { return o.schedDate === tmr; }).length, 'Besok', 'gray'], ['hist', doneMonth, 'Selesai bln ini', 'gray']].map(function (t) {
+      '<div class="tk-tiles td-tiles">' + [['today', todays.length + running.length + tToday.length + tRun.length, 'Hari ini', 'info'], ['today', running.length + tRun.length, 'Berjalan', 'ok'], ['next', upcoming.filter(function (o) { return o.schedDate === tmr; }).length, 'Besok', 'gray'], ['hist', doneMonth, 'Selesai bln ini', 'gray']].map(function (t) {
         return '<button type="button" class="tk-tile ' + t[3] + '" data-jump="' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></button>'; }).join('') + '</div>' +
       '<div class="tk-tabs" role="tablist" aria-label="Halaman tugas">' + tabs.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div>';
     var pager = el('div', { class: 'hp tk-pager td-pager' });
     // Hari ini
     var h1 = '';
-    if (running.length) h1 += '<div class="tk-sec"><h2>Sedang berjalan</h2></div>' + running.map(tdNowCard).join('');
+    if (running.length || tRun.length) h1 += '<div class="tk-sec"><h2>Sedang berjalan</h2></div>' + tRun.map(function (t) { return '<div class="tk-stack">' + tripCardHtml(t, { btn: '<button class="btn primary sm" type="button">Buka</button>' }) + '</div>'; }).join('') + running.map(tdNowCard).join('');
+    if (tToday.length) h1 += '<div class="tk-sec"><h2>Perjalanan bersama hari ini</h2><span>' + tToday.length + '</span></div><div class="tk-stack">' + tToday.map(function (t) { return tripCardHtml(t, { btn: '<button class="btn primary sm" type="button">Buka</button>' }); }).join('') + '</div>';
     if (todays.length) h1 += '<div class="tk-sec"><h2>' + (running.length ? 'Berikutnya hari ini' : 'Tugas hari ini') + '</h2><span>' + todays.length + '</span></div><div class="tk-list">' + todays.map(function (o) {
       return soCard2(o, { time: !soLate(o), noBar: true, meta: 'pemesan ' + (o.requesterName || '-') + (o.schedDate < today ? ' · ' + fmtIso(o.schedDate) : ''), btn: '<button class="btn primary sm" type="button" data-start="' + esc(o.id) + '">Mulai tugas</button>' });
     }).join('') + '</div>';
     if (!h1) h1 = emptyHtml('check', 'Tidak ada tugas hari ini');
+    // (perjalanan bersama dihitung di kotak Hari ini/Berjalan)
     // Mendatang
-    var h2 = upcoming.length ? soGroups(upcoming, function (o) { return o.schedDate; }, function (o) { return soCard2(o, { time: true, noBar: true, meta: 'pemesan ' + (o.requesterName || '-') }); }) : emptyHtml('calendar', 'Belum ada tugas mendatang');
+    if (tNext.length) upcoming = upcoming.concat(tNext.map(function (t) { return { _trip: t, schedDate: t.schedDate, schedTime: t.schedTime }; })).sort(function (a, b) { return (a.schedDate + a.schedTime).localeCompare(b.schedDate + b.schedTime); });
+    var h2 = upcoming.length ? soGroups(upcoming, function (o) { return o.schedDate; }, function (o) { return o._trip ? tripCardHtml(o._trip) : soCard2(o, { time: true, noBar: true, meta: 'pemesan ' + (o.requesterName || '-') }); }) : emptyHtml('calendar', 'Belum ada tugas mendatang');
     // Riwayat
     var hs = hist.slice(0, st.lim || 40);
     var h3 = hs.length ? soGroups(hs, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) { return soCard2(o, { noBar: true, meta: (o.status === 'Selesai' ? 'selesai ' : 'dibatalkan ') + fmtDate(o.updatedAt, true) }); }) +
@@ -228,3 +269,130 @@ function tdNowCard(o) {
 }
 var PageTeamHistory = { keep: true, render: function (v) { v._initTab = 'hist'; PageToday.render(v); } };
 
+
+/* ================= Gabung perjalanan (update-47, khusus Driver) ================= */
+function activeTrips() { return (DB.trips || []).filter(function (t) { return t.status === 'Terjadwal' || t.status === 'Berjalan'; }); }
+function tripOfOrder(id) { return (DB.trips || []).find(function (t) { return t.status !== 'Dipisah' && t.orderIds.indexOf(id) >= 0; }) || null; }
+function tripRoute(t) { return (t.fromArea || '') + ' → ' + (t.toArea || '') + ' - ' + (t.stops || []).length + ' titik' + (t.km ? ' · ±' + Math.round(t.km) + ' km' : ''); }
+/** Keterangan titik: jemput → nama penumpang; tujuan → "Tiba di lokasi N" (tanpa nama, karena siapa yang turun bisa berubah di jalan). */
+function tripStopSub(t, s) {
+  if (s.kind === 'jemput') return 'Jemput' + ((s.names || []).length ? ' · ' + s.names.join(', ') : '');
+  return 'Tiba di lokasi ' + ((t.stops || []).filter(function (x) { return x.kind === 'antar'; }).indexOf(s) + 1);
+}
+function tripCardHtml(t, opt) {
+  opt = opt || {};
+  return '<div class="tk-card tp-card" data-go="trip/' + esc(t.id) + '"><div class="tk-top"><span class="tp-ic">' + ic('car', 'sm') + '</span><div class="grow" style="min-width:0"><div class="tk-t">Perjalanan bersama · ' + t.orderIds.length + ' pesanan</div><div class="tk-s">' + esc(tripRoute(t)) + '</div></div><div class="tk-bd">' + stChip(t.status) + '</div></div>' +
+    '<div class="tp-codes">' + (t.orders || []).map(function (o) { return '<span>' + esc(o.code + (o.companyName ? ' · ' + o.companyName : '')) + '</span>'; }).join('') + '</div>' +
+    '<div class="tk-row"><span class="tk-meta">' + esc((t.assigneeName || '-') + (t.vehicleName ? ' · ' + t.vehicleName : '') + ' · ' + (t.schedTime || '')) + '</span>' + (opt.btn || '') + '</div></div>';
+}
+function svcOfOrder(o) { return (DB.services || []).find(function (s) { return s.id === o.serviceId; }) || { name: o.serviceName }; }
+/** Pratinjau rute gabungan di perangkat (aturan sama dengan server: jemput dulu, lokasi sama digabung). */
+function tripPreview(orders) {
+  var key = function (l) { return !l ? '' : GEO.has(l) ? Number(l.lat).toFixed(4) + ',' + Number(l.lng).toFixed(4) : String(l.text || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); };
+  var label = function (l) { if (!l) return '-'; if (l.src === 'unit' && l.unitId && comp(l.unitId)) return comp(l.unitId).name; return String(l.text || '').split(',')[0].trim(); };
+  var out = [];
+  ['jemput', 'antar'].forEach(function (kind) {
+    var by = {};
+    orders.forEach(function (o) {
+      var st = (o.stops || []).length ? o.stops : [{ kind: 'jemput', loc: o.fromLoc || (o.fromAddr ? { text: o.fromAddr } : null) }, { kind: 'antar', loc: o.toLoc || (o.toAddr ? { text: o.toAddr } : null) }];
+      st.filter(function (s) { return s.kind === kind && s.loc; }).forEach(function (s) {
+        var k = key(s.loc) || (o.id + out.length), x = by[k];
+        if (!x) { x = by[k] = { kind: kind, label: label(s.loc), names: [], codes: [] }; out.push(x); }
+        if (x.codes.indexOf(o.code) < 0) x.codes.push(o.code);
+        if (kind === 'jemput' && s.name) String(s.name).split(',').forEach(function (n) { n = n.trim(); if (n && x.names.indexOf(n) < 0) x.names.push(n); });
+      });
+    });
+  });
+  return out;
+}
+function tripScheduleDlg(title, init, onSave) {
+  var f = Object.assign({}, init);
+  var staff = (DB.staff || []).slice().sort(function (a, b) { return (b.subRole === 'Driver') - (a.subRole === 'Driver') || String(a.name).localeCompare(b.name); });
+  var veh = (DB.vehicles || []).filter(function (x) { return x.status === 'aktif'; });
+  if (!f.assigneeId && staff[0]) f.assigneeId = staff[0].id;
+  var body = el('div', null,
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Driver'), el('select', { onchange: function (e) { f.assigneeId = e.target.value; } }, staff.map(function (s) { return el('option', { value: s.id, selected: s.id === f.assigneeId }, s.name + ' · ' + s.subRole); }))),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Kendaraan'), el('select', { onchange: function (e) { f.vehicleId = e.target.value; } }, el('option', { value: '' }, '— Tanpa kendaraan —'), veh.map(function (x) { return el('option', { value: x.id, selected: x.id === f.vehicleId }, x.name + ' · ' + x.plate); }))),
+    el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tanggal'), el('input', { type: 'date', value: f.schedDate, oninput: function (e) { f.schedDate = e.target.value; } })),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jam berangkat'), el('input', { type: 'time', value: f.schedTime, oninput: function (e) { f.schedTime = e.target.value; } }))),
+    init.preview || null);
+  modal({ title: title, body: body, actions: [{ label: 'Batal' }, { label: init.okLabel || 'Simpan', cls: 'primary', onClick: function (close, ev) {
+    if (!f.assigneeId) return toast('Belum ada driver. Tambahkan akun Tim Support.', 'err');
+    if (!f.schedDate || !f.schedTime) return toast('Isi tanggal dan jam berangkat', 'err');
+    var b = ev.currentTarget; busy(b, true);
+    onSave(f).then(function () { close(); }, function (e) { toast(e.network ? 'Butuh sinyal untuk menyimpan perjalanan' : e.message, 'err'); }).finally(function () { busy(b, false); });
+  } }] });
+}
+function tripMergeDlg(orders, date, done) {
+  var pv = tripPreview(orders);
+  var prev = el('div', { class: 'tp-prev' }, el('div', { class: 'lbl' }, 'Rute gabungan'), el('div', { class: 'tp-route' }, pv.map(function (s, i) {
+    var n = pv.filter(function (x) { return x.kind === 'antar'; }).indexOf(s) + 1;
+    return el('div', { class: 'tp-st ' + s.kind }, el('span', null, String(i + 1)), el('div', null, el('b', null, s.label),
+      el('small', null, (s.kind === 'jemput' ? 'Jemput' + (s.names.length ? ' · ' + s.names.join(', ') : '') : 'Tiba di lokasi ' + n) + ' · ' + s.codes.join(', '))));
+  })));
+  var times = orders.map(function (o) { return o.schedTime || o.needTime || ''; }).filter(Boolean).sort();
+  tripScheduleDlg('Gabung perjalanan', { schedDate: date, schedTime: times[0] || '08:00', vehicleId: '', okLabel: 'Gabung & jadwalkan', preview: el('div', null, el('div', { class: 'xs muted', style: 'margin-bottom:8px' }, orders.map(function (o) { return o.code; }).join(' · ')), prev) }, function (f) {
+    return API.call('trip.create', Object.assign({ orderIds: orders.map(function (o) { return o.id; }) }, f)).then(function (t) {
+      DB.trips = (DB.trips || []).concat([t]); changed('orders'); toast('Perjalanan bersama dijadwalkan', 'ok');
+      Sync.run(false).catch(function () {}); done(t);
+    });
+  });
+}
+
+var PageTrip = {
+  render: function (v, params) {
+    var id = params[0], cached = LS.get('trip_' + id, null) || activeTrips().concat(DB.trips || []).find(function (t) { return t.id === id; });
+    if (cached) PageTrip.paint(v, Object.assign({ can: {} }, cached, { loading: !cached.can })); else v.innerHTML = loadingHtml();
+    return API.call('trip.get', { id: id }).then(function (t) { LS.set('trip_' + id, t); if (Router.cur && Router.cur.el === v) PageTrip.paint(v, t); })
+      .catch(function (e) { if (!cached) v.innerHTML = emptyHtml('alert', e.message); else if (e.network) toast('Offline — menampilkan data tersimpan'); });
+  },
+  paint: function (v, t) {
+    var can = t.can || {}, stops = t.stops || [], next = stops.find(function (x) { return !x.doneAt; });
+    var act = function (a, payload, msg) {
+      toast(msg, 'ok');
+      return API.call('trip.act', Object.assign({ id: t.id, act: a }, payload || {})).then(function (r) {
+        LS.set('trip_' + t.id, r); Sync.run(false).catch(function () {});
+        if (Router.cur && Router.cur.el === v) PageTrip.paint(v, r);
+      }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk perjalanan bersama' : e.message, 'err'); });
+    };
+    var A = [];
+    if (can.start) A.push({ icon: 'play', label: 'Mulai perjalanan', fn: function () { act('start', {}, 'Perjalanan dimulai'); } });
+    if (can.stop && next) { var ni = stops.indexOf(next) + 1; A.push({ icon: 'pin', label: 'Tiba di titik ' + ni + ' · ' + ((next.loc && next.loc.text ? String(next.loc.text).split(',')[0] : next.label) || ''), fn: function () {
+      confirmDlg('Tandai tiba di titik ' + ni + ' · ' + (next.label || '') + '?', 'Tiba', { title: tripStopSub(t, next) }).then(function (ok) { if (ok) act('stop', { stopId: next.id }, 'Titik ' + ni + ' ditandai'); });
+    } }); }
+    if ((can.start || can.stop) && next && next.loc) A.push({ icon: 'route', label: 'Buka rute di peta', fn: function () { GEO.open(GEO.dirUrl(next.loc)); } });
+    if (can.reschedule) A.push({ icon: 'calendar', label: 'Ubah jadwal', fn: function () {
+      tripScheduleDlg('Ubah jadwal perjalanan', { assigneeId: t.assigneeId, vehicleId: t.vehicleId, schedDate: t.schedDate, schedTime: t.schedTime }, function (f) { return act('reschedule', f, 'Jadwal diubah'); });
+    } });
+    var M = [];
+    if (can.split) M.push({ label: 'Pisahkan perjalanan', icon: 'swap', danger: true, fn: function () {
+      confirmDlg('Pisahkan perjalanan ini? Setiap pesanan kembali berjalan sendiri dengan jadwal dan driver yang sama.', 'Pisahkan').then(function (ok) { if (ok) act('split', {}, 'Perjalanan dipisah').then(function () { Router.go(role() === 'team_us' ? 'today' : 'ops'); }); });
+    } });
+    var steps = [['Terjadwal', 'Terjadwal'], ['Berjalan', 'Berjalan'], ['Selesai', 'Selesai']], idx = ['Terjadwal', 'Berjalan', 'Selesai'].indexOf(t.status);
+    var F = dtFrame(v, {
+      back: role() === 'team_us' ? 'today' : 'ops', code: 'Perjalanan bersama',
+      badges: stChip(t.status) + ' <span class="st st-Terjadwal">' + t.orderIds.length + ' pesanan</span>',
+      title: 'Perjalanan bersama', sub: tripRoute(t),
+      steps: steps.map(function (s, i) { return [s[1], i < idx ? 'done' : i === idx ? (t.status === 'Selesai' ? 'ok' : t.status === 'Berjalan' ? 'curg' : 'cur') : 'off']; }),
+      actions: A, menu: M, note: t.loading ? el('div', { class: 'xs muted' }, 'Memuat…') : null
+    });
+    var inf = dtCard('Informasi perjalanan');
+    inf.append(dtKv([['Driver', t.assigneeName], ['Kendaraan', t.vehicleName || '-'], ['Berangkat', (t.schedDate ? fmtIso(t.schedDate) : '-') + ' · ' + (t.schedTime || '') + ' WIB'], ['Perkiraan jarak', t.km ? '±' + String(t.km).replace('.', ',') + ' km' : '-'], ['Digabung oleh', t.createdByName || '-'], ['Pesanan', String(t.orderIds.length)]]));
+    F.col.append(inf);
+    var rc = dtCard('Rute perjalanan', stops.filter(function (x) { return x.doneAt; }).length + '/' + stops.length), rl = el('div', { class: 'dt-route' });
+    stops.forEach(function (s, i) {
+      var k = s.doneAt ? 'done' : s === next ? 'next' : '';
+      rl.append(el('div', { class: 'dt-stop tp-stop ' + k }, el('span', { class: 'dt-sn' }, s.doneAt ? '✓' : String(i + 1)),
+        el('div', { class: 'grow' }, el('b', null, (s.loc && s.loc.text ? String(s.loc.text).split(',')[0] : s.label) || '-'), el('small', null, tripStopSub(t, s) + (s.label ? ' · ' + s.label : '')),
+          s.doneAt ? el('small', { class: 'tp-done' }, (s.kind === 'jemput' ? 'Dijemput ' : 'Tiba ') + fmtDate(s.doneAt, true)) : null),
+        s.loc && (GEO.has(s.loc) || s.loc.text) && !s.doneAt ? el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Navigasi', html: ic('pin', 'sm'), onclick: function () { GEO.open(GEO.dirUrl(s.loc)); } }) : null));
+    });
+    rc.append(rl); F.col.append(rc);
+    var oc = dtCard('Pesanan dalam perjalanan', String((t.orders || []).length)), ol = el('div', { class: 'dt-docs' });
+    (t.orders || []).forEach(function (o) {
+      ol.append(el('button', { type: 'button', class: 'tp-order', onclick: function () { Router.go('so/' + o.id); } },
+        el('div', { class: 'grow' }, el('b', null, o.code + ' · ' + o.serviceName), el('small', null, o.requesterName + (o.companyName ? ' · ' + o.companyName : ''))), el('span', { html: stChip(o.status) })));
+    });
+    oc.append(ol); F.col.append(oc);
+  }
+};

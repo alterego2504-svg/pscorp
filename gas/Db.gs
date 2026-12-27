@@ -42,7 +42,8 @@ const SHEETS = {
   Items: ['id', 'companyId', 'name', 'unit', 'stock', 'createdAt', 'updatedAt', 'deleted'],
   StockMoves: ['id', 'itemId', 'companyId', 'type', 'qty', 'before', 'after', 'day', 'byName', 'at', 'note'],
   Events: ['id', 'ownerId', 'title', 'location', 'startDay', 'endDay', 'startTime', 'endTime', 'target', 'targetIds', 'token', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'deleted'],
-  Attendance: ['id', 'eventId', 'userId', 'userName', 'companyId', 'day', 'at']
+  Attendance: ['id', 'eventId', 'userId', 'userName', 'companyId', 'day', 'at'],
+  Trips: ['id', 'supportId', 'orderIds', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stops', 'status', 'estLegs', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']
 };
 
 /** Spreadsheet MILIK UNIT (ID diisi Superadmin): data lengkap & metadata unit tersebut. */
@@ -139,7 +140,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays'];
+  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays'];
 
 function bust_(name) {
   delete _mem[name];

@@ -36,6 +36,9 @@ function routes_() {
     'so.create': { roles: R_ALL, fn: hSupportCreate_ },
     'so.get': { roles: R_ALL, fn: hSupportGet_ },
     'so.people': { roles: R_ALL, fn: hSupportPeople_ },
+    'trip.create': { roles: ['admin_us'], fn: hTripCreate_ },
+    'trip.get': { roles: R_ALL, fn: hTripGet_ },
+    'trip.act': { roles: R_ALL, fn: hTripAct_ },
     'so.act': { roles: R_ALL, fn: hSupportAct_ },
     'vehicle.save': { roles: ['superadmin', 'admin_us'], fn: hVehicleSave_ },
 
@@ -218,6 +221,7 @@ function hSync_(p, ctx) {
   if (changed('Requests') || changed('History')) {
     out.requests = readAll_('Requests').filter(function (r) { return Number(r.updatedAt) >= since && canSeeRequest_(u, r); }).map(requestOut_);
   }
+  if (['superadmin', 'admin_us', 'team_us'].indexOf(u.role) >= 0 && (changed('Trips') || changed('SupportOrders'))) out.trips = tripsFor_(u);
   if (changed('SupportOrders')) {
     out.orders = readAll_('SupportOrders').filter(function (o) { return Number(o.updatedAt) >= since && canSeeOrder_(u, o); }).map(orderOut_);
   }

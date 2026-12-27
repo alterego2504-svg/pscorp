@@ -30,6 +30,7 @@ Router.add(/^checkout$/, guard(PageCheckout, R.req));
 Router.add(/^track(?:\/(support))?$/, guard(PageTrack, R.track));
 Router.add(/^req\/(.+)$/, PageRequest);
 Router.add(/^so\/(.+)$/, PageOrder);
+Router.add(/^trip\/(.+)$/, guard(PageTrip, ['admin_us', 'team_us', 'superadmin']));
 Router.add(/^mon$/, guard(PageMonitoring, R.track));
 Router.add(/^cyc\/(.+)$/, guard(PageCycle, R.track));
 Router.add(/^dash$/, guard(PageDash, R.track.concat(['admin_us'])));
@@ -65,7 +66,7 @@ var App = {
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = NAVS[u.role] || [];
-    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track' };
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops' };
     var cur = alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
     var link = function (n) {

@@ -271,9 +271,12 @@ function myTasks_(u) {
       const late = (o.status === SO.WAIT || o.status === SO.SCHED) && (o.schedDate + ' ' + o.schedTime) < today;
       if (u.role === 'admin_us' && o.status === SO.WAIT) add('jadwal', 'Jadwalkan: ' + o.serviceName, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id, o.createdAt);
       else if (u.role === 'admin_us' && late) add('terlambat', 'Terlambat: ' + o.serviceName, o.assigneeName + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.createdAt);
-      if (u.role === 'team_us' && (o.status === SO.SCHED || o.status === SO.RUN)) add('tugas', o.serviceName + ' · ' + (o.clientName || o.toArea), soRoute_(o) + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.updatedAt);
+      if (u.role === 'team_us' && (o.status === SO.SCHED || o.status === SO.RUN) && !orderTrip_(o)) add('tugas', o.serviceName + ' · ' + (o.clientName || o.toArea), soRoute_(o) + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.updatedAt);
     });
   }
+  if (u.role === 'team_us') readAll_('Trips').filter(function (t) { return t.assigneeId === u.id && (t.status === TRIP.SCHED || t.status === TRIP.RUN); }).forEach(function (t) {
+    add('tugas', 'Perjalanan bersama · ' + parseJson_(t.orderIds, []).length + ' pesanan', t.schedDate + ' ' + t.schedTime, 'trip/' + t.id, t.updatedAt);
+  });
   if (u.role === 'superadmin') {
     const waitCheck = reqs.filter(function (r) { return r.status === ST.BERKAS && !isTrue_(r.checkDone); }).length;
     const waitDir = reqs.filter(needsApproval_).length;

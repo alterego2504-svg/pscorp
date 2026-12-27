@@ -27,7 +27,7 @@ function orderOut_(o) {
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
     stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt,
     fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), officeLoc: locClean_((company_(o.supportId) || {}).location),
-    est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: parseJson_(o.optEst, null)
+    est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: parseJson_(o.optEst, null), trip: tripBrief_(o)
   };
 }
 /** Estimasi tersimpan: ruas A (kantor → jemput), ruas B (jemput → tujuan), total. */
@@ -132,6 +132,7 @@ function hSupportGet_(p, ctx) {
   const adm = u.role === 'admin_us' && o.supportId === u.companyId;
   const mine = u.role === 'team_us' && o.assigneeId === u.id;
   const det = uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {};
+  const tr = !orderTrip_(o);   // pesanan dalam perjalanan bersama diatur lewat perjalanannya
   return Object.assign(orderOut_(o), {
     fromAddr: det.fromAddr || '', toAddr: det.toAddr || '', item: det.item || '',
     answers: parseJson_(det.answers, []),
@@ -139,13 +140,13 @@ function hSupportGet_(p, ctx) {
       .map(function (l) { return { at: l.at, byName: l.byName, action: l.action, stage: l.stage, note: l.note, photoId: l.photoId }; }),
     stages: SO_STAGES,
     can: {
-      assign: adm && (o.status === SO.WAIT || o.status === SO.SCHED),
+      assign: tr && adm && (o.status === SO.WAIT || o.status === SO.SCHED),
       cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),
-      start: mine && o.status === SO.SCHED,
-      progress: mine && o.status === SO.RUN && !parseJson_(o.stops, []).length,
-      transfer: (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN),
-      stop: mine && o.status === SO.RUN,
-      optimize: (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
+      start: tr && mine && o.status === SO.SCHED,
+      progress: tr && mine && o.status === SO.RUN && !parseJson_(o.stops, []).length,
+      transfer: tr && (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN),
+      stop: tr && mine && o.status === SO.RUN,
+      optimize: tr && (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
     }
   });
 }
@@ -165,6 +166,8 @@ function hSupportAct_(p, ctx) {
         if (!t || t.role !== 'team_us' || t.companyId !== o.supportId || t.status !== 'active') throw err_('Petugas tidak valid', 'VALIDATION');
         return t;
       };
+      const inTrip = orderTrip_(o);
+      if (inTrip && ['assign', 'start', 'stop', 'progress', 'transfer', 'optimize'].indexOf(p.act) >= 0) throw err_('Pesanan ini bagian dari perjalanan bersama. Atur lewat perjalanannya.', 'FORBIDDEN');
       switch (p.act) {
         case 'assign': {
           need(adm && (o.status === SO.WAIT || o.status === SO.SCHED));
@@ -183,6 +186,7 @@ function hSupportAct_(p, ctx) {
           need((adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED));
           o.status = SO.CANCEL;
           addSoLog_(o, u, 'Dibatalkan', note);
+          if (inTrip) tripDropOrder_(o);
           notice.push([[o.requesterId, o.assigneeId].concat(supportAdmins_(o.supportId)).filter(function (x) { return x && x !== u.id; }), 'Pesanan dibatalkan', o.serviceName + ' · ' + o.code, 'so/' + o.id]);
           break;
         case 'start':

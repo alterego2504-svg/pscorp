@@ -728,6 +728,12 @@ var PageOrder = {
       steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null
     });
     var col = F.col;
+    if (d.trip || (role() === 'admin_us' || role() === 'team_us') && tripOfOrder(d.id)) {
+      var tb = d.trip, tf = tripOfOrder(d.id);
+      col.append(el('div', { class: 'note tp-note' }, icEl('car', 'sm'), el('span', null, el('b', null, (tb && tb.status === 'Selesai') || (tf && tf.status === 'Selesai') ? 'Dijalankan dalam perjalanan bersama' : 'Digabung dalam perjalanan bersama'), el('br'),
+        tb ? 'Titik Anda: ' + tb.mine.join(', ') + ' dari ' + tb.total + ' · ' + (tb.assigneeName || '') + ' · ' + (tb.schedTime || '') : (tf ? tf.orderIds.length + ' pesanan · ' + (tf.assigneeName || '') + ' · ' + (tf.schedTime || '') : '')),
+        tf ? el('button', { class: 'btn sm', type: 'button', onclick: function () { Router.go('trip/' + tf.id); } }, 'Buka perjalanan') : null));
+    }
     var inf = dtCard('Informasi pesanan');
     inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', (comp(d.requesterCompanyId) || {}).name || ''], ['Jenis layanan', d.serviceName],
       ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
