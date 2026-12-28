@@ -118,6 +118,7 @@ function routes_() {
     'dk.ask': { roles: R_ALL, fn: hDkAsk_ },
     'dk.ship': { roles: ['admin_uk', 'dir_uk'], fn: hDkShip_ },
     'dk.items': { roles: ['admin_uk', 'dir_uk'], fn: hDkItems_ },
+    'dk.proof': { roles: ['admin_uk', 'dir_uk'], fn: hDkProof_ },
     'dk.list': { roles: ['admin_uk', 'dir_uk'], fn: hDkList_ },
     'dk.export': { roles: ['admin_uk', 'dir_uk'], fn: hDkExport_ },
     'remote.targets': { roles: ['superadmin', 'dir_uu', 'dir_uk'], fn: hRemoteTargets_ },

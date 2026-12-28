@@ -244,11 +244,11 @@ var PageService = {
         dkEst.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
         API.call('geo.estimate', { supportId: s.ownerId, from: pFrom, to: pTo }).then(function (e) { dkEst.innerHTML = estHtml(e, true); })
           .catch(function (er) { dkEst.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
-      } else dkEst.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila alamat Unit Kerja dan alamat tujuan dari pengaju punya titik lokasi.</div>';
+      } else dkEst.hidden = true;
       right.append(
-        el('div', { class: 'note dk-for' }, icEl('file', 'sm'), ' Kirim dokumen pengajuan ', el('b', null, dkS.code), ' · ' + dkS.client),
+        el('div', { class: 'note dk-for' }, icEl('file', 'sm'), el('b', null, dkS.code), el('span', null, dkS.client)),
         el('div', { class: 'card so-box' }, el('h3', null, 'Alamat jemput'), ro('Unit Kerja', esc(ukc.name || '') + (ul.text ? '<br><span class="muted">' + esc(ul.text) + '</span>' : ''))),
-        el('div', { class: 'card so-box' }, el('h3', null, 'Alamat tujuan ', el('small', { class: 'muted' }, '(dari pengaju)')),
+        el('div', { class: 'card so-box' }, el('h3', null, 'Alamat tujuan'),
           ro('Nama PIC', esc(dkS.dest.pic || '-')), ro('Nomor kontak', esc(dkS.dest.phone || '-')), ro('Alamat', dkS.dest.loc ? GEO.html(dkS.dest.loc) : '-'), dkS.dest.note ? ro('Catatan', esc(dkS.dest.note)) : null),
         el('div', { class: 'card' }, el('h3', null, 'Jadwal'), dkEst, el('div', { class: 'grid2' }, rfd('needDate', 'Tanggal', 'date'), rfd('needTime', 'Jam', 'time')),
           ro('Barang', esc(dkS.names.join(', '))), ro('Klien terkait', esc(dkS.client))));

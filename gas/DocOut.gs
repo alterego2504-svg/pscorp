@@ -105,7 +105,7 @@ function dkView_(r, row) {
     dest: row && row.askedAt ? { pic: row.pic, phone: row.phone, loc: row.loc, note: row.note || '', askedAt: Number(row.askedAt) || 0, askedByName: row.askedByName || '' } : null,
     ships: (row ? row.ships : []).map(function (s) {
       const names = (row.items || []).filter(function (i) { return (s.itemIds || []).indexOf(i.id) >= 0; }).map(function (i) { return i.name; });
-      return { id: s.id, mode: s.mode, status: dkShipStatus_(s), orderId: s.orderId || '', orderCode: s.orderCode || '', at: s.at, byName: s.byName || '', docs: names, note: s.note || '' };
+      return { id: s.id, mode: s.mode, status: dkShipStatus_(s), orderId: s.orderId || '', orderCode: s.orderCode || '', at: s.at, byName: s.byName || '', docs: names, note: s.note || '', proof: s.proof || [] };
     }).sort(function (a, b) { return b.at - a.at; }),
     doneAt: row && row.doneAt ? Number(row.doneAt) : 0
   };
@@ -296,6 +296,46 @@ function hDkItems_(p, ctx) {
   });
 }
 
+/* ---------- bukti terima kirim mandiri (foto tanda terima / resi), maks. 3 per pengiriman ---------- */
+const DK_PROOF_MAX = 3;
+function hDkProof_(p, ctx) {
+  const u = ctx.user;
+  return once_(p.opId, function () {
+    return withLock_(function () {
+      const r = getVisibleRequest_(u, p.id);
+      if (!isOwnerAdmin_(u, r)) throw err_('Hanya Admin & Direktur Unit Kerja pemilik layanan', 'FORBIDDEN');
+      const row = dkGet_(r.ownerId, r.id), s = row ? (row.ships || []).find(function (x) { return x.id === p.shipId; }) : null;
+      if (!s || s.mode !== 'mandiri') throw err_('Pengiriman tidak ditemukan');
+      s.proof = s.proof || [];
+      if (p.delId) {
+        const d = s.proof.find(function (x) { return x.id === p.delId; });
+        if (!d) throw err_('Foto tidak ditemukan');
+        s.proof = s.proof.filter(function (x) { return x.id !== p.delId; });
+        const doc = findBy_('Documents', 'id', d.id);
+        if (doc) { trashFile_(doc.fileId); deleteRows_('Documents', [doc]); }
+        try { uDeleteWhere_(r.ownerId, 'Dokumen', function (x) { return x.id === d.id; }); } catch (e) { /* abaikan */ }
+        dkPut_(r.ownerId, row);
+        addHistory_(r, u, 'Bukti terima dihapus', 'Kirim mandiri · ' + dayLabelIso_(fmtDate_(s.at, 'yyyy-MM-dd')));
+        return dkView_(r, row);
+      }
+      if (!p.photo) throw err_('Pilih foto bukti terima', 'VALIDATION');
+      if (s.proof.length >= DK_PROOF_MAX) throw err_('Maksimal ' + DK_PROOF_MAX + ' foto per pengiriman', 'VALIDATION');
+      const bytes = Utilities.base64Decode(String(p.photo));
+      if (bytes.length > 2 * 1048576) throw err_('Foto maksimal 2 MB');
+      const name = 'bukti_terima_' + r.code + '_' + (s.proof.length + 1) + '_' + Date.now() + '.jpg';
+      const f = unitFolder_(r.ownerId).createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
+      const d = { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: name, mime: 'image/jpeg', size: bytes.length, fileId: f.getId(), kind: 'dkbukti', docRequestId: '',
+        uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
+      insert_('Documents', d);
+      uInsert_(r.ownerId, 'Dokumen', d);
+      s.proof.push({ id: d.id, name: name, at: d.createdAt, size: bytes.length, byName: u.name });
+      dkPut_(r.ownerId, row);
+      addHistory_(r, u, 'Bukti terima diunggah', 'Kirim mandiri · ' + dayLabelIso_(fmtDate_(s.at, 'yyyy-MM-dd')));
+      return dkView_(r, row);
+    });
+  });
+}
+
 /* ---------- menu Dokumen Keluar ---------- */
 function dkRange_(p) {
   const d = function (s, end) { return /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? Date.parse(s + (end ? 'T23:59:59.999+07:00' : 'T00:00:00+07:00')) : null; };
@@ -360,10 +400,10 @@ function hDkExport_(p, ctx) {
       return [x.code, x.client, x.svc, x.unit, day(x.askedAt), x.dest ? x.dest.pic : '', x.dest ? x.dest.phone : '', x.dest && x.dest.loc ? x.dest.loc.text : '', x.dest ? x.dest.note : '',
         DK_LABEL[x.state] || '', x.total, x.sent, x.onway, day(x.doneAt)];
     }));
-  const ships = [['Kode', 'Klien', 'Tanggal kirim', 'Cara kirim', 'Kode pesanan', 'Status', 'Dokumen', 'Catatan', 'Dicatat oleh']];
+  const ships = [['Kode', 'Klien', 'Tanggal kirim', 'Cara kirim', 'Kode pesanan', 'Status', 'Dokumen', 'Catatan', 'Bukti terima', 'Dicatat oleh']];
   rows.forEach(function (x) {
     x.ships.slice().reverse().forEach(function (s) {
-      ships.push([x.code, x.client, day(s.at), s.mode === 'support' ? 'Lewat Unit Support' : 'Kirim mandiri', s.orderCode || '', s.status, s.docs.join(', '), s.note || '', s.byName]);
+      ships.push([x.code, x.client, day(s.at), s.mode === 'support' ? 'Lewat Unit Support' : 'Kirim mandiri', s.orderCode || '', s.status, s.docs.join(', '), s.note || '', s.mode === 'mandiri' ? ((s.proof || []).length ? s.proof.length + ' foto' : 'Belum ada') : 'Foto Messenger', s.byName]);
     });
   });
   const grp = function (title, list) {

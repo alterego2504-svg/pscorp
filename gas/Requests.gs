@@ -296,7 +296,7 @@ function hRequestGet_(p, ctx) {
   const u = ctx.user;
   const r = getVisibleRequest_(u, p.id);
   const d = detailOf_(r);
-  const docs = readAll_('Documents').filter(function (x) { return x.kind !== 'chat' && String(x.requestIds).split(',').indexOf(r.id) >= 0; })
+  const docs = readAll_('Documents').filter(function (x) { return x.kind !== 'chat' && x.kind !== 'dkbukti' && String(x.requestIds).split(',').indexOf(r.id) >= 0; })
     .map(docOut_).sort(function (a, b) { return a.createdAt - b.createdAt; });
   const cycle = readAll_('Cycles').find(function (c) { return c.requestId === r.id; });
   const prevCycle = r.cycleOf ? findBy_('Cycles', 'id', r.cycleOf) : null;

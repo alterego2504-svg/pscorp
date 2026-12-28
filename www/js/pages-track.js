@@ -57,9 +57,11 @@ function reqCardAct(r) {
   if (uk && r.status === 'Pemberkasan' && !r.checkDone) return { key: 'check', label: 'Periksa', why: 'Pemberkasan · menunggu pemeriksaan berkas', urgent: true };
   if (uk && (r.status === 'Proses' || r.status === 'Kembali Proses') && r.dirApproved) return { key: 'finish', label: 'Selesaikan' };
   if (uk && r.status === 'Hold') return { key: 'resume', label: 'Lanjutkan' };
+  if (uk && r.status === 'Selesai' && (r.docOut === 'diminta' || r.docOut === 'sebagian')) return { key: 'dkShip', label: 'Kirim dokumen', why: 'Diminta kirim dokumen' };   // update-59
   if (uk && r.status === 'Selesai' && !r.cycleState) return { key: 'recordCycle', label: 'Catat siklus' };
   var side = ((ro === 'marketing' || ro === 'marketing_uk') && r.createdBy === me.id) || (ro === 'admin_uu' && r.companyId === me.companyId) ||
     ((ro === 'admin_uk' || ro === 'dir_uk') && r.companyId === me.companyId && r.ownerId !== me.companyId);
+  if (side && r.status === 'Selesai' && r.docPhys === 'ada' && !r.docOut) return { key: 'dkAsk', label: 'Minta kirim', why: 'Dokumen fisik siap dikirim' };
   if (side && r.status === 'Pemberkasan' && r.checkDone && r.checkResult && r.checkResult !== 'lengkap')
     return { key: 'upload', label: 'Lengkapi', why: 'Berkas perlu dilengkapi', urgent: true };
   return null;
@@ -571,6 +573,9 @@ var PageRequest = {
       });
     } });
     if (can.finish) A.push({ key: 'finish', icon: 'check', label: 'Selesaikan', disabled: can.finishBlocked, title: can.finishBlocked ? 'Menunggu Persetujuan Direktur pihak pengaju' : '', fn: function () { finishDlg(d, act, 'finish'); } });
+    if (can.dkAsk) A.push({ key: 'dkAsk', icon: 'send', label: d.dk && d.dk.dest ? 'Ubah tujuan kirim dokumen' : 'Minta kirim dokumen', disabled: !!(d.dk && d.dk.dest && d.dk.onway), title: d.dk && d.dk.onway ? 'Sedang dalam pengiriman' : '', fn: function () { dkAskDlg(d, reload); } });
+    if (can.dkShip) A.push({ key: 'dkShip', icon: 'truck', label: 'Kirim dokumen', fn: function () { dkShipDlg(d, reload); } });
+    if (can.docPhys) A.push({ key: 'docPhys', icon: 'file', label: d.docPhys ? 'Ubah dokumen fisik' : 'Catat dokumen fisik', fn: function () { dkPhysDlg(d, act); } });
     if (can.resume) A.push({ key: 'resume', icon: 'play', label: 'Kembali proses', fn: function () {
       formDlg('Kembali proses', [{ key: 'note', label: 'Catatan penyelesaian masalah', type: 'textarea' }], 'Lanjutkan').then(function (r) { if (r) act('resume', { note: r.note }, { status: 'Kembali Proses' }, 'Kembali diproses'); });
     } });
@@ -586,9 +591,6 @@ var PageRequest = {
     if (can.hold) A.push({ key: 'hold', icon: 'pause', label: 'Hold', fn: function () {
       formDlg('Hold pengajuan', [{ key: 'note', label: 'Masalah', type: 'textarea', required: true }], 'Hold').then(function (r) { if (r) act('hold', { note: r.note }, { status: 'Hold' }, 'Di-hold'); });
     } });
-    if (can.dkAsk) A.push({ key: 'dkAsk', icon: 'send', label: d.dk && d.dk.dest ? 'Ubah tujuan kirim dokumen' : 'Minta kirim dokumen', disabled: !!(d.dk && d.dk.dest && d.dk.onway), title: d.dk && d.dk.onway ? 'Sedang dalam pengiriman' : '', fn: function () { dkAskDlg(d, reload); } });
-    if (can.dkShip) A.push({ key: 'dkShip', icon: 'truck', label: 'Kirim dokumen', fn: function () { dkShipDlg(d, reload); } });
-    if (can.docPhys) A.push({ key: 'docPhys', icon: 'file', label: d.docPhys ? 'Ubah dokumen fisik' : 'Catat dokumen fisik', fn: function () { dkPhysDlg(d, act); } });
     if (can.recordCycle) A.push({ key: 'recordCycle', icon: 'calendar', label: 'Catat siklus berikutnya', fn: function () { finishDlg(d, act, 'cycle.record'); } });
     if (canInfo && !d.loading) A.push({ key: 'info', icon: 'upload', label: 'Bagikan dokumen hasil', fn: function () { Router.go('info/new/' + d.id); } });
 

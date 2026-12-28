@@ -7,7 +7,7 @@ function dkChip(state) { var s = DK_ST[state]; return s ? stChip(s[0], s[1]) : s
 function dkPhysBox(init) {
   init = init || {};
   var phys = init.phys || '', names = (init.docs || []).slice();
-  var listBox = el('div', { class: 'dk-names' }), adder = el('input', { placeholder: 'Nama dokumen, mis. Sertifikat asli', maxlength: 150 });
+  var listBox = el('div', { class: 'dk-names' }), adder = el('input', { placeholder: 'Nama dokumen', maxlength: 150 });
   var add = function () {
     String(adder.value || '').split(/\n|;/).map(function (x) { return x.trim(); }).filter(Boolean).forEach(function (n) { if (names.indexOf(n) < 0 && names.length < 40) names.push(n); });
     adder.value = ''; drawList(); adder.focus();
@@ -23,13 +23,12 @@ function dkPhysBox(init) {
         el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Hapus ' + n, html: ic('x', 'sm'), onclick: function () { names.splice(i, 1); drawList(); } })));
     });
   }
-  var radio = function (val, label, sub) {
-    return el('label', { class: 'opt' }, el('input', { type: 'radio', name: 'dkphys', value: val, checked: phys === val, onchange: function () { phys = val; docsWrap.hidden = phys !== 'ada'; } }),
-      el('div', null, el('b', null, label), el('div', { class: 'xs muted' }, sub)));
+  var radio = function (val, label) {
+    return el('label', { class: 'opt' }, el('input', { type: 'radio', name: 'dkphys', value: val, checked: phys === val, onchange: function () { phys = val; docsWrap.hidden = phys !== 'ada'; } }), el('b', null, label));
   };
   drawList(); docsWrap.hidden = phys !== 'ada';
   var root = el('div', { class: 'dk-phys' }, el('div', { class: 'lbl' }, 'Dokumen fisik', el('span', { class: 'req' }, ' *')),
-    radio('ada', 'Ada dokumen fisik', 'Pengaju bisa meminta dokumennya dikirim'), radio('tidak', 'Tidak ada dokumen fisik', 'Tombol minta kirim tidak muncul di pengaju'), docsWrap);
+    radio('ada', 'Ada dokumen fisik'), radio('tidak', 'Tidak ada dokumen fisik'), docsWrap);
   return {
     el: root,
     value: function () {
@@ -116,20 +115,21 @@ function dkShipDlg(d, done) {
   };
   var seg = function (name, opts, cur, on) {
     return el('div', { class: 'dk-seg' }, opts.map(function (o) {
-      return el('label', { class: 'opt' }, el('input', { type: 'radio', name: name, value: o[0], checked: cur === o[0], onchange: function () { on(o[0]); } }), el('div', null, el('b', null, o[1]), el('div', { class: 'xs muted' }, o[2])));
+      return el('label', { class: 'opt' }, el('input', { type: 'radio', name: name, value: o[0], checked: cur === o[0], onchange: function () { on(o[0]); } }), el('b', null, o[1]));
     }));
   };
   draw();
   var body = el('div', null,
     el('div', { class: 'lbl' }, 'Dokumen yang dikirim'),
-    seg('dkmode', [['lengkap', 'Lengkap', 'Semua sisa dokumen otomatis ikut'], ['sebagian', 'Sebagian', 'Centang dokumen yang dikirim kali ini']], mode, function (v) { mode = v; if (v === 'sebagian') free.forEach(function (i) { pick[i.id] = false; }); draw(); }),
+    seg('dkmode', [['lengkap', 'Lengkap'], ['sebagian', 'Sebagian']], mode, function (v) { mode = v; if (v === 'sebagian') free.forEach(function (i) { pick[i.id] = false; }); draw(); }),
     list,
-    el('div', { class: 'lbl', style: 'margin-top:12px' }, 'Tujuan (dari pengaju)'),
+    el('div', { class: 'lbl', style: 'margin-top:12px' }, 'Tujuan'),
     el('div', { class: 'dk-dest' }, dkDestEl(dest)),
     el('div', { class: 'lbl', style: 'margin-top:12px' }, 'Cara kirim'),
-    seg('dkhow', [['support', 'Lewat Unit Support', 'Pesan Messenger; isi tanggal & jam saja'], ['mandiri', 'Kirim mandiri', 'Langsung tercatat Selesai']], how, function (v) { how = v; noteBox.hidden = v !== 'mandiri'; }),
+    seg('dkhow', [['support', 'Lewat Unit Support'], ['mandiri', 'Kirim mandiri']], how, function (v) { how = v; noteBox.hidden = v !== 'mandiri'; okBtn().textContent = v === 'mandiri' ? 'Catat terkirim' : 'Pesan Messenger'; }),
     noteBox);
-  modal({ title: 'Kirim dokumen', body: body, sticky: true, actions: [{ label: 'Batal' }, { label: 'Lanjut', cls: 'primary', onClick: function (c, ev) {
+  var okBtn = function () { return body.closest('.modal').querySelector('.mact .btn.primary'); };
+  modal({ title: 'Kirim dokumen', body: body, sticky: true, actions: [{ label: 'Batal' }, { label: 'Kirim', cls: 'primary', onClick: function (c, ev) {
     var ids = mode === 'lengkap' ? free.map(function (i) { return i.id; }) : free.filter(function (i) { return pick[i.id]; }).map(function (i) { return i.id; });
     if (!ids.length) return toast('Centang dokumen yang dikirim', 'err');
     if (!how) return toast('Pilih cara kirim', 'err');
@@ -163,6 +163,41 @@ function dkDestEl(dest) {
   return dtKv([['Nama PIC', dest.pic], ['Nomor kontak', dest.phone], ['Alamat', dest.loc ? el('span', { html: GEO.html(dest.loc) }) : '-', true], dest.note ? ['Catatan', dest.note, true] : null]);
 }
 
+/** Bukti terima kirim mandiri: foto tanda terima / resi (maks. 3), diunggah Unit Kerja setelah Selesai.
+ *  Tampil seperti baris berkas di kotak Dokumen (ikon, nama, ukuran · pengunggah · waktu, bagikan WA, unduh). */
+function dkProofRow(d, s, canEdit, reload) {
+  var proof = s.proof || [], wrap = el('div', { class: 'dt-docs dk-proofs' });
+  proof.forEach(function (p, i) {
+    var doc = { id: p.id, name: p.name, mime: 'image/jpeg' };
+    wrap.append(el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('image', 'sm') }),
+      el('div', { class: 'grow' }, el('b', null, 'Bukti terima ' + (i + 1)), el('small', null, [p.size ? fmtSize(p.size) : '', p.byName || '', p.at ? fmtDate(p.at, true) : ''].filter(String).join(' · '))),
+      DocCache.has[p.id] ? el('span', { class: 'off-badge', title: 'Tersimpan di perangkat, bisa dibuka tanpa sinyal' }, 'offline') : null,
+      Wa.btn(doc),
+      el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Unduh bukti terima ' + (i + 1), html: ic('download', 'sm'), onclick: function (e) { downloadDoc(doc, e.currentTarget); } }),
+      canEdit ? el('button', { class: 'iconbtn danger', type: 'button', 'aria-label': 'Hapus bukti terima ' + (i + 1), html: ic('trash', 'sm'), onclick: function (e) {
+        var b = e.currentTarget;
+        confirmDlg('Hapus foto bukti terima ' + (i + 1) + '?', 'Hapus').then(function (ok) {
+          if (!ok) return;
+          busy(b, true);
+          API.call('dk.proof', { id: d.id, shipId: s.id, delId: p.id }).then(function () { toast('Bukti terima dihapus', 'ok'); reload(); })
+            .catch(function (er) { toast(er.network ? 'Butuh sinyal untuk menghapus' : er.message, 'err'); busy(b, false); });
+        });
+      } }) : null));
+  });
+  if (canEdit && proof.length < 3) {
+    var inp = el('input', { type: 'file', accept: 'image/*', hidden: true, onchange: function (e) {
+      var fl = e.target.files[0]; if (!fl) return;
+      busy(addBtn, true);
+      compressImage(fl, 1600, 0.78).then(function (url) { return API.call('dk.proof', { id: d.id, shipId: s.id, photo: url.split(',')[1] }); })
+        .then(function () { toast('Bukti terima diunggah', 'ok'); reload(); })
+        .catch(function (er) { toast(er.network ? 'Butuh sinyal untuk mengunggah' : er.message, 'err'); }).finally(function () { busy(addBtn, false); inp.value = ''; });
+    } });
+    var addBtn = el('button', { class: 'btn sm soft', type: 'button', onclick: function () { inp.click(); } }, icEl('upload', 'sm'), ' Unggah bukti terima' + (proof.length ? ' (' + proof.length + '/3)' : ''));
+    wrap.append(inp, el('div', null, addBtn));
+  }
+  return wrap.children.length ? wrap : null;
+}
+
 /** Kotak "Dokumen fisik" di detail pengajuan. */
 function dkCard(d, reload) {
   var dk = d.dk, can = d.can || {};
@@ -179,7 +214,6 @@ function dkCard(d, reload) {
   });
   body.append(ck);
   if (dk.dest) body.append(el('div', { class: 'dk-sub' }, 'Tujuan · diminta ' + (dk.dest.askedByName ? dk.dest.askedByName + ', ' : '') + fmtDate(dk.dest.askedAt)), dkDestEl(dk.dest));
-  else if (!can.dkAsk) body.append(el('p', { class: 'muted sm', style: 'margin:8px 0 0' }, 'Menunggu pengaju meminta kirim dokumen.'));
   if ((dk.ships || []).length) {
     body.append(el('div', { class: 'dk-sub' }, 'Pengiriman'));
     dk.ships.forEach(function (s) {
@@ -189,12 +223,12 @@ function dkCard(d, reload) {
         el('span', { html: stChip(s.status) }));
       if (s.mode === 'support' && s.orderId && s.status !== 'Dibatalkan') { row.classList.add('tap'); row.onclick = function () { Router.go('so/' + s.orderId); }; }
       body.append(row);
+      var pr = s.mode === 'mandiri' ? dkProofRow(d, s, !!can.dkItems, reload) : null; if (pr) body.append(pr);
     });
   }
   var btns = el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap;margin-top:12px' });
   var lockDest = !!(dk.dest && dk.onway);   // Messenger sedang berjalan: tujuan dikunci
   if (can.dkAsk) btns.append(el('button', { class: 'btn ' + (dk.dest ? 'soft' : 'primary'), type: 'button', disabled: lockDest, onclick: function () { dkAskDlg(d, reload); } }, icEl(lockDest ? 'lock' : 'send', 'sm'), dk.dest ? ' Ubah tujuan' : ' Minta kirim dokumen'));
-  if (can.dkAsk && lockDest) body.append(el('div', { class: 'xs muted', style: 'margin-top:10px' }, 'Sedang dalam pengiriman lewat Unit Support — tujuan tidak bisa diubah sampai pengiriman Selesai atau Dibatalkan.'));
   if (can.dkShip) btns.append(el('button', { class: 'btn primary', type: 'button', onclick: function () { dkShipDlg(d, reload); } }, icEl('truck', 'sm'), ' Kirim dokumen'));
   if (can.dkItems) btns.append(el('button', { class: 'btn soft', type: 'button', onclick: function () { dkItemsDlg(d, reload); } }, icEl('edit', 'sm'), ' Ubah daftar'));
   if (btns.children.length) body.append(btns);
@@ -206,7 +240,7 @@ function dkCard(d, reload) {
 var PageDK = {
   render: function (v) {
     var n = new Date();
-    var st = v._st = v._st || { preset: 'all', from: isoDate(new Date(n.getFullYear(), n.getMonth(), 1)), to: isoDate(new Date(n.getFullYear(), n.getMonth() + 1, 0)), tab: 0, f: '' };
+    var st = v._st = v._st || { preset: 'month', from: isoDate(new Date(n.getFullYear(), n.getMonth(), 1)), to: isoDate(new Date(n.getFullYear(), n.getMonth() + 1, 0)), tab: 0, f: '' };
     var q = { from: st.preset === 'all' ? '' : st.from, to: st.preset === 'all' ? '' : st.to };
     var key = 'dk_list_' + q.from + '_' + q.to, cached = LS.get(key, null);
     if (cached) PageDK.paint(v, st, cached); else v.innerHTML = loadingHtml();
