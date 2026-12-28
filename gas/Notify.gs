@@ -94,11 +94,21 @@ function hNotifTest_(p, ctx) {
 }
 
 /** GET ?api=poll&device=…&since=… (tray Windows). Tidak membuka Spreadsheet selama cache tersedia. */
+/** update-61: notifikasi tray hanya untuk perangkat yang sesinya masih aktif (cache 5 menit agar polling tetap ringan). */
+function pollSessionOk_(deviceId, userId) {
+  const c = CacheService.getScriptCache(), k = 'pollok_' + String(deviceId).slice(0, 80);
+  const hit = c.get(k);
+  if (hit) return hit === userId;
+  const now = Date.now();
+  const ok = readAll_('Sessions').some(function (s) { return s.device === deviceId && s.userId === userId && !isTrue_(s.revoked) && Number(s.expiresAt) > now; });
+  c.put(k, ok ? userId : '-', 300);
+  return ok;
+}
 function pollDevice_(deviceId, since) {
   const now = Date.now();
   if (!deviceId) return { ok: false, error: 'device kosong' };
   const d = findBy_('Devices', 'deviceId', deviceId);
-  if (!d || !d.userId) return { ok: true, bound: false, items: [], v: dataVersion_(), now: now };
+  if (!d || !d.userId || !pollSessionOk_(deviceId, d.userId)) return { ok: true, bound: false, items: [], v: dataVersion_(), now: now };
   let q = [];
   try { q = JSON.parse(CacheService.getScriptCache().get('nq_' + d.userId) || '[]'); } catch (e) { q = []; }
   return { ok: true, bound: true, items: q.filter(function (n) { return Number(n.createdAt) > since; }), v: dataVersion_(), now: now };

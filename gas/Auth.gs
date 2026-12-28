@@ -91,7 +91,7 @@ function authenticate_(token) {
 function revokeSession_(s) {
   s.revoked = true;
   update_('Sessions', s);
-  CacheService.getScriptCache().remove('s_' + s.token);
+  CacheService.getScriptCache().removeAll(['s_' + s.token, 'pollok_' + String(s.device || '').slice(0, 80)]);
 }
 
 function activeSessions_() {
@@ -135,7 +135,7 @@ function hLogin_(p, ctx) {
         .sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); })
         .slice(max).forEach(revokeSession_);
     }
-    if (m.device) bindDevice_(m.device, u.id, m.platform, m.fcm);
+    if (m.device) { bindDevice_(m.device, u.id, m.platform, m.fcm); CacheService.getScriptCache().remove('pollok_' + str_(m.device, 80)); }
     log_(u.id, 'login', sess.platform + ' ' + sess.device);
     return { token: sess.token, user: pubUser_(u) };
   });

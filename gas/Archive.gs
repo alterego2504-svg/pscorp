@@ -80,7 +80,7 @@ function hArchivePrepare_(p, ctx) {
       safeName_(r.clientName)), safeName_(r.code));
     ds.forEach(function (d) { try { DriveApp.getFileById(d.fileId).moveTo(folder); } catch (e) { console.warn('pindah ' + d.id + ': ' + e.message); } });
     const info = ['Kode pengajuan : ' + r.code, 'Klien          : ' + r.clientName, 'Layanan        : ' + r.serviceName, 'Unit kerja     : ' + (u.name || ''),
-      'Status         : ' + r.status, 'Diajukan       : ' + fmtDate_(r.createdAt, 'dd MMM yyyy HH:mm') + ' oleh ' + r.createdByName, 'Terakhir       : ' + fmtDate_(r.updatedAt, 'dd MMM yyyy HH:mm'),
+      'Status         : ' + r.status, 'Diajukan       : ' + idDateTime_(r.createdAt) + ' oleh ' + r.createdByName, 'Terakhir       : ' + idDateTime_(r.updatedAt),
       '', 'Dokumen (' + ds.length + '):'].concat(ds.map(function (d) { return ' - ' + d.name + ' (' + Math.round((Number(d.size) || 0) / 1024) + ' KB)'; }));
     folder.createFile('INFO-' + safeName_(r.code) + '.txt', info.join('\r\n'), 'text/plain');
     withLock_(function () {
