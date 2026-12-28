@@ -78,6 +78,8 @@ function routes_() {
     'service.video': { roles: R_BUILDER, fn: hServiceVideo_ },
     'req.purge': { roles: R_SUPER, fn: hRequestPurge_ },
     'req.fix': { roles: R_SUPER, fn: hRequestFix_ },
+    'so.purge': { roles: R_SUPER, fn: hOrderPurge_ },
+    'so.fix': { roles: R_SUPER, fn: hOrderFix_ },
     'service.videoGet': { roles: R_ALL, fn: hServiceVideoGet_ },
     'event.list': { roles: R_ALL, fn: hEventList_ },
     'holiday.list': { roles: R_ALL, fn: hHolidayList_ },

@@ -433,6 +433,93 @@ function fixStatusDlg(d, btn) {
   }).catch(function (e) { fixErr(btn, e); });
 }
 
+/* ================= update-56: Koreksi & Hapus permanen pesanan Unit Support (Superadmin) ================= */
+function soFixDone(d, res, msg) {
+  if (res) { DB.orders[d.id] = Object.assign(DB.orders[d.id] || {}, res); changed('orders'); }
+  LS.del('so_' + d.id); toast(msg, 'ok');
+  if (Router.cur) Router.paint(Router.cur);
+  Sync.run().catch(function () {});
+}
+function soFixButtons(d) {
+  var out = [], b = function (icon, label, fn) { return el('button', { class: 'btn', type: 'button', onclick: function (ev) { fn(d, ev.currentTarget); } }, icEl(icon, 'sm'), ' ' + label); };
+  if (['Menunggu', 'Terjadwal', 'Berjalan'].indexOf(d.status) >= 0) out.push(b('edit', 'Ubah rincian pesanan…', soFixEditDlg));
+  if (d.status === 'Dibatalkan') out.push(b('history', 'Pulihkan dari Dibatalkan…', soFixStatusDlg));
+  if (d.status === 'Selesai') out.push(b('history', 'Batalkan status Selesai…', soFixStatusDlg));
+  return out;
+}
+function soFixEditDlg(d) {
+  var s = svcById(d.serviceId), f = { clientName: d.clientName || '', item: d.item || '', needDate: d.needDate || '', needTime: d.needTime || '' };
+  var init = {}; (d.answers || []).forEach(function (a) { if (a.type !== 'section') init[a.id] = a.value; });
+  var fields = s ? (s.fields || []).map(function (x) { return x.type === 'file' ? { id: x.id, type: 'info', label: x.label, help: 'File tidak diubah lewat koreksi.' } : x; }) : [];
+  var wrap = el('div', { class: 'fix-form' }), form = fields.length ? renderForm(fields, wrap, { initial: init, uid: 'sfx' + d.id }) : null;
+  var inp = function (k, type, ph) { return el('input', { type: type || 'text', value: f[k], placeholder: ph || '', oninput: function (e) { f[k] = e.target.value; } }); };
+  modal({ title: 'Ubah rincian pesanan', sticky: true, body: el('div', null,
+    el('div', { class: 'note warn', style: 'margin-bottom:12px;padding:10px 12px' }, d.code + ' · ' + d.serviceName + '. Untuk membetulkan salah isi; layanan dan alamat/titik tidak diubah di sini.'),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama klien'), inp('clientName')),
+    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Barang / keterangan'), inp('item')),
+    el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tanggal dibutuhkan'), inp('needDate', 'date')),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jam'), inp('needTime', 'time'))),
+    wrap),
+    actions: [{ label: 'Batal' }, { label: 'Simpan koreksi', cls: 'primary', onClick: function (close, ev) {
+      if (form) { var v = form.validate(); if (!v.ok) return toast('Periksa isian yang ditandai', 'err'); }
+      var b = ev.currentTarget; busy(b, true);
+      API.call('so.fix', Object.assign({ id: d.id, act: 'edit', opId: 'sfx' + Date.now().toString(36) }, f, form ? { answers: form.values() } : {}))
+        .then(function (res) { close(); soFixDone(d, res, 'Rincian pesanan dikoreksi'); })
+        .catch(function (e) { if (form && e.data && e.data.errors) form.showErrors(e.data.errors); fixErr(b, e); });
+    } }] });
+}
+function soFixStatusDlg(d, btn) {
+  busy(btn, true);
+  API.call('so.fix', { id: d.id, act: 'info' }).then(function (x) {
+    busy(btn, false);
+    var restore = d.status === 'Dibatalkan';
+    if (!restore && !x.can.unfinish) return toast('Tidak bisa dikoreksi: ' + (x.unfinishWhy || ''), 'err');
+    var to = restore ? x.restoreTo : x.unfinishTo;
+    var msg = restore ? 'Pesanan ' + d.code + ' kembali ke status "' + to + '", seolah tidak pernah dibatalkan. Catatan pembatalan dihapus dari progres.'
+      : 'Pesanan ' + d.code + ' kembali ke status "' + to + '". Catatan selesai terakhir dihapus dari progres' + ((d.stops || []).length ? ' dan titik terakhir dibuka kembali.' : '.');
+    confirmDlg(msg, restore ? 'Pulihkan' : 'Batalkan Selesai', { title: restore ? 'Pulihkan dari Dibatalkan' : 'Batalkan status Selesai', danger: false }).then(function (ok) {
+      if (!ok) return;
+      busy(btn, true);
+      API.call('so.fix', { id: d.id, act: restore ? 'restore' : 'unfinish', opId: 'sfx' + Date.now().toString(36) }).then(function (res) { soFixDone(d, res, 'Status dikoreksi: ' + to); })
+        .catch(function (e) { fixErr(btn, e); });
+    });
+  }).catch(function (e) { fixErr(btn, e); });
+}
+function soPurgeDialog(d, btn) {
+  busy(btn, true);
+  API.call('so.purge', { id: d.id, dry: true }).then(function (x) {
+    busy(btn, false);
+    var code = el('input', { placeholder: 'Ketik kode pesanan di sini', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false });
+    var why = el('input', { placeholder: 'mis. Data uji coba', maxlength: 300 });
+    var body = el('div', null,
+      el('div', { class: 'note dz-note' }, icEl('alert', 'sm'), ' Tindakan ini ', el('b', null, 'tidak bisa dibatalkan'), ' dari aplikasi.'),
+      el('div', { class: 'list mt' }, el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'grow' },
+        el('div', { class: 't' }, x.code + ' · ' + x.serviceName + (x.clientName ? ' · ' + x.clientName : '')),
+        el('div', { class: 's' }, x.status + ' · dipesan ' + (x.requesterName || '-') + ', ' + fmtDate(x.createdAt))))),
+      el('div', { class: 'b mt', style: 'font-size:12px' }, 'Yang ikut terhapus:'),
+      el('ul', { class: 'sm', style: 'margin:4px 0 0;padding-left:18px;line-height:1.7' },
+        el('li', null, 'Catatan progres: ' + x.logs),
+        el('li', null, 'Foto bukti & lampiran: ' + x.documents + ' file → dipindah ke Sampah Google Drive (bisa dipulihkan 30 hari)'),
+        el('li', null, 'Pesan chat: ' + x.chats),
+        el('li', null, 'Catatan keuangan: ' + x.finance),
+        el('li', null, 'Notifikasi terkait: ' + x.notifications),
+        x.trip ? el('li', null, 'Dikeluarkan dari perjalanan bersama') : null),
+      el('div', { class: 'fld mt' }, el('label', { class: 'lbl' }, 'Alasan (wajib)'), why),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Ketik ', el('b', null, x.code), ' untuk konfirmasi'), code));
+    modal({ title: 'Hapus permanen pesanan?', body: body, actions: [{ label: 'Batal' }, { label: 'Hapus permanen', cls: 'btn-dz', onClick: function (c, ev) {
+      var b = ev.currentTarget; busy(b, true);
+      API.call('so.purge', { id: d.id, code: code.value.trim(), reason: why.value.trim() }).then(function () {
+        c(); delete DB.orders[d.id]; LS.del('so_' + d.id); changed('orders');
+        toast('Pesanan ' + x.code + ' dihapus permanen', 'ok');
+        Router.go('track/support'); Sync.run().catch(function () {});
+      }).catch(function (e) { busy(b, false); check(); toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); });
+    } }] });
+    var ok = $$('#modalRoot .mback:last-child .mact .btn').pop();
+    function check() { ok.disabled = !(code.value.trim() === x.code && why.value.trim()); }
+    code.oninput = check; why.oninput = check; check();
+  }).catch(function (e) { busy(btn, false); toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); });
+}
+
 /* ================= Detail pengajuan ================= */
 var PageRequest = {
   render: function (v, params) {
@@ -754,6 +841,10 @@ var PageOrder = {
     if (can.transfer) A.push({ key: 'transfer', icon: 'swap', label: 'Alihkan', fn: function () { transferDlg(d, act); } });
     var M = [];
     if (can.cancel) M.push({ label: 'Batalkan pesanan', icon: 'trash', danger: true, fn: cancelSo });
+    if (role() === 'superadmin' && !(DB.me && DB.me.remote) && !d.loading) {
+      soFixButtons(d).forEach(function (b) { M.push(b); });
+      if (d.status !== 'Selesai') M.push({ label: 'Hapus permanen…', icon: 'trash', danger: true, fn: function (ev) { soPurgeDialog(d, ev && ev.currentTarget); } });
+    }
 
     var ro = role();
     var F = dtFrame(v, {

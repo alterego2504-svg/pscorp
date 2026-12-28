@@ -62,6 +62,7 @@ function purgeRequest_(r, dry) {
   });
   deleteRows_('DocRequests', readAll_('DocRequests').filter(function (x) { return x.requestId === id; }));
   deleteRows_('Actions', readAll_('Actions').filter(function (a) { return a.requestId === id; }));
+  const chats = chatRows_purge_('req', id); if (chats.length) deleteRows_('Chats', chats);   // update-56: chat ikut terhapus
   deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return String(n.link) === 'req/' + id; }));
   deleteRows_('Requests', [r]);
   return out;
@@ -207,6 +208,173 @@ function hRequestFix_(p, ctx) {
     });
     if (notice) sendNotices_(notice);
     log_(u.id, 'req_fix_' + p.act, r0.code);
+    return out;
+  });
+}
+
+/* =====================================================================
+ * update-56: Hapus permanen & Koreksi Superadmin untuk PESANAN UNIT SUPPORT
+ * (setara dengan pengajuan Unit Kerja). Pesanan Selesai tidak bisa dihapus permanen.
+ * ===================================================================== */
+function chatRows_purge_(kind, refId) {
+  if (!moduleReady_()) return [];
+  try { return readAll_('Chats').filter(function (c) { return c.kind === kind && String(c.refId) === String(refId); }); } catch (e) { return []; }
+}
+function soLogs_(o) {
+  try { return uRead_(o.supportId, 'LogProgres').filter(function (l) { return l.orderId === o.id; }).sort(function (a, b) { return (b.at - a.at) || (b._row - a._row); }); }
+  catch (e) { return []; }
+}
+function soDelLogs_(o, ids) {
+  if (ids.length) uDeleteWhere_(o.supportId, 'LogProgres', function (l) { return l.orderId === o.id && ids.indexOf(l.id) >= 0; });
+}
+
+function purgeOrder_(o, dry) {
+  const id = o.id, key = 'so:' + id;
+  const docs = readAll_('Documents').filter(function (d) { return d.requestIds === key; });
+  const chats = chatRows_purge_('so', id);
+  const fin = (function () { try { return finRead_(o.supportId).filter(function (f) { return f.kind === 'so' && String(f.refId) === id; }); } catch (e) { return []; } })();
+  const out = {
+    logs: soLogs_(o).length, documents: docs.length, chats: chats.length, finance: fin.length,
+    notifications: readAll_('Notifications').filter(function (n) { return String(n.link) === 'so/' + id; }).length,
+    trip: !!orderTripAny_(o)
+  };
+  if (dry) return out;
+  docs.forEach(function (d) { trashFile_(d.fileId); });
+  deleteRows_('Documents', docs);
+  uDeleteWhere_(o.supportId, 'Dokumen', function (x) { return x.requestIds === key; });
+  if (chats.length) deleteRows_('Chats', chats);
+  if (fin.length) {
+    const sh = finSheet_(o.supportId, false);
+    if (sh) fin.map(function (f) { return f._row; }).sort(function (a, b) { return b - a; }).forEach(function (n) { sh.deleteRow(n); });
+    delete _fin['r_' + o.supportId];
+  }
+  // perjalanan bersama: terjadwal → pesanan dikeluarkan; selesai/dipisah → tautannya dilepas
+  const t = orderTripAny_(o);
+  if (t) {
+    if (t.status === TRIP.SCHED) tripDropOrder_(o);
+    else { t.orderIds = JSON.stringify(parseJson_(t.orderIds, []).filter(function (x) { return x !== id; })); saveTrip_(t); }
+  }
+  uDeleteWhere_(o.supportId, 'LogProgres', function (l) { return l.orderId === id; });
+  uDeleteWhere_(o.supportId, 'Pesanan', function (x) { return x.id === id; });
+  deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return String(n.link) === 'so/' + id; }));
+  deleteRows_('SupportOrders', [o]);
+  return out;
+}
+
+function hOrderPurge_(p, ctx) {
+  const u = ctx.user;
+  if (u.role !== 'superadmin' || ctx.session.actorId) throw err_('Hanya Superadmin yang bisa menghapus permanen', 'FORBIDDEN');
+  const o = findBy_('SupportOrders', 'id', str_(p.id, 40));
+  if (!o) throw err_('Pesanan tidak ditemukan', 'NOT_FOUND');
+  if (o.status === SO.DONE) throw err_('Pesanan berstatus Selesai tidak bisa dihapus permanen, karena sudah menjadi catatan pekerjaan yang tuntas.', 'VALIDATION');
+  const t = orderTripAny_(o);
+  if (t && t.status === TRIP.RUN) throw err_('Pesanan ini sedang berjalan dalam perjalanan bersama. Tunggu perjalanannya selesai atau batalkan dulu.', 'VALIDATION');
+  if (p.dry) return Object.assign({ code: o.code, clientName: o.clientName, serviceName: o.serviceName, status: o.status, requesterName: o.requesterName, createdAt: o.createdAt }, purgeOrder_(o, true));
+  const reason = str_(p.reason, 300);
+  if (!reason) throw err_('Alasan wajib diisi', 'VALIDATION');
+  if (String(p.code || '').trim() !== String(o.code)) throw err_('Kode pesanan tidak cocok', 'VALIDATION');
+  return withLock_(function () {
+    const res = purgeOrder_(o, false);
+    log_(u.id, 'order_purge', o.code + ' · ' + o.serviceName + ' · ' + o.clientName + ' · alasan: ' + reason + ' · ' + JSON.stringify(res));
+    return Object.assign({ ok: true, code: o.code }, res);
+  });
+}
+
+/** Koreksi pesanan: ubah rincian, pulihkan dari Dibatalkan, batalkan status Selesai. */
+function soFixInfo_(o) {
+  const out = { status: o.status, can: {} };
+  out.can.edit = [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0;
+  if (o.status === SO.CANCEL) { out.can.restore = true; out.restoreTo = o.assigneeId ? SO.SCHED : SO.WAIT; }
+  if (o.status === SO.DONE) {
+    const t = orderTripAny_(o);
+    out.can.unfinish = !t;
+    out.unfinishTo = SO.RUN;
+    if (t) out.unfinishWhy = 'Pesanan ini selesai lewat perjalanan bersama.';
+  }
+  return out;
+}
+
+function hOrderFix_(p, ctx) {
+  const u = ctx.user;
+  if (u.role !== 'superadmin' || ctx.session.actorId) throw err_('Hanya Superadmin yang bisa mengoreksi', 'FORBIDDEN');
+  const o0 = findBy_('SupportOrders', 'id', str_(p.id, 40));
+  if (!o0) throw err_('Pesanan tidak ditemukan', 'NOT_FOUND');
+  if (p.act === 'info') return soFixInfo_(o0);
+  return once_(p.opId, function () {
+    let msg = '';
+    const out = withLock_(function () {
+      const o = findBy_('SupportOrders', 'id', o0.id);
+      const info = soFixInfo_(o), unit = {};
+      switch (p.act) {
+        case 'edit': {
+          if (!info.can.edit) throw err_('Rincian hanya bisa dikoreksi saat Menunggu, Terjadwal, atau Berjalan', 'FORBIDDEN');
+          const s = findBy_('Services', 'id', o.serviceId);
+          const errors = {};
+          if (p.needDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.needDate))) errors.needDate = 'Format tanggal salah';
+          if (p.needTime !== undefined && !/^\d{2}:\d{2}$/.test(String(p.needTime))) errors.needTime = 'Format jam salah';
+          let ans = null;
+          if (p.answers && s) {
+            const fields = svcFields_(s), det = (uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {});
+            const a = Object.assign({}, p.answers);
+            parseJson_(det.answers, []).forEach(function (x) { if (x.type === 'file') a[x.id] = x.value; });
+            const v = lgValidate_(fields, a);
+            Object.assign(errors, v.errors);
+            if (v.ok) ans = JSON.stringify(answersOut_(fields, v));
+          }
+          if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }
+          if (p.clientName !== undefined) o.clientName = unit.clientName = str_(p.clientName, 150);
+          if (p.item !== undefined) unit.item = str_(p.item, 200);
+          if (p.needDate !== undefined) { o.needDate = unit.needDate = String(p.needDate); if (o.status === SO.WAIT) o.schedDate = o.needDate; }
+          if (p.needTime !== undefined) { o.needTime = unit.needTime = String(p.needTime); if (o.status === SO.WAIT) o.schedTime = o.needTime; }
+          if (ans) unit.answers = ans;
+          msg = 'rincian pesanan diperbarui';
+          break;
+        }
+        case 'restore': {
+          if (!info.can.restore) throw err_('Pesanan ini tidak berstatus Dibatalkan', 'FORBIDDEN');
+          o.status = info.restoreTo;
+          const h = soLogs_(o).find(function (l) { return l.action === 'Dibatalkan'; });
+          if (h) soDelLogs_(o, [h.id]);
+          msg = 'kembali ke status ' + o.status;
+          break;
+        }
+        case 'unfinish': {
+          if (o.status !== SO.DONE) throw err_('Pesanan ini tidak berstatus Selesai', 'FORBIDDEN');
+          if (!info.can.unfinish) throw err_('Status Selesai tidak bisa dikoreksi: ' + info.unfinishWhy, 'FORBIDDEN');
+          const logs = soLogs_(o), stops = parseJson_(o.stops, []);
+          if (stops.length) {
+            // buka lagi titik yang terakhir ditandai selesai
+            const last = stops.filter(function (x) { return x.doneAt; }).sort(function (a, b) { return (Number(b.doneAt) - Number(a.doneAt)) || (stops.indexOf(b) - stops.indexOf(a)); })[0];
+            if (last) { delete last.doneAt; delete last.doneBy; last.photoId = ''; }
+            o.stops = JSON.stringify(stops);
+            const h = logs.find(function (l) { return /^Titik \d+ selesai/.test(String(l.action)); });
+            if (h) soDelLogs_(o, [h.id]);
+            const doneN = stops.filter(function (x) { return x.doneAt; }).length;
+            o.stage = doneN ? 'Titik ' + doneN + ' selesai' : 'Mulai';
+          } else {
+            const fin = SO_STAGES[SO_STAGES.length - 1];
+            const h = logs.find(function (l) { return l.action === fin; });
+            if (h) soDelLogs_(o, [h.id]);
+            const prev = logs.find(function (l) { return l !== h && SO_STAGES.indexOf(l.action) >= 0 && l.action !== fin; });
+            o.stage = prev ? prev.action : 'Mulai';
+          }
+          o.status = SO.RUN;
+          msg = 'kembali ke status ' + SO.RUN;
+          break;
+        }
+        default: throw err_('Koreksi tidak dikenal');
+      }
+      o.updatedAt = Date.now();
+      update_('SupportOrders', o);
+      ['status', 'stage', 'schedDate', 'schedTime', 'updatedAt'].forEach(function (k) { unit[k] = o[k]; });
+      if (o.stops !== undefined) unit.stops = o.stops;
+      try { uPatch_(o.supportId, 'Pesanan', o.id, unit); } catch (e) { /* baris unit tidak ada */ }
+      return orderOut_(o);
+    });
+    const o = findBy_('SupportOrders', 'id', o0.id) || o0;
+    notifyUsers_([o.requesterId, o.assigneeId].concat(supportAdmins_(o.supportId)).filter(function (x, i, a) { return x && x !== u.id && a.indexOf(x) === i; }),
+      'Pesanan dikoreksi Superadmin', o.code + ' · ' + o.serviceName + (o.clientName ? ' · ' + o.clientName : '') + ' — ' + msg, 'so/' + o.id);
+    log_(u.id, 'order_fix_' + p.act, o0.code);
     return out;
   });
 }
