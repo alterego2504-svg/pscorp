@@ -86,8 +86,11 @@ function finOut_(f) {
   const n = function (x) { return Math.max(0, Math.round(Number(x) || 0)); };
   const o = { fee: n(f.fee), note: String(f.note || ''), updatedAt: Number(f.updatedAt) || 0, updatedByName: f.updatedByName || '' };
   FIN_PAYS.forEach(function (p) { o[p[0]] = n(f[p[0]]); o[p[0] + 'At'] = String(f[p[0] + 'At'] || ''); });
+  // update-58: nominal Pelunasan selalu = Biaya − DP − Termin 2 (rekomendasi sistem, tidak bisa kurang/lebih)
+  o.lunas = Math.max(0, o.fee - o.dp - o.t2);
   o.paid = FIN_PAYS.reduce(function (s, p) { return s + (o[p[0] + 'At'] ? o[p[0]] : 0); }, 0);
-  o.left = Math.max(0, o.fee - o.paid);
+  o.lunasDone = !!o.lunasAt;   // Lunas = Pelunasan sudah dicatat
+  o.left = o.lunasDone ? 0 : Math.max(0, o.fee - o.paid);
   return o;
 }
 
@@ -126,12 +129,14 @@ function hFinSave_(p, ctx) {
   if (!row.fee) throw err_('Biaya layanan wajib diisi', 'VALIDATION');
   FIN_PAYS.forEach(function (k) {
     if (kind === 'so') { row[k[0]] = 0; row[k[0] + 'At'] = ''; return; }
-    row[k[0]] = money(p[k[0]], 'Nominal ' + k[1]);
+    row[k[0]] = k[0] === 'lunas' ? 0 : money(p[k[0]], 'Nominal ' + k[1]);
     row[k[0] + 'At'] = day(p[k[0] + 'At'], k[1]);
-    if (row[k[0] + 'At'] && !row[k[0]]) throw err_('Isi nominal ' + k[1] + ' sebelum tanggal diterima', 'VALIDATION');
+    if (k[0] !== 'lunas' && row[k[0] + 'At'] && !row[k[0]]) throw err_('Isi nominal ' + k[1] + ' sebelum tanggal diterima', 'VALIDATION');
   });
-  const planned = row.dp + row.t2 + row.lunas;
-  if (planned > row.fee) throw err_('Jumlah DP, Termin 2 dan Pelunasan melebihi biaya layanan', 'VALIDATION');
+  if (kind !== 'so') {
+    if (row.dp + row.t2 > row.fee) throw err_('Jumlah DP dan Termin 2 melebihi biaya layanan', 'VALIDATION');
+    row.lunas = row.fee - row.dp - row.t2;   // update-58: Pelunasan = sisa tagihan, ditetapkan sistem
+  }
   finSheet_(x.unit, true);   // Unit Usaha: spreadsheet dibuat sekali di sini (di luar kunci)
   return withLock_(function () {
     delete _fin['r_' + x.unit];
@@ -202,7 +207,10 @@ function finRows_(u, p) {
       title: it.kind === 'so' ? (r.serviceName + (r.clientName ? ' · ' + r.clientName : '')) : r.clientName,
       sub: it.kind === 'so' ? soRoute_(r) : r.serviceName,
       side: finSide_(it.unit, it.kind, r), unitName: multi ? ((company_(it.unit) || {}).name || '') : '',
-      fin: f, cancelled: cancelled
+      fin: f, cancelled: cancelled,
+      // update-58: untuk tab Rekap (per layanan, per klien / unit pengaju)
+      svc: r.serviceName || '', client: r.clientName || '',
+      payer: it.kind === 'so' ? ((company_(r.requesterCompanyId) || {}).name || '') : (finSide_(it.unit, it.kind, r) === 'penerima' ? ((company_(r.companyId) || {}).name || '') : (r.clientName || ''))
     });
   });
   out.sort(function (a, b) { return b.createdAt - a.createdAt; });
@@ -221,9 +229,33 @@ function finTotals_(rows) {
   return t;
 }
 
+/** update-58: rekap per bulan (tanggal diajukan), per layanan, per klien / unit pengaju, umur piutang. */
+function finRecap_(rows) {
+  const g = { month: {}, svc: {}, who: {} }, now = Date.now();
+  const age = [['0–30 hari', 0, 30], ['31–60 hari', 31, 60], ['61–90 hari', 61, 90], ['> 90 hari', 91, 1e9]].map(function (a) { return { name: a[0], lo: a[1], hi: a[2], n: 0, left: 0 }; });
+  const add = function (map, key, label, x) {
+    const o = map[key] = map[key] || { key: key, name: label, n: 0, fee: 0, paid: 0, left: 0 };
+    o.n++; o.paid += x.fin.paid;
+    if (x.cancelled) o.fee += x.fin.paid; else { o.fee += x.fin.fee; o.left += x.fin.left; }
+  };
+  rows.forEach(function (x) {
+    if (!x.fin) return;
+    const ym = fmtDate_(x.createdAt, 'yyyy-MM-dd').slice(0, 7), pr = ym.split('-');
+    add(g.month, ym, BULAN_[Number(pr[1]) - 1].slice(0, 3) + ' ' + pr[0], x);
+    add(g.svc, x.svc || '-', x.svc || '-', x);
+    add(g.who, x.payer || '-', x.payer || '-', x);
+    if (!x.cancelled && x.fin.left > 0) {
+      const d = Math.floor((now - Number(x.createdAt)) / 864e5), b = age.find(function (a) { return d >= a.lo && d <= a.hi; });
+      if (b) { b.n++; b.left += x.fin.left; }
+    }
+  });
+  const list = function (m, byKey) { return Object.keys(m).map(function (k) { return m[k]; }).sort(byKey ? function (a, b) { return a.key < b.key ? -1 : 1; } : function (a, b) { return b.fee - a.fee || b.n - a.n; }); };
+  return { month: list(g.month, true), svc: list(g.svc), who: list(g.who), age: age.map(function (a) { return { name: a.name, n: a.n, left: a.left }; }) };
+}
+
 function hFinList_(p, ctx) {
   const rows = finRows_(ctx.user, p);
-  return { rows: rows, totals: finTotals_(rows), support: ctx.user.role === 'admin_us' };
+  return { rows: rows, totals: finTotals_(rows), recap: finRecap_(rows), support: ctx.user.role === 'admin_us' };
 }
 
 function hFinExport_(p, ctx) {
@@ -235,19 +267,27 @@ function hFinExport_(p, ctx) {
     body = rows.map(function (x) { return [x.code, x.title, x.sub, dayLabelIso_(fmtDate_(x.createdAt, 'yyyy-MM-dd')), x.status, x.fin ? x.fin.fee : '', x.fin ? x.fin.note : 'Belum dicatat']; });
   } else {
     head = ['Kode', 'Klien', 'Layanan', 'Tanggal diajukan', 'Status', 'Pencatatan'].concat(rows.some(function (x) { return x.unitName; }) ? ['Unit'] : [])
-      .concat(['Biaya layanan', 'DP', 'DP diterima', 'Termin 2', 'Termin 2 diterima', 'Pelunasan', 'Pelunasan diterima', 'Diterima', 'Sisa', 'Catatan']);
+      .concat(['Biaya layanan', 'DP', 'DP diterima', 'Termin 2', 'Termin 2 diterima', 'Pelunasan', 'Pelunasan diterima', 'Diterima', 'Sisa', 'Status bayar', 'Catatan']);
     const withUnit = head.indexOf('Unit') >= 0;
     body = rows.map(function (x) {
       const f = x.fin;
       const base = [x.code, x.title, x.sub, dayLabelIso_(fmtDate_(x.createdAt, 'yyyy-MM-dd')), x.status, x.side === 'penerima' ? 'Harga layanan' : 'Harga ke klien'].concat(withUnit ? [x.unitName] : []);
-      if (!f) return base.concat(['', '', '', '', '', '', '', '', '', 'Belum dicatat']);
-      return base.concat([f.fee, f.dp || '', d(f.dpAt), f.t2 || '', d(f.t2At), f.lunas || '', d(f.lunasAt), f.paid, x.cancelled ? 'Tidak ditagih' : f.left, f.note]);
+      if (!f) return base.concat(['', '', '', '', '', '', '', '', '', '', 'Belum dicatat']);
+      return base.concat([f.fee, f.dp || '', d(f.dpAt), f.t2 || '', d(f.t2At), f.lunas || '', d(f.lunasAt), f.paid, x.cancelled ? 'Tidak ditagih' : f.left, x.cancelled ? 'Dibatalkan' : f.lunasAt ? 'Lunas' : 'Belum lunas', f.note]);
     });
   }
   const t = finTotals_(rows);
   const sum = sup ? [['Ringkasan', ''], ['Pesanan tercatat', t.noted], ['Belum dicatat', rows.length - t.noted], ['Total biaya layanan', t.fee]]
     : [['Ringkasan', ''], ['Pengajuan tercatat', t.noted], ['Belum dicatat', rows.length - t.noted], ['Biaya layanan', t.fee], ['Diterima', t.paid], ['Sisa', t.left]];
   const label = (p.from || 'semua') + '_' + (p.to || '');
-  return xlsx_('Keuangan-Unit-' + label + '.xlsx', [{ name: 'Catatan keuangan', rows: [head].concat(body) }, { name: 'Ringkasan', rows: sum }]);
+  const rc = finRecap_(rows);
+  const grp = function (title, list) {
+    return [[title, 'Jumlah'].concat(sup ? ['Biaya layanan'] : ['Biaya layanan', 'Diterima', 'Sisa'])].concat(list.map(function (o) { return [o.name, o.n].concat(sup ? [o.fee] : [o.fee, o.paid, o.left]); }));
+  };
+  const sheets = [{ name: 'Catatan keuangan', rows: [head].concat(body) }, { name: 'Ringkasan', rows: sum },
+    { name: 'Rekap per bulan', rows: grp('Bulan diajukan', rc.month) }, { name: 'Per layanan', rows: grp('Layanan', rc.svc) },
+    { name: sup ? 'Per unit pemesan' : 'Per klien - unit pengaju', rows: grp(sup ? 'Unit pemesan' : 'Klien / unit pengaju', rc.who) }];
+  if (!sup) sheets.push({ name: 'Umur piutang', rows: [['Umur sejak diajukan', 'Jumlah', 'Sisa tagihan']].concat(rc.age.map(function (a) { return [a.name, a.n, a.left]; })) });
+  return xlsx_('Keuangan-Unit-' + label + '.xlsx', sheets);
 }
 function dayLabelIso_(iso) { const p = String(iso).split('-'); return p.length === 3 ? Number(p[2]) + ' ' + BULAN_[Number(p[1]) - 1] + ' ' + p[0] : String(iso); }
