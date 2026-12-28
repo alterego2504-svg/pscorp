@@ -1356,3 +1356,6 @@ html.dark .btn.primary,html.dark .chip.on,html.dark .badge.navy,html.dark .dt-n{
 html.dark .avatar:not(:has(img)),html.dark .badge:not(.navy){background:#b04a4a}
 html.dark .btn.soft{color:var(--info)}
 html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee9592}
+/* update-57: pilihan unit di baris tab Monitoring tidak terpotong ("Se…") */
+.tk-tabs .tk-tools{min-width:0;flex:0 1 auto;max-width:58%}
+.tk-tabs .tk-tools .mn-unit{max-width:100%;min-width:0;flex:0 1 auto}
