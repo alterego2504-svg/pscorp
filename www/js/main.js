@@ -51,6 +51,7 @@ Router.add(/^event\/(.+)$/, PageEvent);
 Router.add(/^hadir\/(.+)$/, PageHadir);
 Router.add(/^notif$/, PageNotif);
 Router.add(/^account$/, PageAccount);
+Router.add(/^boni$/, PageBoni);
 Router.add(/^keu$/, guard(PageKeu, ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us']));
 Router.add(/^ops$/, guard(PageOps, R.us));
 Router.add(/^res$/, guard(PageResources, R.us));
@@ -65,6 +66,7 @@ Router.add(/^archive$/, guard(PageArchive, R.sup));
 var App = {
   home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
   nav: function (path) {
+    document.body.classList.toggle('boni-on', path === 'boni');   // Boni tampil layar penuh
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = NAVS[u.role] || [];

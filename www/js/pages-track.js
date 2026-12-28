@@ -1323,6 +1323,20 @@ var PageNotif = {
 };
 
 /* ================= Akun ================= */
+/* ================= update-52: Hiburan · Boni (khusus HP) ================= */
+function canPlayBoni() {
+  if (Native.kind === 'android') return true;
+  if (Native.kind) return false;   // EXE
+  return !!(window.matchMedia && matchMedia('(pointer: coarse)').matches) && /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+var PageBoni = {
+  render: function (v) {
+    if (!canPlayBoni() || (DB.me && DB.me.remote)) { v.innerHTML = emptyHtml('lock', 'Boni hanya bisa dimainkan di HP.'); return; }
+    v.innerHTML = '';
+    v.append(el('iframe', { class: 'boni-frame', src: 'boni/index.html', title: 'Boni', allow: 'autoplay' }));
+  }
+};
+
 var PageAccount = {
   render: function (v) {
     var u = DB.me || {};
@@ -1339,6 +1353,8 @@ var PageAccount = {
       (u.role === 'dir_uk' || u.role === 'superadmin' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Builder layanan</a>' : '') +
       (u.remote ? '<button class="btn danger" id="rx" type="button">' + ic('logout', 'sm') + ' Keluar remote</button>' : '<button class="btn danger" id="lo" type="button">' + ic('logout', 'sm') + ' Keluar</button>') + '</div></div>' +
       (u.remote ? '<div class="card"><h3>Remote workspace</h3><p class="muted">Anda sedang bertindak atas nama <b>' + esc(u.name) + '</b>. Semua tindakan tercatat sebagai "' + esc(u.name) + ' (oleh ' + esc(u.remote.actorName) + ')". Ganti password tidak tersedia selama remote.</p></div>' :
+      (canPlayBoni() ? '<a class="card boni-card" href="#/boni"><span class="boni-ic"><svg viewBox="0 0 120 150" aria-hidden="true"><ellipse cx="60" cy="78" rx="44" ry="60" fill="#bfeee3" stroke="#3aa58c" stroke-width="5"/><circle cx="44" cy="60" r="9" fill="#8fdcc7"/><circle cx="76" cy="90" r="11" fill="#8fdcc7"/><circle cx="50" cy="110" r="7" fill="#8fdcc7"/></svg></span>' +
+        '<span class="grow"><b>Hiburan · Boni</b><small>Rawat Boni, alien kecil yang jatuh dari langit</small></span>' + ic('right', 'sm') + '</a>' : '') +
       '<form class="card" id="pf"><h3>Ganti password</h3><div class="fld"><label class="lbl">Password lama</label><input name="o" type="password" required></div>' +
       '<div class="fld"><label class="lbl">Password baru (min. 6)</label><input name="n" type="password" minlength="6" required></div><button class="btn primary" id="pb">Simpan password</button>' +
       '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form>') +
