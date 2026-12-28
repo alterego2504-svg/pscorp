@@ -343,6 +343,7 @@ var Router = {
     Router.cur = v;
     App.nav(path);
     if (v.rev !== DB.rev || !pg.keep) Router.paint(v); else if (pg.onShow) pg.onShow(v.el, v.params);
+    Bus.emit('show', v);   // update-51: mis. animasi Dashboard diputar ulang tiap halaman dibuka
     if (!pg.keep) window.scrollTo(0, 0);
   },
   paint: function (v) {

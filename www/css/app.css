@@ -1316,10 +1316,21 @@ button.db-done{cursor:pointer}
 .ak-grp.open .ak-h>svg:last-child{transform:none}
 .ak-grp .list{border-top:1px solid var(--line2);padding:0 14px}
 .ak-grp .list .li:last-child{border-bottom:0}
-.mv{transition:width .65s cubic-bezier(.2,.8,.2,1),stroke-dasharray .7s cubic-bezier(.2,.8,.2,1),stroke-dashoffset .7s cubic-bezier(.2,.8,.2,1)!important}
+.mv{transition:width 1.25s cubic-bezier(.2,.8,.2,1),stroke-dasharray 1.3s cubic-bezier(.2,.8,.2,1),stroke-dashoffset 1.3s cubic-bezier(.2,.8,.2,1)!important}
 @media (prefers-reduced-motion:reduce){.mv{transition:none!important}}
 .wa-btn{color:#1a9c4b}
 .wa-btn:hover{background:#eaf7ef}
 .ch-frow{display:flex;gap:6px;align-items:center;width:100%;min-width:0}
 .ch-frow .ch-file{flex:1;width:auto;min-width:0}
 .ch-wa{flex:none;width:36px;height:36px}
+
+/* update-51: penanda perubahan angka Dashboard */
+.mv-host{position:relative}
+.mv-hl{animation:mvHl 1.6s ease-out 2}
+@keyframes mvHl{0%{box-shadow:0 0 0 0 rgba(29,78,137,.38)}100%{box-shadow:0 0 0 10px rgba(29,78,137,0)}}
+.mv-d{position:absolute;top:6px;right:6px;z-index:2;font-size:11px;font-weight:800;line-height:1;padding:4px 7px;border-radius:999px;color:#fff;background:var(--navy);
+  box-shadow:0 2px 6px rgba(16,24,40,.18);animation:mvIn .45s cubic-bezier(.2,.8,.2,1) both;transition:opacity .5s,transform .5s;pointer-events:auto}
+.mv-d.down{background:#5d6b7e}
+.mv-d.out{opacity:0;transform:translateY(-6px)}
+@keyframes mvIn{from{opacity:0;transform:translateY(6px) scale(.8)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.mv-hl{animation:none}.mv-d{animation:none}}

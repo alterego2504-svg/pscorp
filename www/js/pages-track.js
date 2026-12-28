@@ -1000,7 +1000,7 @@ var PageDash = {
     pager.append(p0, p1); v.append(pager);
     var head = v.firstElementChild;
     var mark = function () { Array.prototype.forEach.call(head.querySelectorAll('[data-tab]'), function (x) { x.setAttribute('aria-selected', String(Number(x.dataset.tab) === st.tab)); }); };
-    var pg = HPager(pager, function (i) { st.tab = i; mark(); });
+    var pg = HPager(pager, function (i) { var ch = st.tab !== i; st.tab = i; mark(); if (ch && window.Motion) setTimeout(function () { Motion.replay(v); }, 60); });
     pg.go(st.tab, false);
 
     var reRender = function () { var y = window.scrollY; PageDash.render(v); window.scrollTo(0, y); };

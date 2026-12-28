@@ -1,11 +1,12 @@
-/* PSCorp — animasi angka & grafik (update-49).
+/* PSCorp — animasi angka & grafik (update-49; update-51: lebih lambat, diputar ulang tiap Dashboard dibuka,
+ * penanda perubahan "+N" untuk angka Dashboard yang berbeda dari kunjungan sebelumnya).
  * Angka di kotak status/statistik berjalan dari nilai lama ke nilai baru; batang & donat tumbuh;
  * garis tren tergambar. Hanya saat nilainya berubah (atau tampil pertama kali di sesi ini).
  * Mengikuti setelan "kurangi animasi" perangkat. Tidak menyentuh server. */
 var Motion = (function () {
   var NUM = '.tk-tile b, .db-total b, .db-tile b, .db-li b, .db-sum b, .db-avg b, .db-done b, .db-bt b, .db-donut svg text:first-of-type';
   var BAR = '.db-stack, .db-track1 > i';
-  var mem = {}, busy = typeof WeakSet === 'function' ? new WeakSet() : null, DUR = 650;
+  var mem = {}, busy = typeof WeakSet === 'function' ? new WeakSet() : null, DUR = 1300;
   var rm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
   var off = function () { return rm.matches || document.hidden; };
   var ease = function (t) { return 1 - Math.pow(1 - t, 3); };
@@ -31,6 +32,20 @@ var Motion = (function () {
       else { node.textContent = fmt(p, p.n); if (busy) busy.delete(node); }
     })(t0);
   }
+  // Penanda perubahan (Dashboard): bandingkan dengan nilai saat terakhir dilihat
+  var seen = LS.get('mvSeen', {}) || {}, saveT = 0;
+  function saveSeen() { clearTimeout(saveT); saveT = setTimeout(function () { LS.set('mvSeen', seen); }, 400); }
+  function delta(node, k, n) {
+    var was = seen[k]; seen[k] = n; saveSeen();
+    if (was === undefined || was === n) return;
+    var host = node.closest('.db-total, .db-tile, .db-done'); if (!host) return;   // hanya kotak statistik utama
+    var old = host.querySelector(':scope > .mv-d'); if (old) old.remove();
+    var dv = Math.round((n - was) * 100) / 100;
+    host.classList.add('mv-host', 'mv-hl');
+    var chip = el('span', { class: 'mv-d ' + (dv > 0 ? 'up' : 'down'), title: 'Sebelumnya ' + String(was).replace('.', ',') }, (dv > 0 ? '+' : '−') + String(Math.abs(dv)).replace('.', ','));
+    host.append(chip);
+    setTimeout(function () { chip.classList.add('out'); host.classList.remove('mv-hl'); setTimeout(function () { chip.remove(); }, 600); }, 6000);
+  }
   function key(view, sel, i) { return (view.getAttribute('data-route') || '') + '|' + sel + '|' + i; }
 
   function nums(view) {
@@ -40,6 +55,7 @@ var Motion = (function () {
         var p = parse(node.textContent.trim()); if (!p) return;
         var k = key(view, sel, i), prev = mem[k];
         mem[k] = p.n;
+        if ((view.getAttribute('data-route') || '') === 'dash') delta(node, k, p.n);
         if (prev === p.n || off() || !p.n && prev === undefined) return;
         countTo(node, p, prev === undefined ? 0 : prev);
       });
@@ -86,6 +102,15 @@ var Motion = (function () {
     });
   }
   function run(view) { if (!view || view.hidden) return; nums(view); bars(view); }
+  /** Putar ulang semua animasi di halaman (dari nol), mis. saat Dashboard dibuka lagi atau pindah tab. */
+  function replay(view) {
+    if (!view || view.hidden || off()) return;
+    var pre = (view.getAttribute('data-route') || '') + '|';
+    Object.keys(mem).forEach(function (k) { if (k.indexOf(pre) === 0) delete mem[k]; });
+    Array.prototype.forEach.call(view.querySelectorAll(BAR + ', .db-donut svg circle[stroke-dasharray], .db-chart svg path'), function (e) { e._mv = 0; e.classList.remove('mv'); });
+    run(view);
+  }
+  if (window.Bus) Bus.on('show', function (v) { if (v && v.key === 'dash') requestAnimationFrame(function () { replay(v.el); }); });
 
   var queued = false;
   function scan() {
@@ -98,5 +123,5 @@ var Motion = (function () {
     new MutationObserver(function () { if (!queued) { queued = true; requestAnimationFrame(scan); } }).observe(root, { childList: true, subtree: true });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start); else start();
-  return { run: run, parse: parse, fmt: fmt };
+  return { run: run, replay: replay, parse: parse, fmt: fmt };
 })();
