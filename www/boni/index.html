@@ -86,6 +86,48 @@ button{font:inherit;cursor:pointer;border:0}
 @keyframes fly{0%{transform:translate(0,0)}25%{transform:translate(30px,-14px)}50%{transform:translate(0,-26px)}75%{transform:translate(-30px,-12px)}100%{transform:translate(0,0)}}
 .puff{position:absolute;width:18px;height:18px;border-radius:50%;background:#d9dce6;opacity:.85;pointer-events:none;animation:puff 2.6s ease-out forwards}
 @keyframes puff{to{transform:translate(24px,-90px) scale(2.6);opacity:0}}
+.coin{font-size:12.5px;font-weight:800;background:#fff3c4;color:#7a5a00;border-radius:999px;padding:5px 10px}
+.gear.shop{font-size:17px}
+.tray{position:relative;z-index:4;display:flex;gap:8px;overflow-x:auto;padding:8px 14px 0;scrollbar-width:none}
+.tray::-webkit-scrollbar{display:none}
+.fi{position:relative;flex:none;width:64px;background:#fff;border-radius:16px;padding:6px 4px;text-align:center;box-shadow:0 2px 8px rgba(40,30,90,.08);touch-action:none}
+.fi span{display:block;font-size:30px;line-height:1.1}
+.fi small{display:block;font-size:10.5px;font-weight:700;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.fi i{position:absolute;right:2px;top:2px;background:var(--ink);color:#fff;font-style:normal;font-size:10px;font-weight:800;border-radius:999px;padding:2px 6px}
+.decor{position:absolute;inset:0;pointer-events:none;z-index:1}
+.poster{position:absolute;left:8%;top:30%;width:74px;height:94px;background:#fff;border:5px solid #9b3b34;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;transform:rotate(-4deg);box-shadow:0 4px 10px rgba(0,0,0,.12)}
+.poster b{color:#9b3b34;font-size:26px;font-weight:900;line-height:1}.poster small{color:#9b3b34;font-size:9px;font-weight:800;letter-spacing:3px}
+.lamp{position:absolute;right:16%;top:0;width:2px;height:24%;background:#5b5470}
+.lamp:after{content:"";position:absolute;left:-22px;bottom:-24px;width:46px;height:26px;border-radius:24px 24px 6px 6px;background:#ffd36b;box-shadow:0 18px 40px 16px rgba(255,214,107,.35)}
+.hd .tag{white-space:nowrap}
+.carpet{position:absolute;left:50%;bottom:calc(9vh - 18px);width:min(80vw,320px);transform:translateX(-50%);z-index:0;height:46px;border-radius:50%;background:#f0a7b8;opacity:.75}
+.carpet.biru{background:#9cc4ff}
+.room.w-mint{background:#dcf5ec}.room.w-mint .floor{background:#c3e9dc}
+.room.w-peach{background:#ffe6d6}.room.w-peach .floor{background:#f6cfb8}
+.room.w-night{background:#232a52}.room.w-night .floor{background:#1b2143}
+.room.w-night .hd b{color:#fff}
+.shopr{background:#fff5e6}
+.shopr .awn{height:54px;flex:none;background:repeating-linear-gradient(90deg,#e5484d 0 34px,#fff 34px 68px);border-radius:0 0 22px 22px;box-shadow:0 4px 10px rgba(0,0,0,.08)}
+.tabs{display:flex;gap:6px;padding:10px 14px}
+.tabs button{flex:1;padding:10px 4px;border-radius:999px;background:#fff;font-weight:800;font-size:12.5px;color:var(--mut)}
+.tabs button.on{background:var(--ink);color:#fff}
+.grid{flex:1;overflow-y:auto;display:grid;grid-template-columns:repeat(2,1fr);gap:10px;padding:4px 14px calc(env(safe-area-inset-bottom) + 16px);align-content:start}
+.it{background:#fff;border-radius:18px;padding:12px 10px;text-align:center;box-shadow:0 2px 10px rgba(80,50,0,.08)}
+.it .pv{height:76px;display:flex;align-items:center;justify-content:center;font-size:44px}
+.it .pv svg{height:80px;width:80px}
+.it b{display:block;font-size:13.5px;margin-top:4px}
+.it small{display:block;font-size:11.5px;color:var(--mut);min-height:30px}
+.it button{margin-top:8px;width:100%;padding:9px;border-radius:999px;font-weight:800;font-size:13px;background:#7ee0a8;color:#123}
+.it button.own{background:#eef0f7;color:var(--ink)}.it button.on{background:var(--ink);color:#fff}
+.it button[disabled]{opacity:.45}
+.gamer{background:#1d2450;touch-action:none}
+.ghd{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 12px) 14px 8px;color:#fff;font-weight:800;position:relative;z-index:3}
+.ghd .grow{flex:1}
+.field{position:relative;flex:1;overflow:hidden}
+.drop{position:absolute;left:0;top:0;font-size:30px;line-height:1;pointer-events:none}
+.gboni{position:absolute;bottom:14px;width:96px;margin-left:-48px;pointer-events:none;transition:opacity .2s}
+.gover{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:rgba(20,26,51,.72);color:#fff;text-align:center}
+.gover b{font-size:26px}
 .fld{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:12px;font:inherit;font-size:15px;margin-bottom:12px}
 .act:active{transform:scale(.95)}
 .act[disabled]{opacity:.45}
@@ -134,15 +176,30 @@ button{font:inherit;cursor:pointer;border:0}
 </section>
 
 <section id="room" class="scene room" hidden>
-  <div class="floor"></div>
+  <div class="floor"></div><div class="decor" id="decor"></div>
   <div class="top">
-    <div class="hd"><b>Boni</b><span class="tag" id="stageTag"></span><span class="tag" id="ageTag"></span><span class="grow"></span><button class="gear" onclick="openSet()" aria-label="Pengaturan">⚙</button><button class="gear" id="closeBtn" hidden onclick="parent.history.back()" aria-label="Tutup">✕</button></div>
+    <div class="hd"><b>Boni</b><span class="tag" id="stageTag"></span><span class="tag" id="ageTag"></span><span class="grow"></span><span class="coin" id="coin">🪙 0</span><button class="gear shop" onclick="openShop()" aria-label="Toko">🏪</button><button class="gear" onclick="openSet()" aria-label="Pengaturan">⚙</button><button class="gear" id="closeBtn" hidden onclick="parent.history.back()" aria-label="Tutup">✕</button></div>
     <div class="bars" id="bars"></div>
   </div>
   <div class="note" id="note" hidden></div>
   <div class="pill" id="pill" hidden></div>
-  <div class="stage"><div class="pet" id="petBox"><div class="bub" id="bub"></div><div id="petSvg" class="bob"></div><div class="zz" id="zz" hidden>Z</div></div><div class="hint" id="hint" hidden></div></div>
+  <div class="stage"><div id="carpetBox"></div><div class="pet" id="petBox"><div class="bub" id="bub"></div><div id="petSvg" class="bob"></div><div class="zz" id="zz" hidden>Z</div></div><div class="hint" id="hint" hidden></div></div>
+  <div class="tray" id="tray" hidden></div>
   <div class="acts" id="acts"></div>
+</section>
+
+<section id="shop" class="scene shopr" hidden>
+  <div class="awn"></div>
+  <div class="ghd" style="color:var(--ink);padding-top:12px"><b style="font-size:18px">Toko Boni</b><span class="grow"></span><span class="coin" id="coin2">🪙 0</span><button class="gear" onclick="closeShop()" aria-label="Kembali ke kamar">✕</button></div>
+  <div class="tabs" id="stabs"></div>
+  <div class="grid" id="sgrid"></div>
+</section>
+
+<section id="game" class="scene gamer" hidden>
+  <div class="stars"></div>
+  <div class="ghd"><span>⭐ Tangkap Bintang</span><span class="grow"></span><span id="gscore">🪙 0</span><span id="glife">❤️❤️❤️</span><span id="gtime">45</span></div>
+  <div class="field" id="field"><div class="gboni" id="gboni"></div></div>
+  <div class="gover" id="gover" hidden></div>
 </section>
 
 <div class="sheet" id="set" hidden onclick="if(event.target===this)this.hidden=true">
@@ -176,7 +233,7 @@ var KEY = ME ? 'boni_v1_' + ME.id : 'boni_v1';
 var S = null;
 
 function store(v) { try { if (v === undefined) return JSON.parse(localStorage.getItem(KEY) || 'null'); localStorage.setItem(KEY, JSON.stringify(v)); } catch (e) { return null; } }
-function fresh() { return { player: (S && S.player) || '', phase: 'intro', born: 0, last: Date.now(), age: 0, speed: (S && S.speed) || 1, n: {}, sick: 0, sleep: false, cnt: { main: 0, makan: 0, ngobrol: 0 }, gen: ((S && S.gen) || 0) + 1 }; }
+function fresh() { return { coin: 30, inv: {}, own: {}, wear: {}, decor: {}, bonusDay: 0, lastStage: '', best: 0, player: (S && S.player) || '', phase: 'intro', born: 0, last: Date.now(), age: 0, speed: (S && S.speed) || 1, n: {}, sick: 0, sleep: false, cnt: { main: 0, makan: 0, ngobrol: 0 }, gen: ((S && S.gen) || 0) + 1 }; }
 function stage() { var a = S.age; return a < STAGE_END.egg ? 'egg' : a < STAGE_END.bayi ? 'bayi' : a < STAGE_END.remaja ? 'remaja' : 'dewasa'; }
 function needs() { var st = stage(); return st === 'egg' ? NEED.egg : st === 'dewasa' ? NEED.pet.concat(NEED.dewasa) : NEED.pet; }
 /* Senang & Rokok habis tidak membuat sakit (hanya bosan / asem) */
@@ -271,13 +328,13 @@ function petSvg(st, mood, vr) {
   var dirt = dl ? DIRT.slice(0, dl === 1 ? 3 : 7).map(function (d) { return '<ellipse cx="' + d[0] + '" cy="' + d[1] + '" rx="' + d[2] + '" ry="' + d[3] + '" fill="#7a5a32" opacity=".45"/>'; }).join('') +
     (dl === 2 ? '<path d="M58 70 q-6 -10 0 -20 q6 -10 0 -20 M142 70 q-6 -10 0 -20 q6 -10 0 -20" fill="none" stroke="#8a9a6a" stroke-width="3" stroke-linecap="round" opacity=".7"/>' : '') : '';
   return '<svg viewBox="0 0 200 200"><ellipse cx="100" cy="194" rx="62" ry="7" fill="#0002"/><g transform="translate(100 190) scale(' + s + ') translate(-100 -190)">' +
-    antenna(-14) + (two ? antenna(14) : '') + arms + shape + spots + dirt + eyes +
-    (mood === 'tidur' || mood === 'sakit' || mood === 'bosan' ? '' : '<ellipse cx="66" cy="132" rx="8" ry="5" fill="#f6a5b8"/><ellipse cx="134" cy="132" rx="8" ry="5" fill="#f6a5b8"/>') + mouth + '</g></svg>';
+    antenna(-14) + (two ? antenna(14) : '') + arms + shape + spots + dirt + accBody(st) + eyes + accEyes() +
+    (mood === 'tidur' || mood === 'sakit' || mood === 'bosan' ? '' : '<ellipse cx="66" cy="132" rx="8" ry="5" fill="#f6a5b8"/><ellipse cx="134" cy="132" rx="8" ry="5" fill="#f6a5b8"/>') + mouth + accHead(st) + '</g></svg>';
 }
 
 /* ---------- tampilan ---------- */
 var $ = function (id) { return document.getElementById(id); };
-function show(id) { ['intro', 'hatch', 'bye', 'room'].forEach(function (x) { $(x).hidden = x !== id; }); }
+function show(id) { ['intro', 'hatch', 'bye', 'room', 'shop', 'game'].forEach(function (x) { $(x).hidden = x !== id; }); }
 function stars(el) { if (el.childElementCount) return; for (var i = 0; i < 60; i++) { var s = document.createElement('i'); s.style.left = Math.random() * 100 + '%'; s.style.top = Math.random() * 70 + '%'; s.style.animationDelay = (Math.random() * 3) + 's'; el.appendChild(s); } }
 document.querySelectorAll('.stars').forEach(stars);
 
@@ -287,11 +344,13 @@ function ageText() {
 }
 var lastActs = '', lastLook = '';
 function paint() {
+  if (!$('shop').hidden || !$('game').hidden) { coins(); return; }
   show('room');
   var st = stage(), egg = st === 'egg', vr = variant();
-  $('stageTag').textContent = egg ? 'Telur' : st === 'bayi' ? 'Bayi' : st === 'remaja' ? 'Remaja' : 'Dewasa' + (vr !== 'biasa' ? ' · ' + vr : '');
+  $('stageTag').textContent = egg ? 'Telur' : st === 'bayi' ? 'Bayi' : st === 'remaja' ? 'Remaja' : 'Dewasa';
   $('ageTag').textContent = ageText();
   $('room').classList.toggle('dark', !!S.sleep);
+  coins(); paintDecor(); bonuses();
   var b = $('bars'); b.className = 'bars' + (egg ? ' egg' : '');
   b.innerHTML = needs().map(function (x) { var v = Math.round(S.n[x[0]]); return '<div class="bar' + (v < 15 ? ' cr' : v < 35 ? ' lo' : '') + '">' + x[1] + '<div class="tr"><i style="width:' + v + '%"></i></div></div>'; }).join('');
   var look = egg ? 'egg' : st + moodOf() + vr + (S.sick > 0) + dirtLevel();
@@ -315,7 +374,7 @@ function buildActs() {
   a.className = 'acts' + (egg ? ' egg' : '');
   a.innerHTML = list.map(function (x) { return '<button class="act" data-a="' + x[0] + '"><span>' + x[1] + '</span>' + x[2] + '</button>'; }).join('');
 }
-$('acts').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (t && t.dataset.a !== 'makan' && t.dataset.a !== 'minum') act(t.dataset.a, t); });
+$('acts').addEventListener('click', function (e) { var t = e.target.closest('[data-a]'); if (!t) return; if (t.dataset.a === 'makan' || t.dataset.a === 'minum') { if (!S.sleep && !mode) openTray(t.dataset.a); return; } closeTray(); act(t.dataset.a, t); });
 $('petBox').addEventListener('click', function () {
   if (S.phase !== 'room') return;
   if (stage() === 'egg') { anim('wob'); return say(['…', '*tok tok*'][Math.floor(Math.random() * 2)]); }
@@ -337,7 +396,8 @@ function act(a, btn) {
   if (a === 'ngobrol') return talkMic();
   if (a === 'makan') { if (n.lapar >= 98) return say('Kenyang!'); up('lapar', 25); up('bersih', -4); S.cnt.makan++; anim('jump'); fx('🍚'); say('nyam nyam!'); }
   else if (a === 'minum') { if (n.haus >= 98) return say('Udah, makasih!'); up('haus', 30); S.cnt.makan++; anim('jump'); fx('🍼'); say('glek glek!'); }
-  else if (a === 'main') { if (n.energi < 10) return say('capek…'); up('senang', 20); up('energi', -8); up('lapar', -4); S.cnt.main++; anim('jump'); fx('⭐'); say(talk()); }
+  else if (a === 'main') { if (n.energi < 15) return say('capek… mau bobo dulu'); return startGame(); }
+  else if (a === 'main_lama') { if (n.energi < 10) return say('capek…'); up('senang', 20); up('energi', -8); up('lapar', -4); S.cnt.main++; anim('jump'); fx('⭐'); say(talk()); }
   else if (a === 'mandi') { if (mode) { endMode(); return; } return startBath(); }
   else if (a === 'tidur') { S.sleep = true; say('Zzz…'); }
   else if (a === 'bangun') { S.sleep = false; say(talk()); }
@@ -443,18 +503,234 @@ function rinse(x, y) {
 function clearFoam() { $('petBox').querySelectorAll('.foam').forEach(function (f) { f.remove(); }); }
 function endMode() { mode = null; pill(''); clearFoam(); stopMic(); }
 
+/* ---------- dialog konfirmasi bergaya game (pengganti confirm() bawaan browser) ---------- */
+function askBox(msg, okLabel, onOk) {
+  var w = document.createElement('div');
+  w.className = 'sheet'; w.style.alignItems = 'center'; w.style.justifyContent = 'center'; w.style.zIndex = 20;
+  w.innerHTML = '<div style="width:86%;max-width:340px;border-radius:22px;padding:20px 18px 16px;text-align:center"><div style="width:70px;margin:0 auto 8px">' + petSvg(stage() === 'egg' ? 'bayi' : stage(), 'sakit', variant()) + '</div>' +
+    '<h3 style="margin:0 0 6px">Yakin?</h3><p style="margin:0 0 16px">' + msg + '</p><div class="row"><button class="btn" data-x="0">Batal</button><button class="btn" data-x="1" style="background:#e5484d;color:#fff;border-color:#e5484d">' + okLabel + '</button></div></div>';
+  w.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-x]');
+    if (e.target === w || (b && b.dataset.x === '0')) return w.remove();
+    if (b) { w.remove(); onOk(); }
+  });
+  $('app').appendChild(w);
+}
+
+/* ---------- aksesori (merchandise) ---------- */
+var WEAR = null;   // null = pakai S.wear; objek lain = pratinjau di toko
+function worn() { return WEAR || (S && S.wear) || {}; }
+var PS_LOGO = function (x, y, sz) { return '<text x="' + x + '" y="' + y + '" text-anchor="middle" font-family="Arial Black,Arial,sans-serif" font-weight="900" font-size="' + sz + '" fill="#9b3b34">PS</text>'; };
+function accHead(st) {
+  var w = worn().head, top = st === 'bayi' ? 72 : 68;
+  if (w === 'topi') return '<path d="M62 ' + (top + 10) + ' Q64 ' + (top - 20) + ' 100 ' + (top - 22) + ' Q136 ' + (top - 20) + ' 138 ' + (top + 10) + ' Z" fill="#1f3a6b"/>' +
+    '<path d="M126 ' + (top + 6) + ' Q156 ' + (top + 4) + ' 170 ' + (top + 12) + ' Q150 ' + (top + 18) + ' 126 ' + (top + 14) + ' Z" fill="#16294d"/>' +
+    '<rect x="83" y="' + (top - 12) + '" width="34" height="18" rx="4" fill="#fff"/>' + PS_LOGO(100, top + 2, 15);
+  if (w === 'peci') return '<rect x="70" y="' + (top - 16) + '" width="60" height="26" rx="8" fill="#20202a"/><rect x="70" y="' + (top + 3) + '" width="60" height="5" fill="#3a3a48"/>';
+  if (w === 'mahkota') return '<path d="M70 ' + (top + 8) + ' L72 ' + (top - 20) + ' L86 ' + (top - 4) + ' L100 ' + (top - 26) + ' L114 ' + (top - 4) + ' L128 ' + (top - 20) + ' L130 ' + (top + 8) + ' Z" fill="#ffc83d" stroke="#c99512" stroke-width="2"/><circle cx="100" cy="' + top + '" r="4" fill="#e5484d"/>';
+  return '';
+}
+function accEyes() {
+  var w = worn().eyes;
+  if (w === 'kacamata') return '<circle cx="84" cy="110" r="17" fill="none" stroke="#2b2b3a" stroke-width="4"/><circle cx="116" cy="110" r="17" fill="none" stroke="#2b2b3a" stroke-width="4"/><path d="M101 108 h-2" stroke="#2b2b3a" stroke-width="4"/>';
+  if (w === 'hitam') return '<path d="M66 102 Q84 98 100 104 Q116 98 134 102 L130 118 Q116 128 104 116 L96 116 Q84 128 70 118 Z" fill="#14141c" opacity=".92"/><path d="M76 106 l8 -2" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".6"/>';
+  return '';
+}
+function accBody(st) {
+  var w = worn().body, out = '';
+  if (w === 'kaos') {
+    out = st === 'bayi' ? '<path d="M46 150 Q100 166 154 150 Q152 184 100 188 Q48 184 46 150 Z" fill="#fff" stroke="#d8d8e4" stroke-width="2"/>' :
+      '<path d="M44 148 Q100 162 156 148 L160 186 Q100 198 40 186 Z" fill="#fff" stroke="#d8d8e4" stroke-width="2"/><path d="M42 148 l-12 -4 l2 14 Z M158 148 l12 -4 l-2 14 Z" fill="#fff" stroke="#d8d8e4" stroke-width="2"/>';
+    out += PS_LOGO(100, 177, 17) + '<text x="100" y="185" text-anchor="middle" font-family="Arial,sans-serif" font-weight="800" font-size="6" letter-spacing="2" fill="#9b3b34">CORP</text>';
+  }
+  if (w === 'dasi') out = '<path d="M94 150 L106 150 L103 158 L110 182 L100 190 L90 182 L97 158 Z" fill="#c2415d"/><path d="M92 147 L108 147 L104 154 L96 154 Z" fill="#a3324c"/>';
+  return out;
+}
+
+/* ---------- toko: ruangan terpisah ---------- */
+var FOOD = {
+  nasi: { e: '🍚', n: 'Nasi', t: 'makan', p: 0, lapar: 25 },
+  pisang: { e: '🍌', n: 'Pisang', t: 'makan', p: 8, lapar: 15, senang: 3 },
+  bakso: { e: '🍜', n: 'Bakso', t: 'makan', p: 15, lapar: 40, senang: 5 },
+  sate: { e: '🍢', n: 'Sate', t: 'makan', p: 20, lapar: 45, senang: 8 },
+  martabak: { e: '🥞', n: 'Martabak', t: 'makan', p: 25, lapar: 55, senang: 10, bersih: -6 },
+  susu: { e: '🍼', n: 'Susu', t: 'minum', p: 0, haus: 30 },
+  esteh: { e: '🧋', n: 'Es teh', t: 'minum', p: 10, haus: 40, senang: 5 },
+  jus: { e: '🧃', n: 'Jus', t: 'minum', p: 10, haus: 35, senang: 4 },
+  kopi: { e: '☕', n: 'Kopi', t: 'minum', p: 12, haus: 30, energi: 15 }
+};
+var MERCH = [
+  { id: 'kaos', slot: 'body', n: 'Kaos PSCorp', p: 80, d: 'Kaos putih berlogo PSCorp' },
+  { id: 'topi', slot: 'head', n: 'Topi PSCorp', p: 60, d: 'Topi biru berlogo PSCorp' },
+  { id: 'peci', slot: 'head', n: 'Peci', p: 40, d: 'Peci hitam rapi' },
+  { id: 'dasi', slot: 'body', n: 'Dasi', p: 50, d: 'Biar kayak orang kantor' },
+  { id: 'kacamata', slot: 'eyes', n: 'Kacamata', p: 40, d: 'Kacamata bundar' },
+  { id: 'hitam', slot: 'eyes', n: 'Kacamata hitam', p: 70, d: 'Khusus Boni dewasa', adult: true },
+  { id: 'mahkota', slot: 'head', n: 'Mahkota', p: 150, d: 'Khusus Boni dewasa', adult: true }
+];
+var DECOR = [
+  { id: 'w-mint', slot: 'wall', n: 'Dinding mint', p: 30, sw: '#dcf5ec' },
+  { id: 'w-peach', slot: 'wall', n: 'Dinding peach', p: 30, sw: '#ffe6d6' },
+  { id: 'w-night', slot: 'wall', n: 'Dinding malam', p: 60, sw: '#232a52' },
+  { id: 'poster', slot: 'poster', n: 'Poster PSCorp', p: 30 },
+  { id: 'lampu', slot: 'lamp', n: 'Lampu gantung', p: 50 },
+  { id: 'karpet', slot: 'carpet', n: 'Karpet pink', p: 40, sw: '#f0a7b8' },
+  { id: 'karpet-biru', slot: 'carpet', n: 'Karpet biru', p: 40, sw: '#9cc4ff' }
+];
+var shopTab = 'makanan';
+function coins() { $('coin').textContent = '🪙 ' + (S.coin || 0); $('coin2').textContent = '🪙 ' + (S.coin || 0); }
+var toastT = 0;
+function toastG(t) { var n = $('note'); n.hidden = false; n.style.background = '#2f8f62'; n.textContent = t; clearTimeout(toastT); toastT = setTimeout(function () { n.style.background = ''; n.hidden = true; }, 2800); }
+function addCoin(n, why) { S.coin = (S.coin || 0) + n; store(S); coins(); if (why) toastG(why + ' +' + n + ' 🪙'); }
+function openShop() { if (S.phase !== 'room' || mode || drag || held) return; closeTray(); show('shop'); shopPaint(); }
+function closeShop() { show('room'); lastLook = ''; lastActs = ''; paint(); }
+function shopPaint() {
+  coins();
+  $('stabs').innerHTML = [['makanan', '🍽 Makanan'], ['merch', '🧢 Merchandise'], ['kamar', '🛋 Kamar']].map(function (t) { return '<button class="' + (shopTab === t[0] ? 'on' : '') + '" data-t="' + t[0] + '">' + t[1] + '</button>'; }).join('');
+  var adult = stage() === 'dewasa', egg = stage() === 'egg', h = '';
+  if (shopTab === 'makanan') Object.keys(FOOD).forEach(function (k) {
+    var f = FOOD[k]; if (!f.p) return;
+    var fx = (f.lapar ? 'Kenyang +' + f.lapar : 'Minum +' + f.haus) + (f.senang ? ' · Senang +' + f.senang : '') + (f.energi ? ' · Energi +' + f.energi : '');
+    h += '<div class="it"><div class="pv">' + f.e + '</div><b>' + f.n + '</b><small>' + fx + '<br>Di kulkas: ' + (S.inv[k] || 0) + '</small><button data-buy="f:' + k + '"' + ((S.coin || 0) < f.p ? ' disabled' : '') + '>🪙 ' + f.p + '</button></div>';
+  });
+  if (shopTab === 'merch') MERCH.forEach(function (m) {
+    var own = S.own[m.id], on = S.wear[m.slot] === m.id, lock = m.adult && !adult;
+    WEAR = {}; WEAR[m.slot] = m.id;
+    var pv = petSvg(adult || m.adult ? 'dewasa' : egg ? 'bayi' : stage(), 'senang', 'biasa'); WEAR = null;
+    h += '<div class="it"><div class="pv">' + pv + '</div><b>' + m.n + '</b><small>' + m.d + '</small>' +
+      (own ? '<button class="' + (on ? 'on' : 'own') + '" data-wear="' + m.id + '">' + (on ? 'Dipakai' : 'Pakai') + '</button>' :
+        '<button data-buy="m:' + m.id + '"' + (lock || egg || (S.coin || 0) < m.p ? ' disabled' : '') + '>' + (lock ? '🔒 Dewasa' : '🪙 ' + m.p) + '</button>') + '</div>';
+  });
+  if (shopTab === 'kamar') DECOR.forEach(function (d) {
+    var own = S.own[d.id], on = S.decor[d.slot] === d.id;
+    var pv = d.slot === 'poster' ? '<div class="poster" style="position:static;width:54px;height:68px;border-width:4px"><b style="font-size:18px">PS</b><small style="font-size:7px">CORP</small></div>' :
+      d.slot === 'lamp' ? '💡' : '<div style="width:70px;height:' + (d.slot === 'carpet' ? '30px;border-radius:50%' : '54px;border-radius:12px') + ';background:' + d.sw + ';border:2px solid #0001"></div>';
+    h += '<div class="it"><div class="pv">' + pv + '</div><b>' + d.n + '</b><small>' + (d.slot === 'wall' ? 'Warna dinding kamar' : 'Hiasan kamar') + '</small>' +
+      (own ? '<button class="' + (on ? 'on' : 'own') + '" data-dec="' + d.id + '">' + (on ? 'Terpasang' : 'Pasang') + '</button>' :
+        '<button data-buy="d:' + d.id + '"' + ((S.coin || 0) < d.p ? ' disabled' : '') + '>🪙 ' + d.p + '</button>') + '</div>';
+  });
+  $('sgrid').innerHTML = h;
+}
+$('stabs').addEventListener('click', function (e) { var t = e.target.closest('[data-t]'); if (t) { shopTab = t.dataset.t; shopPaint(); } });
+$('sgrid').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b || b.disabled) return;
+  if (b.dataset.buy) {
+    var x = b.dataset.buy.split(':'), k = x[1], item = x[0] === 'f' ? FOOD[k] : x[0] === 'm' ? MERCH.find(function (m) { return m.id === k; }) : DECOR.find(function (d) { return d.id === k; });
+    if ((S.coin || 0) < item.p) return;
+    S.coin -= item.p;
+    if (x[0] === 'f') S.inv[k] = (S.inv[k] || 0) + 1;
+    else if (x[0] === 'm') { S.own[k] = 1; S.wear[item.slot] = k; }
+    else { S.own[k] = 1; S.decor[item.slot] = k; }
+    store(S); shopPaint(); return;
+  }
+  if (b.dataset.wear) { var m = MERCH.find(function (q) { return q.id === b.dataset.wear; }); S.wear[m.slot] = S.wear[m.slot] === m.id ? '' : m.id; store(S); shopPaint(); return; }
+  if (b.dataset.dec) { var d = DECOR.find(function (q) { return q.id === b.dataset.dec; }); S.decor[d.slot] = S.decor[d.slot] === d.id ? '' : d.id; store(S); shopPaint(); }
+});
+function paintDecor() {
+  var dc = S.decor || {}, room = $('room');
+  ['w-mint', 'w-peach', 'w-night'].forEach(function (w) { room.classList.toggle(w, dc.wall === w && !S.sleep); });
+  var html = (dc.poster ? '<div class="poster"><b>PS</b><small>CORP</small></div>' : '') + (dc.lamp ? '<div class="lamp"></div>' : '');
+  if ($('decor').innerHTML !== html) $('decor').innerHTML = html;
+  var cp = dc.carpet ? '<div class="carpet' + (dc.carpet === 'karpet-biru' ? ' biru' : '') + '"></div>' : '';
+  if ($('carpetBox').innerHTML !== cp) $('carpetBox').innerHTML = cp;
+}
+
+/* ---------- kulkas: baki makanan/minuman, geser ke mulut Boni ---------- */
+var trayKind = '';
+function openTray(kind, keep) {
+  if (trayKind === kind && !keep) return closeTray();
+  trayKind = kind; var t = $('tray'); t.hidden = false;
+  t.innerHTML = Object.keys(FOOD).filter(function (k) { return FOOD[k].t === kind && (!FOOD[k].p || (S.inv[k] || 0) > 0); }).map(function (k) {
+    var f = FOOD[k]; return '<div class="fi" data-f="' + k + '"><span>' + f.e + '</span><small>' + f.n + '</small>' + (f.p ? '<i>' + S.inv[k] + '</i>' : '') + '</div>';
+  }).join('');
+}
+function closeTray() { trayKind = ''; var t = $('tray'); if (t) t.hidden = true; }
+function eat(k) {
+  var f = FOOD[k], n = S.n; if (!f) return;
+  if (f.t === 'makan' && n.lapar >= 98) return say('Kenyang!');
+  if (f.t === 'minum' && n.haus >= 98) return say('Udah, makasih!');
+  if (f.p) { if (!(S.inv[k] > 0)) return; S.inv[k]--; }
+  ['lapar', 'haus', 'senang', 'energi', 'bersih'].forEach(function (x) { if (f[x]) n[x] = clamp(n[x] + f[x]); });
+  if (f.t === 'makan') n.bersih = clamp(n.bersih - 4);
+  S.cnt.makan++; anim('jump'); fx(f.e); say(f.t === 'makan' ? (f.p ? 'enak bangeet!' : 'nyam nyam!') : (f.p ? 'segeer!' : 'glek glek!'));
+  if (S.sick > 0 && !sickNeeds().some(function (x) { return n[x[0]] <= 0; })) S.sick = Math.max(0, S.sick - 2);
+  store(S); if (trayKind) openTray(trayKind, true); paint();
+}
+
+/* ---------- bonus koin: naik tahap & harian ---------- */
+var STAGE_BONUS = { bayi: [50, 'Boni menetas!'], remaja: [100, 'Boni jadi remaja!'], dewasa: [150, 'Boni sudah dewasa!'] };
+function bonuses() {
+  var st = stage();
+  if (S.lastStage !== st) { var was = S.lastStage; S.lastStage = st; if (was && STAGE_BONUS[st]) addCoin(STAGE_BONUS[st][0], STAGE_BONUS[st][1]); else store(S); }
+  var d = new Date(), day = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
+  if (st !== 'egg' && S.bonusDay !== day) { var first = !S.bonusDay; S.bonusDay = day; if (!first) addCoin(20, 'Bonus harian'); else store(S); }
+}
+
+/* ---------- sidegame (pilot): Tangkap Bintang ---------- */
+var G = null;
+function startGame() {
+  closeTray(); show('game'); stars(document.querySelector('#game .stars'));
+  var f = $('field'), w = f.clientWidth;
+  $('gboni').innerHTML = petSvg(stage(), 'senang', variant());
+  G = { x: w / 2, score: 0, life: 3, t: 45, items: [], last: performance.now(), spawn: 0, run: true, speed: 1 };
+  $('gover').hidden = true; f.querySelectorAll('.drop').forEach(function (d) { d.remove(); });
+  placeG(); hud(); requestAnimationFrame(gloop);
+}
+function placeG() { $('gboni').style.left = G.x + 'px'; }
+function hud() { $('gscore').textContent = '🪙 ' + G.score; $('glife').textContent = '❤️'.repeat(Math.max(0, G.life)) + '🤍'.repeat(3 - Math.max(0, G.life)); $('gtime').textContent = Math.max(0, Math.ceil(G.t)) + 's'; }
+function gloop(now) {
+  if (!G || !G.run) return;
+  var dt = Math.min(.05, (now - G.last) / 1000); G.last = now; G.t -= dt; G.speed = 1 + (45 - G.t) / 30;
+  var f = $('field'), W = f.clientWidth, H = f.clientHeight;
+  G.spawn -= dt;
+  if (G.spawn <= 0) {
+    G.spawn = .55 / G.speed; var r = Math.random(), k = r < .62 ? 'star' : r < .74 ? 'gold' : 'rock';
+    var el = document.createElement('div'); el.className = 'drop'; el.textContent = k === 'star' ? '⭐' : k === 'gold' ? '🌟' : '🪨';
+    f.appendChild(el); G.items.push({ k: k, x: 24 + Math.random() * (W - 48), y: -40, v: (150 + Math.random() * 90) * G.speed, el: el });
+  }
+  var bx = G.x, by = H - 60;
+  G.items = G.items.filter(function (it) {
+    it.y += it.v * dt; it.el.style.transform = 'translate(' + (it.x - 15) + 'px,' + it.y + 'px)';
+    if (Math.abs(it.x - bx) < 46 && it.y > by - 50 && it.y < by + 10) {
+      it.el.remove();
+      if (it.k === 'rock') { G.life--; $('gboni').style.opacity = .35; setTimeout(function () { $('gboni').style.opacity = 1; }, 300); }
+      else G.score += it.k === 'gold' ? 3 : 1;
+      return false;
+    }
+    if (it.y > H + 10) { it.el.remove(); return false; }
+    return true;
+  });
+  hud();
+  if (G.t <= 0 || G.life <= 0) return endGame();
+  requestAnimationFrame(gloop);
+}
+function endGame() {
+  G.run = false;
+  var n = S.n, sc = G.score;
+  n.senang = clamp(n.senang + 15); n.energi = clamp(n.energi - 12); n.lapar = clamp(n.lapar - 6); n.haus = clamp(n.haus - 8); S.cnt.main++;
+  S.coin = (S.coin || 0) + sc; S.best = Math.max(S.best || 0, sc); store(S);
+  var o = $('gover'); o.hidden = false;
+  o.innerHTML = '<div style="width:110px">' + petSvg(stage(), 'senang', variant()) + '</div><b>' + (G.life <= 0 ? 'Aduh, kena batu!' : 'Waktu habis!') + '</b><div>Dapat 🪙 ' + sc + ' · Rekor ' + S.best + '</div>' +
+    '<div class="row" style="width:260px"><button class="btn" onclick="againGame()">Main lagi</button><button class="btn pri" onclick="leaveGame()">Ke kamar</button></div>';
+}
+function againGame() { if (S.n.energi < 15) { leaveGame(); say('capek… mau bobo dulu'); return; } startGame(); }
+function leaveGame() { G = null; show('room'); lastLook = ''; lastActs = ''; paint(); }
+function moveG(e) { if (!G || !G.run) return; var r = $('field').getBoundingClientRect(); G.x = Math.max(40, Math.min(r.width - 40, e.clientX - r.left)); placeG(); }
+$('field').addEventListener('pointerdown', moveG);
+$('field').addEventListener('pointermove', function (e) { if (e.buttons || e.pointerType === 'touch') moveG(e); });
+
 /* ---------- makan & minum: geser piring / botol ke mulut Boni ---------- */
 var drag = null;
 function mouthXY() {
   var r = $('petSvg').getBoundingClientRect(), st = stage(), s = st === 'bayi' ? .78 : st === 'remaja' ? .9 : variant() === 'kuat' ? 1.08 : 1;
   return { x: r.left + r.width / 2, y: r.top + (190 + (140 - 190) * s) / 200 * r.height };
 }
-$('acts').addEventListener('pointerdown', function (e) {
-  var t = e.target.closest('[data-a="makan"],[data-a="minum"]'); if (!t || S.sleep || mode) return;
+$('tray').addEventListener('pointerdown', function (e) {
+  var t = e.target.closest('[data-f]'); if (!t || S.sleep || mode) return;
   e.preventDefault();
   var app = $('app').getBoundingClientRect(), d = document.createElement('div');
-  d.className = 'drag'; d.textContent = t.dataset.a === 'makan' ? '🍚' : '🍼';
-  drag = { a: t.dataset.a, el: d, x0: e.clientX, y0: e.clientY, moved: 0, near: false, ox: app.left, oy: app.top };
+  d.className = 'drag'; d.textContent = FOOD[t.dataset.f].e;
+  drag = { a: t.dataset.f, el: d, x0: e.clientX, y0: e.clientY, moved: 0, near: false, ox: app.left, oy: app.top };
   d.style.left = (e.clientX - app.left) + 'px'; d.style.top = (e.clientY - app.top) + 'px';
   $('app').appendChild(d);
 });
@@ -469,7 +745,7 @@ window.addEventListener('pointerup', function (e) {
   if (!drag) return;
   var d = drag; drag = null; feedOpen = false; lastLook = '';
   var m = mouthXY(), hit = Math.hypot(e.clientX - m.x, e.clientY - m.y) < 70;
-  if (hit) { d.el.remove(); act(d.a); return; }
+  if (hit) { d.el.remove(); eat(d.a); return; }
   d.el.classList.add('back'); setTimeout(function () { d.el.remove(); }, 380);
   paint();
   if (d.moved < 12) say(stage() === 'bayi' ? 'aaa…' : 'Suapin Boni dong!');
@@ -620,7 +896,7 @@ function showBye() {
   setTimeout(function () { $('byeMsg').textContent = stage() === 'egg' ? 'Telurnya kembali ke langit…' : 'Boni kembali ke langit…\nTerima kasih sudah merawatnya.'; $('byeMsg').style.whiteSpace = 'pre-line'; }, 2800);
   setTimeout(function () { $('byeBtn').hidden = false; }, 4200);
 }
-function restart() { S = fresh(); store(S); pos.x = 0; pos.y = 0; placePet(); startIntro(); }
+function restart() { closeTray(); S = fresh(); store(S); pos.x = 0; pos.y = 0; placePet(); startIntro(); }
 
 /* ---------- pengaturan ---------- */
 function openSet() {
@@ -633,7 +909,7 @@ function openSet() {
   $('set').hidden = false;
 }
 $('spd').addEventListener('click', function (e) { var t = e.target.closest('[data-s]'); if (!t || ME) return; tick(); S.speed = Number(t.dataset.s); store(S); openSet(); });
-function confirmReset() { if (confirm('Mulai ulang dari telur jatuh? Boni yang sekarang akan hilang.')) { $('set').hidden = true; restart(); } }
+function confirmReset() { $('set').hidden = true; askBox('Mulai ulang dari telur jatuh? Boni, koin, dan barang yang sekarang akan hilang.', 'Ulang', restart); }
 
 if (HOST) $('closeBtn').hidden = false;
 /* posisi Boni tersimpan */
@@ -649,6 +925,7 @@ if (!(window.matchMedia && matchMedia('(pointer: coarse)').matches)) {
 /* ---------- mulai ---------- */
 S = store();
 if (!S || !S.phase) { S = fresh(); store(S); }
+['inv', 'own', 'wear', 'decor'].forEach(function (k) { if (!S[k]) S[k] = {}; }); if (S.coin == null) S.coin = 30; if (S.lastStage == null) S.lastStage = '';
 if (ME) S.speed = 1;   // di PSCorp selalu waktu nyata
 if (S.phase === 'intro') startIntro();
 else if (S.phase === 'hatch' || S.phase === 'hatchPending') { S.phase = 'hatchPending'; tick(); }
