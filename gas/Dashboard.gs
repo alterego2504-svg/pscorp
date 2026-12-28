@@ -264,10 +264,15 @@ function myTasks_(u) {
       add('siklus', 'Ajukan ' + y.name + ': ' + r.serviceName, r.clientName + ' · jatuh tempo ' + y.dueDate, 'mon', dueMs_(y.dueDate));
     });
   }
+  // update-61: Dokumen Keluar — pengaju meminta kirim dokumen fisik yang sudah siap
+  reqs.filter(function (r) { return r.status === ST.SELESAI && r.docPhys === 'ada' && !r.docOut && isRequesterSide_(u, r); }).forEach(function (r) {
+    add('kirim', 'Minta kirim dokumen: ' + r.serviceName, r.clientName, 'req/' + r.id, r.updatedAt);
+  });
   if (u.role === 'admin_uk' || u.role === 'dir_uk') {
     reqs.filter(function (r) { return isOwnerAdmin_(u, r); }).forEach(function (r) {
       if (r.status === ST.BERKAS && !isTrue_(r.checkDone)) add('periksa', 'Periksa berkas: ' + r.serviceName, r.clientName + ' · ' + r.createdByName, 'req/' + r.id, r.createdAt);
       if (r.status === ST.SELESAI && !r.cycleState) add('siklus', 'Catat siklus berikutnya: ' + r.serviceName, r.clientName, 'req/' + r.id, r.updatedAt);
+      if (r.status === ST.SELESAI && (r.docOut === 'diminta' || r.docOut === 'sebagian')) add('kirim', 'Kirim dokumen: ' + r.serviceName, r.clientName + ' · ' + DK_LABEL[r.docOut], 'req/' + r.id, r.updatedAt);
     });
     readAll_('DocRequests').filter(function (q) { return q.status === 'diunggah' && byId[q.requestId] && isOwnerAdmin_(u, byId[q.requestId]); }).forEach(function (q) {
       const r = byId[q.requestId];

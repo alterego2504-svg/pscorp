@@ -40,7 +40,7 @@ var PageBuilder = {
     var tab = 'info', sel = svc.fields[0] ? svc.fields[0].id : null, dirty = false, scrollEd = false;
     Router.guard = function () { return dirty && Router.cur && Router.cur.el === v; };
     var saveBtn = el('button', { class: 'btn primary', type: 'button', html: ic('check', 'sm') + ' Simpan', onclick: save });
-    var tabs = el('div', { class: 'chips' }), body = el('div');
+    var tabs = el('div', { class: 'tabwrap' }), body = el('div');
     v.innerHTML = '';
     v.append(el('div', { class: 'head' }, el('a', { class: 'iconbtn', href: '#/builder', html: ic('left') }), el('h2', null, id === 'new' ? 'Layanan baru' : svc.name), el('div', { class: 'grow' }),
       id !== 'new' ? el('button', { class: 'iconbtn', type: 'button', html: ic('copy', 'sm'), title: 'Duplikat layanan', onclick: duplicate }) : null,
@@ -49,9 +49,8 @@ var PageBuilder = {
     v.addEventListener('click', function (e) { if (e.target.closest('.bld,.cond-box,.reqs')) dirty = true; });
     function draw() {
       tabs.innerHTML = '';
-      [['info', 'Info layanan'], ['form', 'Formulir & Logika'], ['req', 'Data Persyaratan'], ['preview', 'Pratinjau']].forEach(function (t) {
-        tabs.append(el('button', { class: 'chip' + (tab === t[0] ? ' on' : ''), type: 'button', onclick: function () { tab = t[0]; draw(); } }, t[1]));
-      });
+      tabs.innerHTML = tabBarHtml([['info', 'Info layanan'], ['form', 'Formulir & Logika'], ['req', 'Data Persyaratan'], ['preview', 'Pratinjau']], tab);
+      tabs.firstChild.onclick = function (e) { var b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
       body.innerHTML = '';
       if (tab === 'form' || tab === 'req') body.append(el('div', { class: 'row', style: 'justify-content:flex-end;margin:-4px 0 10px' },
         el('button', { class: 'btn sm soft', type: 'button', html: ic('copy', 'sm') + ' Ambil dari layanan lain', onclick: importFrom })));
@@ -105,8 +104,7 @@ var PageBuilder = {
       showSt();
       return el('div', null,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Foto kartu (link)'),
-          el('input', { value: svc.photoUrl || '', placeholder: 'Tempel link Google Drive atau link gambar (https://…)', oninput: function (e) { svc.photoUrl = e.target.value.trim(); dirty = true; prev(); } }),
-          el('div', { class: 'help' }, 'Opsional. File Google Drive diatur "Siapa saja yang memiliki link". Kosongkan untuk kembali ke warna & ikon.')),
+          el('input', { value: svc.photoUrl || '', placeholder: 'Tempel link Google Drive atau link gambar (https://…)', oninput: function (e) { svc.photoUrl = e.target.value.trim(); dirty = true; prev(); } })),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Video pendek kartu'), el('div', { class: 'row', style: 'gap:8px;flex-wrap:wrap' }, up, del), st));
     }
     function drawInfo() {
@@ -165,10 +163,10 @@ var PageBuilder = {
           el('span', { class: 'bi-type' }, typeLabel(f.type)), el('span', { class: 'bi-label' }, f.label || '(tanpa judul)', f.required ? el('b', { class: 'req' }, ' *') : null),
           cond ? el('span', { class: 'st st-Menunggu', title: 'Punya kondisi', html: ic('bolt', 'sm') }) : null));
       });
-      if (!svc.fields.length) list.append(el('div', { class: 'card muted' }, 'Belum ada isian. Bagian "Identitas perusahaan" (nama & alamat klien) sudah otomatis ada untuk layanan Unit Kerja.'));
+      if (!svc.fields.length) list.append(el('div', { class: 'card muted' }, 'Belum ada isian.'));
       var editor = el('div', { class: 'card' });
       var f = svc.fields.find(function (x) { return x.id === sel; });
-      if (f) drawEditor(editor, f); else editor.append(el('p', { class: 'muted' }, 'Pilih isian untuk mengatur judul, pilihan, dan kondisi logikanya.'));
+      if (f) drawEditor(editor, f); 
       body.append(el('div', { class: 'bld' }, el('div', null, list, el('button', { class: 'btn soft block', type: 'button', html: ic('plus', 'sm') + ' Tambah isian', onclick: pickType })), editor));
       if (scrollEd && window.innerWidth < 1000) editor.scrollIntoView({ behavior: 'smooth', block: 'start' });
       scrollEd = false;
@@ -209,7 +207,7 @@ var PageBuilder = {
       }
       if (f.options) box.append(el('h4', { style: 'margin:16px 0 8px' }, 'Pilihan isian'), optionsEditor(f, refs));
       var cb = el('div', { class: 'cond-box' }, el('div', { class: 'cond-title' }, f.type === 'section' ? 'Tampilkan bagian ini (beserta isiannya) jika…' : 'Tampilkan isian ini jika…'));
-      if (!refs.length) cb.append(el('div', { class: 'sm muted' }, 'Kondisi hanya bisa merujuk isian di ATAS isian ini.'));
+      if (!refs.length) { /* tidak ada isian di atasnya */ }
       else if (!f.showIf) cb.append(el('button', { class: 'btn sm', type: 'button', onclick: function () { f.showIf = { op: 'AND', rules: [{ field: refs[refs.length - 1].id, op: 'eq', value: '' }] }; draw(); } }, '+ Tambah kondisi tampil'));
       else cb.append(condEditor(f.showIf, refs), el('button', { class: 'btn sm danger', type: 'button', style: 'margin-top:6px', onclick: function () { delete f.showIf; draw(); } }, 'Hapus semua kondisi'));
       box.append(cb);
@@ -245,7 +243,7 @@ var PageBuilder = {
     function pasteOptions(f, after) {
       var ta = el('textarea', { rows: 9, placeholder: 'Contoh (salin 2 kolom dari Excel):\n41011\tKonstruksi Gedung Hunian\n41012\tKonstruksi Gedung Perkantoran\n\natau 1 kolom:\nBG001 Konstruksi Gedung Hunian\nBG002 Konstruksi Gedung Perkantoran' });
       var mode = el('select', null, el('option', { value: 'add' }, 'Tambahkan di bawah pilihan yang ada'), el('option', { value: 'replace' }, 'Ganti semua pilihan'));
-      var info = el('div', { class: 'sm muted mt' }, 'Satu baris = satu pilihan. Baris kosong & duplikat dilewati.');
+      var info = el('div', { class: 'sm muted mt' });
       function parse() {
         var used = {}, usedL = {}, out = [];
         if (mode.value === 'add') f.options.forEach(function (o) { used[String(o.value)] = 1; usedL['v:' + o.value] = 1; usedL['l:' + String(o.label).toLowerCase()] = 1; });
@@ -428,7 +426,7 @@ var PageOrg = {
   render: function (v) {
     var st = v._st = v._st || { tab: 'users', q: '', users: null, comps: null };
     v.innerHTML = '<div class="head"><h2>Akun & Perusahaan</h2><div class="grow"></div><button class="btn primary" id="add" type="button">' + ic('plus', 'sm') + (st.tab === 'users' ? ' Akun' : ' Perusahaan') + '</button></div>' +
-      '<div class="chips"><button class="chip' + (st.tab === 'users' ? ' on' : '') + '" data-tab="users" type="button">Daftar akun</button><button class="chip' + (st.tab === 'comps' ? ' on' : '') + '" data-tab="comps" type="button">Perusahaan & unit</button></div><div id="body">' + loadingHtml() + '</div>';
+      tabBarHtml([['users', 'Daftar akun'], ['comps', 'Perusahaan & unit']], st.tab) + '<div id="body">' + loadingHtml() + '</div>';
     var bodyEl = $('#body', v);
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; PageOrg.render(v); } };
     $('#add', v).onclick = function () { st.tab === 'users' ? editUser(null) : editCompany(null); };
@@ -508,7 +506,7 @@ var PageOrg = {
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email (opsional)'), el('input', { type: 'email', value: u.email, oninput: function (e) { u.email = e.target.value; } })),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Status'), el('select', { onchange: function (e) { u.status = e.target.value; } }, el('option', { value: 'active', selected: u.status === 'active' }, 'Aktif'), el('option', { value: 'disabled', selected: u.status === 'disabled' }, 'Nonaktif (blokir login)'))),
         !u.id ? el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Password awal (kosong = acak)'), el('input', { oninput: function (e) { u.password = e.target.value; } })) : null),
-        u.role === 'dir_uu' ? null : el('p', { class: 'xs muted' }, 'Anak perusahaan Unit Usaha tidak memiliki Direktur; Persetujuan Direktur diberikan Direktur induk.'));
+        null);
       fillComps();
       var acts = [{ label: 'Batal' }];
       if (u.id) {
@@ -547,14 +545,13 @@ var PageOrg = {
         parentWrap.innerHTML = ''; storage.innerHTML = '';
         if (c.type === 'usaha') parentWrap.append(el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Induk perusahaan'), el('select', { onchange: function (e) { c.parentId = e.target.value; } }, el('option', { value: '' }, '— Ini perusahaan induk —'),
           st.comps.filter(function (x) { return x.type === 'usaha' && !x.parentId && x.id !== c.id; }).map(function (x) { return el('option', { value: x.id, selected: x.id === c.parentId }, x.name); }))),
-          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email perusahaan'), el('div', { class: 'help' }, 'Menerima email pemberitahuan: checkout berhasil, layanan selesai, dan pengingat monitoring H-30.'),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email perusahaan'),
             el('input', { type: 'email', value: c.email || '', placeholder: 'nama@perusahaan.co.id', oninput: function (e) { c.email = e.target.value; } })));
-        else storage.append(el('div', { class: 'note mb' }, 'Wajib: data & dokumen unit ini disimpan di Spreadsheet dan folder Google Drive milik unit. Bagikan keduanya sebagai Editor ke akun Google pemilik skrip, lalu tempel ID atau URL-nya.'),
+        else storage.append(
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })),
           el('h4', { style: 'margin:18px 0 4px' }, 'Kop surat'),
-          el('p', { class: 'sm muted', style: 'margin:0 0 10px' }, 'Dipakai di surat Checklist Pengajuan (PDF & Word). Nama, logo, dan warna di atas juga ikut dipakai.'),
-          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('textarea', { rows: 2, placeholder: 'Jl. …, Kel. …, Kec. …, Kota … Kode pos', oninput: function (e) { c.address = e.target.value; } }, c.address || '')),
+                    el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('textarea', { rows: 2, placeholder: 'Jl. …, Kel. …, Kec. …, Kota … Kode pos', oninput: function (e) { c.address = e.target.value; } }, c.address || '')),
           el('div', { class: 'grid2' },
             el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Telepon'), el('input', { value: c.phone || '', inputmode: 'tel', placeholder: '0251-…', oninput: function (e) { c.phone = e.target.value; } })),
             el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email (juga penerima email pemberitahuan)'), el('input', { value: c.email || '', type: 'email', placeholder: 'nama@domain.com', oninput: function (e) { c.email = e.target.value; } }))),
@@ -569,7 +566,6 @@ var PageOrg = {
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Kode singkat'), el('input', { value: c.code, maxlength: 12, oninput: function (e) { c.code = e.target.value.toUpperCase(); logoPrev.innerHTML = unitLogo(c, 'code'); } }))),
         parentWrap,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Lokasi kantor (untuk estimasi jarak layanan support)'),
-          el('div', { class: 'help' }, 'Cari di peta, tempel link Google Maps, atau pilih titik patokan terdekat. Dipakai sebagai titik berangkat (Unit Support) dan pilihan "Kantor saya" saat memesan.'),
           locInput({ value: c.location || '', placeholder: 'Alamat kantor', onChange: function (nv) { c.location = nv || ''; } }).el),
         el('div', { class: 'row mb' }, logoPrev, el('div', { class: 'grow' },
           el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
@@ -596,8 +592,8 @@ var PageSettings = {
   keep: true, live: false,
   render: function (v) {
     var st = v._st = v._st || { tab: 'umum' };
-    var tabs = [['umum', 'Umum'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi login'], ['log', 'Log aktivitas']];
-    v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div><div class="chips">' + tabs.map(function (t) { return '<button class="chip' + (st.tab === t[0] ? ' on' : '') + '" data-tab="' + t[0] + '" type="button">' + t[1] + '</button>'; }).join('') + '</div><div id="sb">' + loadingHtml() + '</div>';
+    var tabs = [['umum', 'Umum'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi'], ['log', 'Log']];
+    v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div>' + tabBarHtml(tabs, st.tab) + '<div id="sb">' + loadingHtml() + '</div>';
     var sb = $('#sb', v);
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; if (t.dataset.tab === 'libur') return Router.go('holidays'); st.tab = t.dataset.tab; PageSettings.render(v); };
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
@@ -616,7 +612,6 @@ var PageSettings = {
       // spreadsheet modul (Cuti, Inventaris, modul berikutnya) — terpisah dari database proses kerja
       form.insertBefore(el('div', { class: 'fld mt' },
         el('label', { class: 'lbl' }, 'Spreadsheet modul (Cuti, Inventaris, dan modul berikutnya)'),
-        el('div', { class: 'help' }, 'Buat spreadsheet kosong di Google Drive, lalu tempel ID atau link-nya di sini. Terpisah dari database proses kerja.'),
         el('input', { name: 'moduleDbId', value: s.moduleDbId || '', placeholder: 'https://docs.google.com/spreadsheets/d/…' }),
         s.moduleDbUrl ? el('div', { class: 'help' }, el('a', { href: s.moduleDbUrl, target: '_blank', rel: 'noopener' }, 'Buka spreadsheet modul')) :
           el('div', { class: 'help', style: 'color:var(--err)' }, s.moduleDbId ? 'Spreadsheet tidak bisa dibuka — periksa izin akses.' : 'Belum diatur — menu Cuti dan Inventaris belum bisa dipakai.')), form.lastChild);
@@ -682,15 +677,15 @@ var PageArchive = {
     var selSize = function () { return rows.filter(function (r) { return st.sel[r.id]; }).reduce(function (a, r) { return a + r.size; }, 0); };
     v.innerHTML = '';
     v.append(el('div', { class: 'head' }, el('h2', null, 'Arsip'), el('div', { class: 'grow' }), el('button', { class: 'btn soft sm', type: 'button', html: ic('refresh', 'sm') + ' Muat ulang', onclick: function () { st.sel = {}; PageArchive.render(v); } })));
-    v.append(el('div', { class: 'chips' }, tabs.map(function (t) {
-      return el('button', { type: 'button', class: 'chip' + (st.tab === t[0] ? ' on' : ''), onclick: function () { st.tab = t[0]; st.sel = {}; PageArchive.draw(v); } }, t[1] + ' (' + t[2].length + ')');
-    })));
+    var tb = el('div', { html: tabBarHtml(tabs.map(function (t) { return [t[0], t[1], t[2].length]; }), st.tab) }).firstChild;
+    tb.onclick = function (e) { var b = e.target.closest('[data-tab]'); if (b) { st.tab = b.dataset.tab; st.sel = {}; PageArchive.draw(v); } };
+    v.append(tb);
     var info = {
       eligible: 'Pengajuan Tidak Aktif / Ditolak / Dibatalkan (lebih dari 30 hari), atau yang lebih dari ' + d.years + ' tahun dan sudah tidak berjalan. Pilih lalu pindahkan ke folder "Siap Backup".',
       ready: 'File sudah dipindah ke folder "PSCorp - Siap Backup" (per unit / tahun / klien / kode, lengkap dengan INFO.txt). Unduh folder itu ke harddisk lewat Google Drive, lalu tandai "Sudah dibackup" agar ruang Drive kembali.',
       archived: 'File sudah ada di harddisk dan dihapus dari Drive. Data pengajuan, riwayat, dan surat checklist tetap ada di aplikasi.'
     }[st.tab];
-    var card = el('div', { class: 'card' }, el('p', { class: 'sm muted', style: 'margin-top:0' }, info));
+    var card = el('div', { class: 'card' });
     if (st.tab === 'ready' && d.folderUrl) card.append(el('a', { class: 'btn soft sm mb', href: d.folderUrl, target: '_blank', rel: 'noopener', html: ic('folder', 'sm') + ' Buka folder Siap Backup di Google Drive',
       onclick: function (e) { if (Native.available) { e.preventDefault(); Native.call('openExternal', { url: d.folderUrl }); } } }));
     card.append(el('input', { type: 'search', placeholder: 'Cari kode, klien, layanan, unit…', value: st.q, style: 'margin:4px 0 10px', oninput: function (e) { st.q = e.target.value; PageArchive.draw(v); var x = $('input[type=search]', v); if (x) { x.focus(); x.setSelectionRange(x.value.length, x.value.length); } } }));

@@ -45,7 +45,7 @@ var PageOps = {
     var inTile = function (o, t) { return t === 'Terlambat' ? soLate(o) : o.status === t; };
     v.innerHTML = '<div class="tk-head has-tabs">' +
       '<div class="tk-tabs" role="tablist" aria-label="Halaman operasional"><button type="button" role="tab" data-t="aktif" aria-selected="' + (st.tab === 'aktif') + '">Aktif</button><button type="button" role="tab" data-t="riwayat" aria-selected="' + (st.tab === 'riwayat') + '">Riwayat</button>' +
-      '<span class="tk-tools">' + (role() === 'admin_us' ? (st.sel ? '<button class="btn sm" type="button" id="tpX">Batal</button>' : '<button class="btn sm tp-gab" type="button" id="tpGab">' + ic('car', 'sm') + ' Gabung</button>') : '') + '<label class="btn ops-date">' + ic('calendar', 'sm') + '<span>' + (st.date ? fmtIso(st.date) : 'Semua tanggal') + '</span><input id="dt" type="date" aria-label="Pilih tanggal" value="' + esc(st.date) + '"></label>' +
+      '<span class="tk-tools">' + (role() === 'admin_us' ? (st.sel ? '<button class="btn sm" type="button" id="tpX">Batal</button>' : '<button class="btn sm tp-gab" type="button" id="tpGab">' + ic('car', 'sm') + ' Gabung</button>') : '') + '<label class="btn ops-date">' + ic('calendar', 'sm') + '<span>' + (st.date ? fmtIso(st.date).replace(/ \d{4}$/, '') : 'Tanggal') + '</span><input id="dt" type="date" aria-label="Pilih tanggal" value="' + esc(st.date) + '"></label>' +
       (st.date ? '<button class="iconbtn" type="button" id="dtx" aria-label="Semua tanggal">' + ic('x', 'sm') + '</button>' : '') + '</span></div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     ['aktif', 'riwayat'].forEach(function (tab) {
@@ -152,7 +152,7 @@ var PageResources = {
     var staff = DB.staff || [], veh = DB.vehicles || [];
     var active = function (id) { return orderList().filter(function (o) { return o.assigneeId === id && ['Terjadwal', 'Berjalan'].indexOf(o.status) >= 0; }).length; };
     v.innerHTML = '<div class="head"><h2>Sumber Daya</h2><div class="grow"></div><button class="btn primary" id="addv" type="button">' + ic('plus', 'sm') + ' Kendaraan</button></div>' +
-      '<div class="chips"><button class="chip' + (st.tab === 'staff' ? ' on' : '') + '" data-tab="staff" type="button">Petugas aktif</button><button class="chip' + (st.tab === 'veh' ? ' on' : '') + '" data-tab="veh" type="button">Kendaraan</button></div>' +
+      tabBarHtml([['staff', 'Petugas aktif'], ['veh', 'Kendaraan']], st.tab) +
       (st.tab === 'staff' ? '<div class="card"><div class="list">' + (staff.length ? staff.map(function (s) {
         return '<div class="li" data-staff="' + esc(s.id) + '"><div class="ic">' + ic('user') + '</div><div class="grow"><div class="t">' + esc(s.name) + '</div><div class="s">' + esc(s.subRole) + ' · ' + active(s.id) + ' tugas aktif</div></div>' + ic('right', 'sm') + '</div>';
       }).join('') : emptyHtml('users', 'Belum ada akun Tim Support. Superadmin menambahkannya di Organisasi.')) + '</div></div>'
@@ -199,10 +199,10 @@ var PageToday = {
     var hist = mine.filter(function (o) { return o.status === 'Selesai' || o.status === 'Dibatalkan'; }).sort(function (a, b) { return Number(b.updatedAt) - Number(a.updatedAt); });
     var doneMonth = hist.filter(function (o) { return o.status === 'Selesai' && isoDate(new Date(Number(o.updatedAt))).slice(0, 7) === month; }).length;
     var tabs = [['today', 'Hari ini'], ['next', 'Mendatang'], ['hist', 'Riwayat']];
-    v.innerHTML = '<div class="tk-head has-tabs td-head"><div class="td-date">' + HARI[d.getDay()] + ', ' + d.getDate() + ' ' + BULAN_L[d.getMonth()] + ' ' + d.getFullYear() + '</div>' +
+    v.innerHTML = '<div class="tk-head has-tabs td-head">' +
+      '<div class="tk-tabs" role="tablist" aria-label="Halaman tugas">' + tabs.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
       '<div class="tk-tiles td-tiles">' + [['today', todays.length + running.length + tToday.length + tRun.length, 'Hari ini', 'info'], ['today', running.length + tRun.length, 'Berjalan', 'ok'], ['next', upcoming.filter(function (o) { return o.schedDate === tmr; }).length, 'Besok', 'gray'], ['hist', doneMonth, 'Selesai bln ini', 'gray']].map(function (t) {
-        return '<button type="button" class="tk-tile ' + t[3] + '" data-jump="' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></button>'; }).join('') + '</div>' +
-      '<div class="tk-tabs" role="tablist" aria-label="Halaman tugas">' + tabs.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div></div>';
+        return '<button type="button" class="tk-tile ' + t[3] + '" data-jump="' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></button>'; }).join('') + '</div>' + '</div>';
     var pager = el('div', { class: 'hp tk-pager td-pager' });
     // Hari ini
     var h1 = '';

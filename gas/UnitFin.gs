@@ -182,9 +182,11 @@ function finRows_(u, p) {
     });
   } else {
     readAll_('Requests').forEach(function (r) {
-      if (!inRange(r.createdAt) || !canSeeRequest_(u, r)) return;
+      if (!canSeeRequest_(u, r)) return;
+      const inside = inRange(r.createdAt);
+      if (!inside && !(p && p.carry)) return;   // update-61: di luar periode hanya untuk antrean Belum lunas
       const unit = finUnitFor_(u, 'req', r);
-      if (unit) items.push({ kind: 'req', rec: r, unit: unit });
+      if (unit) items.push({ kind: 'req', rec: r, unit: unit, carry: !inside });
     });
   }
   const byUnit = {};
@@ -202,12 +204,13 @@ function finRows_(u, p) {
     const st = it.kind === 'so' ? r.status : requestOut_(r).status;
     const cancelled = st === 'Dibatalkan';
     if (cancelled && (it.kind === 'so' || !f || !f.paid)) return;   // dibatalkan tanpa pembayaran → tidak dihitung
+    if (it.carry && (cancelled || !f || f.lunasDone)) return;   // dari periode lain: hanya yang tercatat & belum lunas
     out.push({
       kind: it.kind, id: r.id, code: r.code, status: st, createdAt: Number(r.createdAt) || 0,
       title: it.kind === 'so' ? (r.serviceName + (r.clientName ? ' · ' + r.clientName : '')) : r.clientName,
       sub: it.kind === 'so' ? soRoute_(r) : r.serviceName,
       side: finSide_(it.unit, it.kind, r), unitName: multi ? ((company_(it.unit) || {}).name || '') : '',
-      fin: f, cancelled: cancelled,
+      fin: f, cancelled: cancelled, carry: !!it.carry,
       // update-58: untuk tab Rekap (per layanan, per klien / unit pengaju)
       svc: r.serviceName || '', client: r.clientName || '',
       payer: it.kind === 'so' ? ((company_(r.requesterCompanyId) || {}).name || '') : (finSide_(it.unit, it.kind, r) === 'penerima' ? ((company_(r.companyId) || {}).name || '') : (r.clientName || ''))
@@ -254,8 +257,8 @@ function finRecap_(rows) {
 }
 
 function hFinList_(p, ctx) {
-  const rows = finRows_(ctx.user, p);
-  return { rows: rows, totals: finTotals_(rows), recap: finRecap_(rows), support: ctx.user.role === 'admin_us' };
+  const rows = finRows_(ctx.user, Object.assign({}, p, { carry: true })), inside = rows.filter(function (x) { return !x.carry; });
+  return { rows: rows, totals: finTotals_(inside), recap: finRecap_(inside), support: ctx.user.role === 'admin_us' };
 }
 
 function hFinExport_(p, ctx) {

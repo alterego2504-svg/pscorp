@@ -253,17 +253,19 @@ var PageDK = {
     });
   },
   paint: function (v, st, res) {
-    var rows = res.rows || [], T = (res.recap || {}).total || {};
+    var rows = res.rows || [];
     var tiles = [['diminta', 'Diminta kirimkan', 'warn'], ['sebagian', 'Sebagian', 'info'], ['lengkap', 'Lengkap', 'ok']];
     var list = st.f ? rows.filter(function (x) { return x.state === st.f; }) : rows;
     var keepY = window.scrollY;
-    v.innerHTML = '<div class="kf-head"><div class="kf-tools"><button class="btn db-per" type="button" id="per">' + ic('calendar', 'sm') + '<span>' + esc(dashPeriodLabel(st)) + '</span>' + ic('down', 'sm') + '</button>' +
+    var cnt = { diminta: 0, sebagian: 0, lengkap: 0 }; rows.forEach(function (x) { cnt[x.state] = (cnt[x.state] || 0) + 1; });
+    v.innerHTML = '<div class="kf-head">' +
+      '<div class="tk-tabs" role="tablist" aria-label="Halaman">' + ['Daftar', 'Rekap'].map(function (t, i) { return '<button type="button" role="tab" data-t="' + i + '" aria-selected="' + (i === st.tab) + '">' + t + '</button>'; }).join('') + '</div>' +
+      '<div class="kf-tools"><button class="btn db-per" type="button" id="per">' + ic('calendar', 'sm') + '<span>' + esc(dashPeriodLabel(st)) + '</span>' + ic('down', 'sm') + '</button>' +
       '<button class="btn kf-xls" type="button" id="xls" aria-label="Ekspor Excel" title="Ekspor Excel">' + ic('download', 'sm') + '</button></div>' +
       '<div class="tk-tiles dk-tiles" role="tablist" aria-label="Status">' + tiles.map(function (t) {
         var on = st.f === t[0];
-        return '<button type="button" role="tab" class="tk-tile ' + t[2] + (on ? ' on' : '') + '" data-f="' + t[0] + '" aria-selected="' + on + '"><b>' + (T[t[0]] || 0) + '</b><span>' + t[1] + '</span></button>';
-      }).join('') + '</div>' +
-      '<div class="tk-tabs" role="tablist" aria-label="Halaman">' + ['Daftar', 'Rekap'].map(function (t, i) { return '<button type="button" role="tab" data-t="' + i + '" aria-selected="' + (i === st.tab) + '">' + t + '</button>'; }).join('') + '</div></div>';
+        return '<button type="button" role="tab" class="tk-tile ' + t[2] + (on ? ' on' : '') + '" data-f="' + t[0] + '" aria-selected="' + on + '"><b>' + (cnt[t[0]] || 0) + '</b><span>' + t[1] + '</span></button>';
+      }).join('') + '</div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     var p0 = el('div', { class: 'hp-pane', role: 'tabpanel' }), p1 = el('div', { class: 'hp-pane', role: 'tabpanel' });
     p0.innerHTML = '<div class="tk-body">' + (list.length ? '<div class="tk-list">' + list.map(PageDK.card).join('') + '</div>'

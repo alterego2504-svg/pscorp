@@ -347,7 +347,8 @@ function dkRows_(u, p) {
   const inRange = function (t) { t = Number(t) || 0; return (rg.from === null || t >= rg.from) && (rg.to === null || t <= rg.to); };
   const reqs = {};
   readAll_('Requests').forEach(function (r) { if (r.ownerId === u.companyId) reqs[r.id] = r; });
-  return dkRead_(u.companyId).filter(function (x) { return x.askedAt && inRange(x.askedAt) && reqs[x.id]; }).map(function (x) {
+  // update-61: yang belum Lengkap selalu tampil (antrean kerja); periode menyaring yang Lengkap & rekap
+  return dkRead_(u.companyId).filter(function (x) { return x.askedAt && reqs[x.id] && (inRange(x.askedAt) || (!p.recapOnly && dkState_(x) !== 'lengkap')); }).map(function (x) {
     const r = reqs[x.id], v = dkView_(r, x);
     return {
       id: r.id, code: r.code, svc: r.serviceName, client: r.clientName, unit: (company_(r.companyId) || {}).name || '', state: v.state,
@@ -389,11 +390,12 @@ function dkRecap_(rows) {
   return { month: month, who: who, svc: svc, how: how, total: tot };
 }
 function hDkList_(p, ctx) {
-  const rows = dkRows_(ctx.user, p);
-  return { rows: rows, recap: dkRecap_(rows) };
+  const rows = dkRows_(ctx.user, p), rg = dkRange_(p || {});
+  const inRange = function (t) { t = Number(t) || 0; return (rg.from === null || t >= rg.from) && (rg.to === null || t <= rg.to); };
+  return { rows: rows, recap: dkRecap_(rows.filter(function (x) { return inRange(x.askedAt); })) };
 }
 function hDkExport_(p, ctx) {
-  const rows = dkRows_(ctx.user, p), rc = dkRecap_(rows);
+  const rows = dkRows_(ctx.user, Object.assign({}, p, { recapOnly: true })), rc = dkRecap_(rows);
   const day = function (ms) { return ms ? dayLabelIso_(fmtDate_(ms, 'yyyy-MM-dd')) : ''; };
   const main = [['Kode', 'Klien', 'Layanan', 'Unit pengaju', 'Diminta', 'Nama PIC', 'Nomor kontak', 'Alamat', 'Catatan', 'Status', 'Jumlah dokumen', 'Terkirim', 'Dalam pengiriman', 'Lengkap pada']]
     .concat(rows.map(function (x) {

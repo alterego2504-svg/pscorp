@@ -1405,3 +1405,37 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
 .dk-u>span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.dk-meta b{font-size:12.5px;white-space:nowrap}
 .dk-when{font-size:11.5px;color:var(--muted);margin-top:4px}
 .dk-proofs{margin:0 0 10px 44px;gap:8px}
+/* update-61: kepala halaman seragam — tab → alat → kotak status (sama seperti Tracking) */
+.kf-head{padding-bottom:14px}
+.kf-head>.tk-tabs{margin:0 -16px;padding:0 16px;border-bottom:1px solid var(--line2)}
+@media(max-width:514px){.kf-head>.tk-tabs{margin:0 -10px;padding:0 10px}}
+@media(min-width:980px){
+  .kf-head{display:grid;grid-template-columns:1fr minmax(280px,420px);align-items:end;gap:16px 24px;padding:18px 20px 18px}
+  .kf-head>.tk-tabs{grid-column:1;grid-row:1;margin:0;padding:0;border-bottom:0}
+  .kf-head>.kf-tools{grid-column:2;grid-row:1;width:auto}
+  .kf-head>.kf-tiles,.kf-head>.dk-tiles{grid-column:1/-1;grid-row:2;width:100%;margin:0}
+}
+/* tab bergaris di menu Superadmin & Unit Support (pengganti tab pil) */
+#views .view>.tabbar{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:8px;padding:6px 16px 0}
+.tabbar .tk-tabs{border-bottom:0;overflow-x:auto;scrollbar-width:none}
+.tabbar .tk-tabs::-webkit-scrollbar{display:none}
+.tabbar .tk-tabs button{white-space:nowrap;flex:none}
+#views .view>.tabwrap>.tabbar{background:var(--card);border:1px solid var(--line);border-radius:18px;margin-bottom:8px;padding:6px 16px 0}
+/* update-61: Tugas Saya — tab di atas, kotak status di bawahnya */
+.td-head{padding-bottom:14px!important;border-radius:0 0 22px 22px!important;box-shadow:var(--sh)!important}
+.td-head>.tk-tabs{margin:0 -16px;padding:0 16px;border-bottom:1px solid var(--line2)!important}
+@media(max-width:514px){.td-head>.tk-tabs{margin:0 -10px;padding:0 10px}}
+@media(min-width:980px){.td-head{padding-bottom:18px!important;border-radius:18px!important}.td-head>.tk-tabs{margin:0 -20px;padding:0 20px;align-self:stretch!important}}
+.mn-head[hidden]{display:none!important}
+/* update-61: tiap item daftar = kontainer sendiri dengan jarak (bukan garis pemisah) */
+.tk-list{background:none;box-shadow:none;border-radius:0;overflow:visible;gap:8px}
+.tk-list .tk-card{background:var(--card);border-radius:18px;box-shadow:var(--sh)}
+.tk-list .tk-card+.tk-card{border-top:0}
+.tk-list .tk-card:hover{background:var(--card);box-shadow:0 0 0 2px var(--info-bg),var(--sh)}
+.tk-list .nt-card.unread,.tk-list .nt-card.unread:hover{background:var(--info-bg)}
+.tk-list .tp-card{border-width:0 0 0 4px!important;border-style:solid!important}
+.card>.list,.ak-grp .list{gap:8px}
+.card>.list>.li,.ak-grp .list>.li{border:1px solid var(--line2);border-bottom:1px solid var(--line2);border-radius:14px;padding:12px;background:var(--bg2)}
+.card>.list>.li:last-child,.ak-grp .list .li:last-child{border-bottom:1px solid var(--line2)}
+.card>.list>.li:hover,.ak-grp .list>.li:hover{border-color:var(--info)}
+.ak-grp .list{padding:10px 14px 14px}

@@ -827,7 +827,7 @@ function estHtml(e, live) {
     '<div><span class="xs muted">Kantor Unit Support → jemput</span><b>' + GEO.km(a) + '</b><span class="xs muted">' + (a == null ? '' : GEO.min(e.durA)) + '</span></div>' +
     '<div><span class="xs muted">Jemput → tujuan</span><b>' + GEO.km(b) + '</b><span class="xs muted">' + (b == null ? '' : GEO.min(e.durB)) + '</span></div>' +
     '<div class="tot"><span class="xs muted">Total (tanpa kepulangan)</span><b>' + GEO.km(km) + '</b><span class="xs muted">' + GEO.min(min) + '</span></div>' +
-    '</div><div class="xs muted" style="margin-top:6px">Perkiraan rute mobil tanpa memperhitungkan macet.</div></div>';
+    '</div></div>';
 }
 
 /** Estimasi seluruh perjalanan multi-titik (per ruas + total, tanpa kepulangan). */
@@ -837,5 +837,5 @@ function estLegsHtml(legs, live) {
   return '<div class="est"><div class="est-h">' + ic('route', 'sm') + ' Estimasi seluruh perjalanan' + (live ? ' <span class="xs muted">(terkunci saat dikirim)</span>' : '') + '</div>' +
     '<div class="legs">' + legs.map(function (l) { return '<div class="leg"><span>' + esc(l.from) + ' → ' + esc(l.to) + '</span><b>' + GEO.km(l.km) + '</b><span class="xs muted">' + GEO.min(l.min) + '</span></div>'; }).join('') +
     '<div class="leg tot"><span>Total (tanpa kepulangan)</span><b>' + GEO.km(km) + '</b><span class="xs muted">' + GEO.min(min) + '</span></div></div>' +
-    '<div class="xs muted" style="margin-top:6px">Perkiraan rute mobil sesuai urutan titik, tanpa memperhitungkan macet.</div></div>';
+    '</div>';
 }

@@ -141,7 +141,7 @@ var PageKeu = {
   },
   paint: function (v, st, res) {
     var sup = !!res.support, rows = res.rows || [], T = res.totals || {};
-    var noted = rows.filter(function (x) { return x.fin; }), none = rows.filter(function (x) { return !x.fin; });
+    var noted = rows.filter(function (x) { return x.fin; }), none = rows.filter(function (x) { return !x.fin && !x.carry; });
     var tabs, panes;
     if (sup) {
       tabs = ['Tercatat', 'Belum dicatat', 'Rekap'];
@@ -155,12 +155,13 @@ var PageKeu = {
     var tiles = sup ? [['Biaya layanan', rpShort(T.fee), 'info'], ['Tercatat', String(noted.length), 'ok'], ['Belum dicatat', String(none.length), 'warn']]
       : [['Biaya layanan', rpShort(T.fee), 'info'], ['Diterima', rpShort(T.paid), 'ok'], ['Sisa', rpShort(T.left), 'warn']];
     var keepY = window.scrollY;
-    v.innerHTML = '<div class="kf-head"><div class="kf-tools"><button class="btn db-per" type="button" id="per">' + ic('calendar', 'sm') + '<span>' + esc(dashPeriodLabel(st)) + '</span>' + ic('down', 'sm') + '</button>' +
-      '<button class="btn kf-xls" type="button" id="xls" aria-label="Ekspor Excel" title="Ekspor Excel">' + ic('download', 'sm') + '</button></div>' +
-      '<div class="kf-tiles">' + tiles.map(function (t) { return '<div class="kf-tile ' + t[2] + '"><b>' + esc(t[1]) + '</b><span>' + t[0] + '</span></div>'; }).join('') + '</div>' +
+    v.innerHTML = '<div class="kf-head">' +
       '<div class="tk-tabs" role="tablist" aria-label="Halaman keuangan">' + tabs.map(function (t, i) {
         return '<button type="button" role="tab" data-t="' + i + '" aria-selected="' + (i === st.tab) + '">' + t + (tabs[i] === 'Belum dicatat' && none.length ? ' <span class="dt-n">' + none.length + '</span>' : '') + '</button>';
-      }).join('') + '</div></div>';
+      }).join('') + '</div>' +
+      '<div class="kf-tools"><button class="btn db-per" type="button" id="per">' + ic('calendar', 'sm') + '<span>' + esc(dashPeriodLabel(st)) + '</span>' + ic('down', 'sm') + '</button>' +
+      '<button class="btn kf-xls" type="button" id="xls" aria-label="Ekspor Excel" title="Ekspor Excel">' + ic('download', 'sm') + '</button></div>' +
+      '<div class="kf-tiles">' + tiles.map(function (t) { return '<div class="kf-tile ' + t[2] + '"><b>' + esc(t[1]) + '</b><span>' + t[0] + '</span></div>'; }).join('') + '</div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     panes.forEach(function (list, i) {
       var p = el('div', { class: 'hp-pane', role: 'tabpanel' }), h = '';

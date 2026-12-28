@@ -236,7 +236,7 @@ var PageEvent = {
       el('dl', { class: 'kv mt', html: '<dt>Waktu</dt><dd>' + esc(EV.when(e)) + '</dd><dt>Lokasi</dt><dd>' + esc(e.location) + '</dd><dt>Dari</dt><dd>' + esc((e.ownerName ? e.ownerName + ' · ' : '') + e.createdByName) + '</dd>' +
         (e.manage ? '<dt>Undangan</dt><dd>' + esc((EV_TARGET[e.target] || '') + (e.target !== 'all' ? ': ' + e.targetLabel : '')) + '</dd>' : '') }),
       (e.myDays || []).length ? el('div', { class: 'note ok mt' }, 'Kehadiran Anda tercatat: ' + e.myDays.map(LV.label).join(', ')) :
-        e.manage ? null : el('div', { class: 'note mt' }, 'Pada hari kegiatan, scan QR di lokasi lewat menu Pindai QR untuk mencatat kehadiran.')));
+        null));
     if (e.mine) v.append(qrCard(e));
     if (e.manage) v.append(rekapCard(e));
   }

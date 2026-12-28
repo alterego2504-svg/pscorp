@@ -50,6 +50,12 @@ function fmtSize(b) { if (!Number(arguments[0])) return '0 KB'; b = Number(b) ||
 function greeting() { var h = new Date().getHours(); return h < 11 ? 'Selamat pagi,' : h < 15 ? 'Selamat siang,' : h < 18 ? 'Selamat sore,' : 'Selamat malam,'; }
 function initials(n) { return String(n || '?').split(/\s+/).map(function (x) { return x.charAt(0); }).join('').slice(0, 2).toUpperCase(); }
 function stClass(s) { return 'st st-' + String(s || '').replace(/\s+/g, ''); }
+/** Tab bergaris (pola sama dengan Tracking): tabs = [[kunci, label, jumlah?]]. */
+function tabBarHtml(tabs, cur) {
+  return '<div class="tabbar"><div class="tk-tabs" role="tablist">' + tabs.map(function (t) {
+    return '<button type="button" role="tab" data-tab="' + esc(t[0]) + '" aria-selected="' + (t[0] === cur) + '">' + esc(t[1]) + (t[2] ? ' <span class="dt-n">' + t[2] + '</span>' : '') + '</button>';
+  }).join('') + '</div></div>';
+}
 function stChip(s, label) { return '<span class="' + stClass(s) + '">' + esc(label || s) + '</span>'; }
 
 function toast(msg, type) {

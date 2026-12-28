@@ -404,7 +404,7 @@ function fixAnswersDlg(d, btn) {
   var init = {};
   (d.answers || []).forEach(function (a) { if (a.type !== 'section') init[a.id] = a.value; });
   // isian file tidak dikoreksi di sini (tetap file lama)
-  var fields = (s.fields || []).map(function (f) { return f.type === 'file' ? { id: f.id, type: 'info', label: f.label, help: 'File tidak diubah lewat koreksi.' } : f; });
+  var fields = (s.fields || []).map(function (f) { return f.type === 'file' ? { id: f.id, type: 'info', label: f.label } : f; });
   var wrap = el('div', { class: 'fix-form' }), form = renderForm(fields, wrap, { initial: init, uid: 'fx' + d.id });
   modal({ title: 'Ubah isian layanan', sticky: true, body: el('div', null,
     el('div', { class: 'note warn', style: 'margin-bottom:12px;padding:10px 12px' }, d.code + ' · ' + d.serviceName + '. Hanya untuk membetulkan salah pilih/isi; layanan tidak bisa diganti.'), wrap),
@@ -452,7 +452,7 @@ function soFixButtons(d) {
 function soFixEditDlg(d) {
   var s = svcById(d.serviceId), f = { clientName: d.clientName || '', item: d.item || '', needDate: d.needDate || '', needTime: d.needTime || '' };
   var init = {}; (d.answers || []).forEach(function (a) { if (a.type !== 'section') init[a.id] = a.value; });
-  var fields = s ? (s.fields || []).map(function (x) { return x.type === 'file' ? { id: x.id, type: 'info', label: x.label, help: 'File tidak diubah lewat koreksi.' } : x; }) : [];
+  var fields = s ? (s.fields || []).map(function (x) { return x.type === 'file' ? { id: x.id, type: 'info', label: x.label } : x; }) : [];
   var wrap = el('div', { class: 'fix-form' }), form = fields.length ? renderForm(fields, wrap, { initial: init, uid: 'sfx' + d.id }) : null;
   var inp = function (k, type, ph) { return el('input', { type: type || 'text', value: f[k], placeholder: ph || '', oninput: function (e) { f[k] = e.target.value; } }); };
   modal({ title: 'Ubah rincian pesanan', sticky: true, body: el('div', null,
@@ -585,7 +585,7 @@ var PageRequest = {
         .then(function (r) { if (r) act('docreq.create', r, null, 'Permintaan dokumen dikirim'); });
     } });
     if (can.emergency) A.push({ key: 'emergency', icon: 'bolt', label: 'Proses darurat', fn: function () {
-      formDlg('Proses tanpa Persetujuan Direktur', [{ key: 'note', label: 'Alasan mendesak', type: 'textarea', required: true, help: 'Direktur Unit Usaha tetap harus memberi persetujuan sebelum status bisa Selesai.' }], 'Proses sekarang')
+      formDlg('Proses tanpa Persetujuan Direktur', [{ key: 'note', label: 'Alasan mendesak', type: 'textarea', required: true }], 'Proses sekarang')
         .then(function (r) { if (r) act('emergency', { note: r.note }, { status: 'Proses', emergency: true }, 'Diproses (darurat)'); });
     } });
     if (can.hold) A.push({ key: 'hold', icon: 'pause', label: 'Hold', fn: function () {
@@ -717,7 +717,7 @@ var PageRequest = {
       var ed = clone(items);
       var cnt = el('span', { class: 'muted sm' });
       var recount = function () { cnt.textContent = ed.filter(function (i) { return i.received; }).length + ' dari ' + ed.length + ' diterima'; };
-      var wrap = el('div', null, el('div', { class: 'between', style: 'margin-bottom:6px' }, el('span', { class: 'sm muted' }, 'Centang yang sudah diterima, lalu pilih statusnya.'), cnt));
+      var wrap = el('div', null, el('div', { class: 'between', style: 'margin-bottom:6px' }, el('span'), cnt));
       ed.forEach(function (it) {
         var noteIn;
         var syncNote = function () {
@@ -765,7 +765,6 @@ var PageRequest = {
 function finishDlg(d, act, kind) {
   var none = false, f = { name: '', dueDate: '', validUntil: '' };
   var body = el('div', null,
-    el('p', { class: 'muted sm', style: 'margin-top:0' }, 'Catat satu siklus berikutnya (mis. surveilan). Pengajuan otomatis Tidak Aktif bila siklus tidak diajukan sampai 1 hari setelah jatuh tempo.'),
     el('label', { class: 'opt' }, el('input', { type: 'checkbox', onchange: function (e) { none = e.target.checked; box.style.opacity = none ? .4 : 1; } }), 'Tidak ada siklus berikutnya'));
   var box = el('div', null,
     el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama siklus berikutnya'), el('input', { value: f.name, list: 'cycNames', placeholder: 'mis. Surveilan 1, Pembaruan, Renewal', oninput: function (e) { f.name = e.target.value; } }),
@@ -934,7 +933,7 @@ function stopsCard(d, can, act) {
       opt.append(el('div', { class: 'note', style: 'padding:10px 12px' },
         el('div', { class: 'b' }, 'Saran rute terpendek' + (o.fromLast ? ' (dari titik terakhir selesai)' : ' (dari kantor Unit Support)')),
         el('div', null, 'Titik ' + o.order.map(no).join(' → ') + ' · ' + GEO.km(o.km) + ' · ' + GEO.min(o.min) + (d.est ? '  (rute pemesan ' + GEO.km(d.est.km) + ')' : '')),
-        el('div', { class: 'xs muted' }, 'Hanya informasi — urutan pengerjaan tetap bebas sesuai kondisi jalan. Dihitung ' + fmtDate(o.at, true) + (o.byName ? ' oleh ' + o.byName : ''))));
+        el('div', { class: 'xs muted' }, 'Dihitung ' + fmtDate(o.at, true) + (o.byName ? ' oleh ' + o.byName : ''))));
     }
     if (can.optimize) opt.append(el('button', { class: 'btn soft sm', style: 'margin-top:8px', type: 'button', onclick: function (e) {
       var b = e.currentTarget; busy(b, true);
@@ -1313,8 +1312,8 @@ function dashAvg(v, st) {
 }
 
 /* ================= MyTask (update-42) ================= */
-var TASK_IC = { cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
-var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
+var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
+var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
 /** Tombol di kartu MyTask: label + aksi yang langsung dijalankan di halaman tujuan. */
 function taskAct(x) {
   var isReq = /^req\//.test(x.link || ''), isSo = /^so\//.test(x.link || '');
@@ -1323,6 +1322,7 @@ function taskAct(x) {
     case 'izin': return { label: 'Setujui', act: isReq ? 'approve' : '' };
     case 'susulan': return /^Tinjau/.test(x.title) ? { label: 'Tinjau' } : { label: 'Unggah', act: isReq ? 'upload' : '' };
     case 'siklus': return isReq ? { label: 'Catat siklus', act: 'recordCycle' } : { label: 'Ajukan' };
+    case 'kirim': return /^Minta/.test(x.title) ? { label: 'Minta kirim', act: 'dkAsk' } : { label: 'Kirim', act: 'dkShip' };   // update-61
     case 'jadwal': return { label: 'Jadwalkan', act: isSo ? 'assign' : '' };
     case 'tugas': return { label: 'Buka' };
     case 'cuti': return { label: 'Tinjau' };
@@ -1345,7 +1345,7 @@ var PageTasks = {
     var all = (DB.tasks || []).slice().sort(function (a, b) { return (Number(a.at) || 0) - (Number(b.at) || 0); });
     var cats = TASK_CAT.map(function (c) { return { c: c, n: all.filter(function (x) { return c[2].indexOf(x.type) >= 0; }).length }; }).filter(function (c) { return c.n; });
     if (st.cat && !cats.some(function (c) { return c.c[0] === st.cat; })) st.cat = '';
-    v.innerHTML = '<div class="mn-head"><div class="tk-title"><small class="tk-sub">' + (all.length ? all.length + ' menunggu tindakan Anda' : 'Semua beres') + '</small></div>' +
+    v.innerHTML = (cats.length > 1 ? '<div class="mn-head">' : '<div class="mn-head" hidden>') +
       (cats.length > 1 ? '<div class="tk-tiles" role="tablist" aria-label="Kategori" style="grid-template-columns:repeat(' + cats.length + ',minmax(0,1fr))">' + cats.map(function (c) {
         var on = st.cat === c.c[0];
         return '<button type="button" role="tab" class="tk-tile ' + c.c[3] + (on ? ' on' : '') + '" data-cat="' + c.c[0] + '" aria-selected="' + on + '"><b>' + c.n + '</b><span>' + c.c[1] + '</span></button>';
@@ -1490,10 +1490,9 @@ var PageAccount = {
         '<span class="grow"><b>Hiburan · Boni</b><small>Rawat Boni, alien kecil yang jatuh dari langit</small></span>' + ic('right', 'sm') + '</a>' : '') +
       '<form class="card" id="pf"><h3>Ganti password</h3><div class="fld"><label class="lbl">Password lama</label><input name="o" type="password" required></div>' +
       '<div class="fld"><label class="lbl">Password baru (min. 6)</label><input name="n" type="password" minlength="6" required></div><button class="btn primary" id="pb">Simpan password</button>' +
-      '<p class="sm muted">Sesi di perangkat lain akan dikeluarkan.</p></form>') +
+      '</form>') +
       (!u.remote && (u.role === 'dir_uu' || u.role === 'dir_uk' || u.role === 'superadmin') ? '<div class="card" id="rw" style="grid-column:1/-1"><div class="between"><h3 style="margin:0">' + ic('users', 'sm') + ' Remote workspace</h3><span class="muted sm" id="rwn"></span></div>' +
-        '<p class="sm muted">' + (u.role === 'superadmin' ? 'Masuk ke ruang kerja akun mana pun untuk membantu.' : u.role === 'dir_uk' ? 'Masuk ke ruang kerja Marketing Unit Kerja di unit Anda.' : 'Masuk ke ruang kerja Marketing / Admin di perusahaan Anda dan anak perusahaannya.') +
-        ' Pemilik akun diberi notifikasi dan terkunci sementara sampai Anda keluar (otomatis terbuka setelah 30 menit tanpa aktivitas).</p><input type="search" id="rwq" placeholder="Cari nama, peran, atau perusahaan…" style="margin:6px 0 10px"><div id="rwl">' + loadingHtml() + '</div></div>' : '') +
+        '<input type="search" id="rwq" placeholder="Cari nama, peran, atau perusahaan…" style="margin:6px 0 10px"><div id="rwl">' + loadingHtml() + '</div></div>' : '') +
       '</div>';
     $('#dk', v).onchange = function (e) { App.setDark(e.target.checked); };
     if ($('#lo', v)) $('#lo', v).onclick = function () {
@@ -1596,7 +1595,7 @@ var PageLogin = {
       '<div class="ctw">' + tag('ctag') + '</div>' +
       '<div class="fld"><label class="lbl">Username</label><input name="u" autocomplete="username" autocapitalize="none" required></div>' +
       '<div class="fld"><label class="lbl">Password</label><input name="p" type="password" autocomplete="current-password" required></div>' +
-      '<button class="btn primary block" id="lb">Masuk</button><p class="muted sm" style="text-align:center;margin:16px 0 0">Akun dibuat & dikelola Superadmin. Login tersimpan di perangkat ini.</p></form></div></div>';
+      '<button class="btn primary block" id="lb">Masuk</button></form></div></div>';
     var lg = $('#lgp', v);
     Bumper.whenGone(function () { requestAnimationFrame(function () { lg.classList.add('on'); }); });
     $('#lf', v).onsubmit = function (e) {

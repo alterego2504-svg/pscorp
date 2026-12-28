@@ -132,8 +132,7 @@ function locInput(opts) {
         v.src !== 'unit' ? el('button', { type: 'button', class: 'xs linkbtn', onclick: function () { set({ text: v.text }); } }, 'Hapus titik') : '');
     } else {
       foot.append(el('button', { type: 'button', class: 'xs linkbtn', onclick: gps }, icEl('pin', 'sm'), ' Pakai lokasi saya'),
-        el('button', { type: 'button', class: 'xs linkbtn', onclick: patokan }, icEl('flag', 'sm'), ' Pilih titik patokan'),
-        el('span', { class: 'xs muted' }, 'opsional, untuk estimasi jarak'));
+        el('button', { type: 'button', class: 'xs linkbtn', onclick: patokan }, icEl('flag', 'sm'), ' Pilih titik patokan'));
     }
   }
   draw();
