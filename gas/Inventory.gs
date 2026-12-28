@@ -15,16 +15,13 @@ function txt_(v, n) { const s = str_(v, n); return s && /^[0-9+\-.,/ ]+$/.test(s
 function invUnits_(u) {
   if (u.role === 'superadmin') return readAll_('Companies').filter(function (c) { return c.status !== 'disabled'; }).map(function (c) { return c.id; });
   if (INV_ROLES.indexOf(u.role) < 0) return [];
-  const out = [u.companyId];
-  if (u.role === 'dir_uu') readAll_('Companies').forEach(function (c) { if (c.parentId === u.companyId) out.push(c.id); });
-  return out;
+  return [u.companyId];   // update-50: tiap unit hanya inventarisnya sendiri (unit lain: baca saja lewat pindai QR)
 }
 function invCan_(u, companyId) { return invUnits_(u).indexOf(companyId) >= 0; }
 function invManagers_(companyId) {
-  const parent = approverCompanyId_(companyId);
   return usersWhere_(function (u) {
     if (['admin_uu', 'admin_uk', 'admin_us', 'dir_uk'].indexOf(u.role) >= 0) return u.companyId === companyId;
-    if (u.role === 'dir_uu') return u.companyId === companyId || u.companyId === parent;
+    if (u.role === 'dir_uu') return u.companyId === companyId;
     return false;
   });
 }
@@ -48,8 +45,8 @@ function hInvList_(p, ctx) {
   const u = ctx.user;
   const units = invUnits_(u);
   if (!units.length) throw err_('Akses ditolak', 'FORBIDDEN');
-  const cid = str_(p.companyId, 40) || (units.indexOf(u.companyId) >= 0 ? u.companyId : units[0]);
-  if (units.indexOf(cid) < 0) throw err_('Akses ditolak', 'FORBIDDEN');
+  const want = str_(p.companyId, 40);   // pilihan unit lama yang tidak berlaku lagi → kembali ke unit sendiri
+  const cid = want && units.indexOf(want) >= 0 ? want : (units.indexOf(u.companyId) >= 0 ? u.companyId : units[0]);
   const photos = {}; readAll_('AssetPhotos').forEach(function (x) { if (x.data) photos[x.assetId] = 1; });
   const assets = readAll_('Assets').filter(function (a) { return a.companyId === cid && !del_(a); });
   const aid = {}; assets.forEach(function (a) { aid[a.id] = 1; });
@@ -120,6 +117,8 @@ function hAssetGet_(p, ctx) {
   const key = str_(p.id, 60);
   const a = readAll_('Assets').find(function (x) { return (x.id === key || clean_(x.code) === key) && !del_(x); });
   if (!a) throw err_('Aset tidak ditemukan atau sudah dihapus', 'NOT_FOUND');
+  // Unit lain hanya lewat label QR (berisi id acak), bukan kode aset yang diketik
+  if (a.id !== key && !invCan_(u, a.companyId)) throw err_('Aset unit lain hanya bisa dilihat dengan memindai label QR-nya', 'FORBIDDEN');
   const ph = findBy_('AssetPhotos', 'assetId', a.id);
   const out = assetOut_(a, ph && ph.data ? (function () { const o = {}; o[a.id] = 1; return o; })() : {});
   const canEdit = invCan_(u, a.companyId);

@@ -27,6 +27,7 @@ var PageInv = {
     var data = LS.get('inv_' + (st.cid || 'me'), null);
     if (data) PageInv.paint(v, data); else v.innerHTML = loadingHtml();
     API.call('inv.list', { companyId: st.cid }).then(function (d) {
+      if (st.cid && d.companyId !== st.cid) { LS.del ? LS.del('inv_' + st.cid) : LS.set('inv_' + st.cid, null); st.cid = ''; LS.set('inv_unit', ''); }
       LS.set('inv_' + (st.cid || 'me'), d);
       if (v.isConnected) PageInv.paint(v, d);
     }).catch(function (e) { if (!data) v.innerHTML = emptyHtml('box', e.network ? 'Butuh sinyal untuk memuat inventaris pertama kali.' : e.message); });
@@ -294,7 +295,11 @@ var PageAsset = {
   paint: function (v, a) {
     var reload = function () { PageAsset.render(v, [a.id]); };
     v.innerHTML = '';
-    v.append(el('div', { class: 'head' }, el('a', { class: 'iconbtn', href: a.canEdit ? '#/inv' : '#/scan', html: ic('left', 'sm') }), el('h2', null, a.name), el('div', { class: 'grow' }),
+    v.append(el('div', { class: 'head' }, el('button', { class: 'iconbtn', type: 'button', title: 'Kembali', html: ic('left', 'sm'), onclick: function () {
+      // mundur (bukan menambah riwayat baru), agar tombol kembali HP tidak berputar ke Pindai QR
+      var before = location.hash; history.back();
+      setTimeout(function () { if (location.hash === before) Router.go(a.canEdit ? 'inv' : App.home()); }, 300);
+    } }), el('h2', null, a.name), el('div', { class: 'grow' }),
       a.canEdit ? el('button', { class: 'iconbtn', type: 'button', title: 'Cetak label QR', html: ic('printer', 'sm'), onclick: function () { printLabels([a], { companyId: a.companyId, unitName: a.unitName }); } }) : null,
       a.canEdit ? el('button', { class: 'iconbtn', type: 'button', title: 'Ubah', html: ic('edit', 'sm'), onclick: function () { assetForm(a, null, reload); } }) : null));
     var info = el('div', { class: 'card inv-asset' },
@@ -354,8 +359,10 @@ var PageScan = {
     v.innerHTML = '';
     var go = function (txt) {
       var ev = typeof EV !== 'undefined' ? EV.fromScan(txt) : '';
-      if (ev) return Router.go('hadir/' + ev);
-      var id = assetIdFromScan(txt); if (!id) return toast('QR bukan label aset atau kegiatan PSCorp', 'err'); Router.go('asset/' + id);
+      // Halaman Pindai QR diganti (bukan ditumpuk) oleh hasilnya, jadi tidak muncul lagi saat menekan kembali
+      var swap = function (p) { location.replace(location.href.split('#')[0] + '#/' + p); };
+      if (ev) return swap('hadir/' + ev);
+      var id = assetIdFromScan(txt); if (!id) return toast('QR bukan label aset atau kegiatan PSCorp', 'err'); swap('asset/' + id);
     };
     var box = el('div', { class: 'card inv-scan' },
       el('div', { class: 'inv-scan-ic', html: ic('qr') }),
@@ -363,7 +370,7 @@ var PageScan = {
       el('p', { class: 'sm muted', style: 'margin:0 0 14px' }, 'Arahkan kamera ke QR kegiatan untuk mencatat kehadiran, atau ke label aset untuk melihat datanya.'));
     var cam = el('div', { class: 'inv-cam', hidden: true });
     var start = el('button', { class: 'btn primary block', type: 'button', onclick: scan }, icEl('camera', 'sm'), ' Buka kamera');
-    var code = el('input', { placeholder: 'atau ketik kode kegiatan / kode aset' });
+    var code = el('input', { placeholder: 'atau ketik kode kegiatan / kode aset unit Anda' });
     box.append(start, cam, el('div', { class: 'row mt', style: 'gap:8px;flex-wrap:nowrap' }, code, el('button', { class: 'btn soft', type: 'button', onclick: function () { if (code.value.trim()) go(code.value.trim()); } }, 'Buka')));
     v.append(el('div', { class: 'head' }, el('h2', null, 'Pindai QR')), box);
     var stream = null;
