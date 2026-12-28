@@ -226,7 +226,33 @@ var PageService = {
       return list;
     }
     reqBtn.onclick = function () { var list = updateReqs(form ? form.values() : {}); modal({ title: 'Data Persyaratan', body: list.length ? reqBox.innerHTML : 'Tidak ada persyaratan.', actions: [{ label: 'Tutup' }] }); };
-    if (s.kind !== 'support') {
+    // update-59: kirim dokumen dari Dokumen Keluar — tujuan & barang dari permintaan pengaju (tidak bisa diubah)
+    var dkS = mode === 'dk' ? LS.get('dkShip', null) : null;
+    if (dkS && dkS.reqId !== modeArg) dkS = null;
+    if (mode === 'dk' && !dkS) { v.innerHTML = emptyHtml('alert', 'Data pengiriman dokumen tidak ditemukan. Mulai lagi dari pengajuannya.'); return; }
+    if (dkS) {
+      var ukc = comp(dkS.ownerId) || {}, ul = ukc.location || {};
+      route.needDate = ''; route.needTime = '';
+      var rfd = function (k, label, type) {
+        return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label, el('span', { class: 'req' }, ' *')),
+          el('input', { type: type, min: type === 'date' ? isoDate() : null, oninput: function (e) { route[k] = e.target.value; } }), el('div', { class: 'emsg', 'data-k': k }));
+      };
+      var ro = function (t, b) { return el('div', { class: 'dk-ro' }, el('small', null, t), el('b', { html: b })); };
+      // estimasi jarak & waktu tetap dihitung (kantor Unit Support → Unit Kerja → tujuan pengaju) bila kedua alamat punya titik lokasi
+      var dkEst = el('div', { class: 'est-box' }), pFrom = GEO.has(ul) ? { text: ul.text || ukc.name, lat: ul.lat, lng: ul.lng, src: 'unit', unitId: ukc.id } : null, pTo = dkS.dest.loc;
+      if (pFrom && pTo && GEO.has(pTo)) {
+        dkEst.innerHTML = '<div class="xs muted">Menghitung estimasi…</div>';
+        API.call('geo.estimate', { supportId: s.ownerId, from: pFrom, to: pTo }).then(function (e) { dkEst.innerHTML = estHtml(e, true); })
+          .catch(function (er) { dkEst.innerHTML = '<div class="xs muted">' + esc(er.network ? 'Butuh sinyal untuk estimasi jarak.' : er.message) + '</div>'; });
+      } else dkEst.innerHTML = '<div class="xs muted">' + ic('route', 'sm') + ' Estimasi jarak muncul bila alamat Unit Kerja dan alamat tujuan dari pengaju punya titik lokasi.</div>';
+      right.append(
+        el('div', { class: 'note dk-for' }, icEl('file', 'sm'), ' Kirim dokumen pengajuan ', el('b', null, dkS.code), ' · ' + dkS.client),
+        el('div', { class: 'card so-box' }, el('h3', null, 'Alamat jemput'), ro('Unit Kerja', esc(ukc.name || '') + (ul.text ? '<br><span class="muted">' + esc(ul.text) + '</span>' : ''))),
+        el('div', { class: 'card so-box' }, el('h3', null, 'Alamat tujuan ', el('small', { class: 'muted' }, '(dari pengaju)')),
+          ro('Nama PIC', esc(dkS.dest.pic || '-')), ro('Nomor kontak', esc(dkS.dest.phone || '-')), ro('Alamat', dkS.dest.loc ? GEO.html(dkS.dest.loc) : '-'), dkS.dest.note ? ro('Catatan', esc(dkS.dest.note)) : null),
+        el('div', { class: 'card' }, el('h3', null, 'Jadwal'), dkEst, el('div', { class: 'grid2' }, rfd('needDate', 'Tanggal', 'date'), rfd('needTime', 'Jam', 'time')),
+          ro('Barang', esc(dkS.names.join(', '))), ro('Klien terkait', esc(dkS.client))));
+    } else if (s.kind !== 'support') {
       var dl = el('datalist', { id: 'clientList' }, (DB.clients || []).map(function (k) { return el('option', { value: k.name }); }));
       var nameIn = el('input', { value: client.name || '', list: 'clientList', placeholder: 'Nama perusahaan klien', disabled: !!cycle || !orderable,
         oninput: function (e) { client.name = e.target.value; var k = (DB.clients || []).find(function (x) { return x.name === client.name; }); if (k && !client.address) { var kl = k.loc || (k.address ? { text: k.address } : ''); client.address = k.address || ''; client.loc = kl; addrLi.set(kl); } } });
@@ -357,6 +383,21 @@ var PageService = {
       var ans = clone(form.values());
       s.fields.forEach(function (f) { if (f.type === 'file') delete ans[f.id]; });
       return ans;
+    }
+    if (dkS) {
+      bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Pesan Messenger', onclick: function (ev) {
+        var miss = ['needDate', 'needTime'].filter(function (k) { return !String(route[k] || '').trim(); });
+        $$('.emsg[data-k]', v).forEach(function (m) { m.textContent = miss.indexOf(m.dataset.k) >= 0 ? 'Wajib diisi' : ''; });
+        if (miss.length) return toast('Isi tanggal & jam', 'err');
+        var ans = check(); if (!ans) return;
+        var b = ev.currentTarget; busy(b, true);
+        API.call('so.create', { serviceId: s.id, answers: ans, needDate: route.needDate, needTime: route.needTime, dk: { reqId: dkS.reqId, itemIds: dkS.itemIds, all: dkS.all } }).then(function (o) {
+          DB.orders[o.id] = o; changed('orders'); LS.del('dkShip'); LS.del('det_' + dkS.reqId);
+          toast('Pesanan Messenger dikirim', 'ok');
+          Router.go('req/' + dkS.reqId);
+        }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk memesan Messenger' : e.message, 'err'); }).finally(function () { busy(b, false); });
+      } }));
+      return;
     }
     if (s.kind === 'support') {
       bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Ajukan', onclick: function () {

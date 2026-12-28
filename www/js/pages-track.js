@@ -586,6 +586,9 @@ var PageRequest = {
     if (can.hold) A.push({ key: 'hold', icon: 'pause', label: 'Hold', fn: function () {
       formDlg('Hold pengajuan', [{ key: 'note', label: 'Masalah', type: 'textarea', required: true }], 'Hold').then(function (r) { if (r) act('hold', { note: r.note }, { status: 'Hold' }, 'Di-hold'); });
     } });
+    if (can.dkAsk) A.push({ key: 'dkAsk', icon: 'send', label: d.dk && d.dk.dest ? 'Ubah tujuan kirim dokumen' : 'Minta kirim dokumen', disabled: !!(d.dk && d.dk.dest && d.dk.onway), title: d.dk && d.dk.onway ? 'Sedang dalam pengiriman' : '', fn: function () { dkAskDlg(d, reload); } });
+    if (can.dkShip) A.push({ key: 'dkShip', icon: 'truck', label: 'Kirim dokumen', fn: function () { dkShipDlg(d, reload); } });
+    if (can.docPhys) A.push({ key: 'docPhys', icon: 'file', label: d.docPhys ? 'Ubah dokumen fisik' : 'Catat dokumen fisik', fn: function () { dkPhysDlg(d, act); } });
     if (can.recordCycle) A.push({ key: 'recordCycle', icon: 'calendar', label: 'Catat siklus berikutnya', fn: function () { finishDlg(d, act, 'cycle.record'); } });
     if (canInfo && !d.loading) A.push({ key: 'info', icon: 'upload', label: 'Bagikan dokumen hasil', fn: function () { Router.go('info/new/' + d.id); } });
 
@@ -626,6 +629,7 @@ var PageRequest = {
     inf.append(dtKv([['Pengaju', d.createdByName], ['Unit pengaju', kvUnit(d.companyId, d.companyName)], ['Jenis proses', d.jenis || '-'], ['Diajukan', fmtDate(d.createdAt)],
       d.summary ? ['Ringkasan', d.summary, true] : null]));
     col.append(inf);
+    var dkc = dkCard(d, reload); if (dkc) col.append(dkc);   // update-59: dokumen fisik
     var fc = finCard('req', d); if (fc) col.append(fc);
 
     /* Checklist (tampilan baca; pemeriksaan lewat Tindakan → Periksa checklist) */
@@ -767,11 +771,15 @@ function finishDlg(d, act, kind) {
     el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jatuh tempo'), el('input', { type: 'date', oninput: function (e) { f.dueDate = e.target.value; } })),
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku hingga'), el('input', { type: 'date', oninput: function (e) { f.validUntil = e.target.value; } }))));
   var note = el('textarea', { placeholder: 'Catatan (opsional)', style: 'min-height:70px' });
-  body.append(box, kind === 'finish' ? note : null);
+  var asked = d.dk && d.dk.dest, phys = kind === 'finish' && !asked ? dkPhysBox({}) : null;   // update-59
+  var physNote = kind === 'finish' && asked ? el('div', { class: 'note mt' }, icEl('file', 'sm'), ' Dokumen fisik sudah tercatat (' + (DK_ST[d.dk.state] || ['', 'Diminta kirimkan'])[1] + ', ' +
+    d.dk.items.filter(function (i) { return i.st === 'sent'; }).length + '/' + d.dk.items.length + ' terkirim).') : null;
+  body.append(box, phys ? phys.el : physNote, kind === 'finish' ? note : null);
   modal({ title: kind === 'finish' ? 'Selesaikan pengajuan' : 'Catat siklus berikutnya', body: body, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (c) {
     if (!none && (!f.name || !f.dueDate)) return toast('Isi nama siklus & jatuh tempo, atau centang "Tidak ada siklus"', 'err');
+    var pv = phys ? phys.value() : {}; if (!pv) return;
     c();
-    act(kind, { note: note.value, noCycle: none, cycle: none ? null : f }, kind === 'finish' ? { status: 'Selesai', cycleState: none ? 'none' : 'recorded' } : { cycleState: 'recorded' }, kind === 'finish' ? 'Pengajuan selesai' : 'Siklus dicatat');
+    act(kind, Object.assign({ note: note.value, noCycle: none, cycle: none ? null : f }, pv), kind === 'finish' ? { status: 'Selesai', cycleState: none ? 'none' : 'recorded', docPhys: pv.docPhys } : { cycleState: 'recorded' }, kind === 'finish' ? 'Pengajuan selesai' : 'Siklus dicatat');
   } }] });
 }
 
@@ -865,7 +873,8 @@ var PageOrder = {
     var inf = dtCard('Informasi pesanan');
     inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', kvUnit(d.requesterCompanyId)], ['Jenis layanan', d.serviceName],
       ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
-      ['Petugas', (d.assigneeName || 'Belum ditugaskan') + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null]));
+      ['Petugas', (d.assigneeName || 'Belum ditugaskan') + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null,
+      d.dkReq ? ['Kirim dokumen pengajuan', d.dkReq.id ? el('a', { href: '#/req/' + d.dkReq.id }, d.dkReq.code + ' · ' + d.dkReq.client) : d.dkReq.code + ' · ' + d.dkReq.client, true] : null]));   // update-59
     col.append(inf);
     var fc = finCard('so', d); if (fc) col.append(fc);
     if (stops.length) col.append(stopsCard(d, can, act));

@@ -16,13 +16,13 @@ const SHEETS = {
   Requests: ['id', 'code', 'serviceId', 'serviceName', 'ownerId', 'companyId', 'approverId', 'clientId', 'clientName',
     'createdBy', 'createdByName', 'jenis', 'summary', 'status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleOf', 'cycleState', 'createdAt', 'updatedAt',
     'archiveState', 'archiveLabel', 'archivedAt', 'cancelSide', 'cancelUnit', 'cancelByName', 'cancelNote',
-    'checkedAt', 'checkedByName', 'lengkapAt', 'approvedAt', 'approvedByName', 'startedAt', 'holdAt', 'holdMs', 'finishedAt', 'finishedByName', 'cancelledAt'],
+    'checkedAt', 'checkedByName', 'lengkapAt', 'approvedAt', 'approvedByName', 'startedAt', 'holdAt', 'holdMs', 'finishedAt', 'finishedByName', 'cancelledAt', 'docPhys', 'docOut'],
   Documents: ['id', 'ownerId', 'requestIds', 'cartUserId', 'name', 'mime', 'size', 'fileId', 'kind', 'docRequestId', 'uploadedBy', 'uploadedByName', 'createdAt', 'archived'],
   DocRequests: ['id', 'requestId', 'ownerId', 'name', 'note', 'status', 'createdBy', 'createdAt', 'updatedAt'],
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
     'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt',
-    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB', 'stops', 'estLegs', 'optEst'],
+    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB', 'stops', 'estLegs', 'optEst', 'reqId'],
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],
@@ -212,6 +212,8 @@ function update_(name, obj) {
   if (!obj || !obj._row) throw new Error('Baris tidak valid untuk ' + name);
   sheet_(name).getRange(obj._row, 1, 1, SHEETS[name].length).setValues([rowValues_(name, obj)]);
   bust_(name);
+  // update-59: pesanan Messenger pengiriman dokumen → status Dokumen Keluar ikut berubah
+  if (name === 'SupportOrders' && obj.reqId && typeof dkOrderChanged_ === 'function') { try { dkOrderChanged_(obj); } catch (e) { console.warn('dk: ' + e.message); } }
   return obj;
 }
 

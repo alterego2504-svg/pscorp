@@ -42,7 +42,8 @@ function requestOut_(r) {
     emergency: isTrue_(r.emergency), needsApproval: needsApproval_(r), cycleOf: r.cycleOf, cycleState: r.cycleState,
     createdAt: r.createdAt, updatedAt: r.updatedAt, archiveState: r.archiveState || '', archiveLabel: r.archiveLabel || '', archivedAt: r.archivedAt || '',
     cancel: cancelInfo_(r),
-    checkedAt: Number(r.checkedAt) || 0, lengkapAt: Number(r.lengkapAt) || 0, finishedAt: Number(r.finishedAt) || 0
+    checkedAt: Number(r.checkedAt) || 0, lengkapAt: Number(r.lengkapAt) || 0, finishedAt: Number(r.finishedAt) || 0,
+    docPhys: r.docPhys || '', docOut: r.docOut || ''
   };
   if (out.status === ST.TOLAK) out.status = ST.BATAL;   // istilah tunggal: "Dibatalkan"
   return out;
@@ -315,6 +316,8 @@ function hRequestGet_(p, ctx) {
       .map(function (c) { return { version: c.version, result: normResult_(c.result), checkerName: c.checkerName, letterNo: c.letterNo, docId: c.docId, docxId: c.docxId || '', createdAt: c.createdAt }; }),
     cycle: cycle ? cycleOut_(cycle, r) : null,
     prevCycle: prevCycle ? { name: prevCycle.name, requestId: prevCycle.requestId } : null,
+    dk: r.docPhys === 'ada' ? dkView_(r, dkGet_(r.ownerId, r.id)) : (r.docPhys ? { phys: r.docPhys } : null),
+    dkOrders: readAll_('SupportOrders').filter(function (o) { return o.reqId === r.id && canSeeOrder_(u, o); }).map(orderOut_),
     can: {
       check: isOwnerAdmin_(u, r) && r.status === ST.BERKAS,
       approve: isApprover_(u, r) && needsApproval_(r),
@@ -326,7 +329,11 @@ function hRequestGet_(p, ctx) {
       finishBlocked: !isTrue_(r.dirApproved),
       recordCycle: isOwnerAdmin_(u, r) && r.status === ST.SELESAI && !r.cycleState,
       requestDoc: isOwnerAdmin_(u, r) && !closed,
-      upload: isRequesterSide_(u, r) && !closed
+      upload: isRequesterSide_(u, r) && !closed,
+      docPhys: isOwnerAdmin_(u, r) && r.status === ST.SELESAI && !(r.docOut || ''),
+      dkAsk: isRequesterSide_(u, r) && r.status === ST.SELESAI && r.docPhys === 'ada' && r.docOut !== 'lengkap',
+      dkShip: isOwnerAdmin_(u, r) && r.status === ST.SELESAI && r.docPhys === 'ada' && !!r.docOut && r.docOut !== 'lengkap',
+      dkItems: isOwnerAdmin_(u, r) && r.status === ST.SELESAI && r.docPhys === 'ada'
     }
   });
 }
@@ -419,13 +426,25 @@ function hRequestAct_(p, ctx) {
         case 'finish':
           need(isOwnerAdmin_(u, r) && (r.status === ST.PROSES || r.status === ST.KEMBALI));
           need(isTrue_(r.dirApproved), 'Belum bisa Selesai: belum ada Persetujuan Direktur pihak pengaju');
+          // update-59: ada / tidak ada dokumen fisik (antrean offline lama tanpa pilihan → dicatat nanti)
+          // diselesaikan ulang (Koreksi Superadmin) setelah pengaju meminta kirim → catatan Dokumen Keluar tetap dipakai
+          const phys = p.docPhys && !dkAsked_(r) ? dkPhysInput_(p) : null;
           r.status = ST.SELESAI; r.finishedAt = now; r.finishedByName = u.name;
           logAct_(r, u, 'finish', now);
           addHistory_(r, u, 'Selesai', note);
           recordCycle_(r, p, u);
-          notice = [to_(r, u, SIDE_ALL, 'Pengajuan selesai', r.serviceName + ' · ' + r.clientName)];
+          if (phys) dkSetPhys_(r, u, phys.phys, phys.docs);
+          notice = [to_(r, u, SIDE_ALL, 'Pengajuan selesai', r.serviceName + ' · ' + r.clientName + (phys && phys.phys === 'ada' ? ' — ada dokumen fisik untuk dikirim' : ''))];
           mailNote = note || ''; mailReq = r;
           break;
+        case 'docphys.set': {
+          need(isOwnerAdmin_(u, r) && r.status === ST.SELESAI);
+          const ph = dkPhysInput_(p);
+          dkSetPhys_(r, u, ph.phys, ph.docs);
+          addHistory_(r, u, ph.phys === 'ada' ? 'Dokumen fisik dicatat' : 'Tidak ada dokumen fisik', ph.docs.join(', '));
+          if (ph.phys === 'ada') notice = [to_(r, u, SIDE_SENDER, 'Dokumen fisik siap dikirim', r.serviceName + ' · ' + r.clientName + ' — tekan "Minta kirim dokumen"')];
+          break;
+        }
         case 'cycle.record':
           need(isOwnerAdmin_(u, r) && r.status === ST.SELESAI && !r.cycleState);
           recordCycle_(r, p, u);

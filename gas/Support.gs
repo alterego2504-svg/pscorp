@@ -7,6 +7,9 @@ const SO_STAGES = ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'
 const SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk', 'marketing_uk'];
 
 function canSeeOrder_(u, o) {
+  return canSeeOrder0_(u, o) || (!!o.reqId && dkOrderSeen_(u, o));   // update-59: pihak pengaju melihat pengiriman dokumennya
+}
+function canSeeOrder0_(u, o) {
   switch (u.role) {
     case 'superadmin': return true;
     case 'admin_us': return o.supportId === u.companyId;
@@ -21,7 +24,7 @@ function canSeeOrder_(u, o) {
 function orderOut_(o) {
   const v = o.vehicleId ? findBy_('Vehicles', 'id', o.vehicleId) : null;
   return {
-    id: o.id, code: o.code, serviceId: o.serviceId, serviceName: o.serviceName, supportId: o.supportId, requesterId: o.requesterId,
+    id: o.id, code: o.code, reqId: o.reqId || '', serviceId: o.serviceId, serviceName: o.serviceName, supportId: o.supportId, requesterId: o.requesterId,
     requesterName: o.requesterName, requesterCompanyId: o.requesterCompanyId, clientName: o.clientName, fromArea: o.fromArea,
     toArea: o.toArea, needDate: o.needDate, needTime: o.needTime, status: o.status, assigneeId: o.assigneeId,
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
@@ -59,6 +62,9 @@ function hSupportCreate_(p, ctx) {
     const s = findBy_('Services', 'id', p.serviceId);
     const owner = s ? company_(s.ownerId) : null;
     if (!s || !isTrue_(s.active) || !owner || owner.type !== 'support') throw err_('Layanan support tidak tersedia');
+    // update-59: kirim dokumen dari Dokumen Keluar → alamat jemput/tujuan & barang ditetapkan dari permintaan pengaju
+    const dk = p.dk && p.dk.reqId ? dkOrderPrep_(u, p.dk, s) : null;
+    if (dk) { p.stops = dk.stops; p.item = dk.item; p.clientName = dk.r.clientName; }
     const req = { needDate: 'Tanggal', needTime: 'Jam' };
     const errors = {};
     Object.keys(req).forEach(function (k) { if (!str_(p[k])) errors[k] = 'Wajib diisi'; });
@@ -73,6 +79,7 @@ function hSupportCreate_(p, ctx) {
     Object.assign(errors, v.errors);
     if (Object.keys(errors).length) { const e = err_('Periksa kembali isian', 'VALIDATION'); e.data = { errors: errors }; throw e; }
     const now = Date.now();
+    let dkNote = null;
     // lokasi jemput & tujuan + estimasi (terkunci saat order dikirim; peta gagal → order tetap dibuat)
     // multi-titik (2–5 titik berurutan sesuai isian pemesan) atau order biasa (1 jemput + 1 tujuan)
     const stops = stopsClean_(p.stops);
@@ -102,13 +109,15 @@ function hSupportCreate_(p, ctx) {
       answers: JSON.stringify(answersOut_(fields, v)), status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate,
       schedTime: str_(p.needTime, 5), stage: '', createdAt: now, updatedAt: now,
       fromLoc: fromLoc ? JSON.stringify(fromLoc) : '', toLoc: toLoc ? JSON.stringify(toLoc) : '', distA: est.distA, durA: est.durA, distB: est.distB, durB: est.durB,
-      stops: stops.length ? JSON.stringify(stops) : '', estLegs: legs ? JSON.stringify(legs) : '', optEst: ''
+      stops: stops.length ? JSON.stringify(stops) : '', estLegs: legs ? JSON.stringify(legs) : '', optEst: '', reqId: dk ? dk.r.id : ''
     };
     withLock_(function () {
       insert_('SupportOrders', o);
       uInsert_(owner.id, 'Pesanan', o);
       addSoLog_(o, u, 'Pesanan dibuat', '');
+      if (dk) dkNote = dkAddShip_(dk, u, 'support', o);
     });
+    if (dkNote) sendNotices_([dkNote]);
     notifyUsers_(supportAdmins_(owner.id), 'Pesanan baru: ' + s.name, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id);
     return orderOut_(o);
   });
@@ -140,6 +149,7 @@ function hSupportGet_(p, ctx) {
       .map(function (l) { return { at: l.at, byName: l.byName, action: l.action, stage: l.stage, note: l.note, photoId: l.photoId }; }),
     stages: SO_STAGES,
     chatN: chatCount_('so', o.id),
+    dkReq: o.reqId ? dkReqInfo_(u, o.reqId) : null,
     can: {
       assign: tr && adm && (o.status === SO.WAIT || o.status === SO.SCHED),
       cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),

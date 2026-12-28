@@ -5,7 +5,7 @@ var NAVS = {
   marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
   admin_uu: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
-  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
+  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['dk', 'Dokumen Keluar', 'send'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
   superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']]
@@ -24,7 +24,7 @@ function guard(page, roles) { page.roles = roles; return page; }
 Router.add(/^login$/, PageLogin);
 Router.add(/^home$/, guard(PageHome, R.uu));
 Router.add(/^layanan$/, guard(PageLayanan, R.uk));
-Router.add(/^svc\/([^/]+)(?:\/(edit|cycle)\/([^/]+))?$/, PageService);
+Router.add(/^svc\/([^/]+)(?:\/(edit|cycle|dk)\/([^/]+))?$/, PageService);
 Router.add(/^cart$/, guard(PageCart, R.req));
 Router.add(/^checkout$/, guard(PageCheckout, R.req));
 Router.add(/^track(?:\/(support))?$/, guard(PageTrack, R.track));
@@ -52,6 +52,7 @@ Router.add(/^hadir\/(.+)$/, PageHadir);
 Router.add(/^notif$/, PageNotif);
 Router.add(/^account$/, PageAccount);
 Router.add(/^boni$/, PageBoni);
+Router.add(/^dk$/, guard(PageDK, R.uk));
 Router.add(/^keu$/, guard(PageKeu, ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us']));
 Router.add(/^ops$/, guard(PageOps, R.us));
 Router.add(/^res$/, guard(PageResources, R.us));
@@ -73,6 +74,7 @@ var App = {
     var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops' };
     var cur = alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
+    if (top === 'svc' && /\/dk\//.test(path)) cur = 'dk';
     var link = function (n) {
       return '<a href="#/' + n[0] + '" class="' + (cur === n[0] ? 'on' : '') + '" title="' + esc(n[1]) + '" aria-label="' + esc(n[1]) + '">' + icNav(n[2]) + '<span class="nl">' + esc(n[1]) + '</span>' + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>';
     };

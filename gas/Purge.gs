@@ -64,6 +64,7 @@ function purgeRequest_(r, dry) {
   deleteRows_('Actions', readAll_('Actions').filter(function (a) { return a.requestId === id; }));
   const chats = chatRows_purge_('req', id); if (chats.length) deleteRows_('Chats', chats);   // update-56: chat ikut terhapus
   deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return String(n.link) === 'req/' + id; }));
+  try { dkDelete_(own, id); } catch (e) { /* tab tidak ada */ }   // update-59
   deleteRows_('Requests', [r]);
   return out;
 }
@@ -258,6 +259,7 @@ function purgeOrder_(o, dry) {
   uDeleteWhere_(o.supportId, 'Pesanan', function (x) { return x.id === id; });
   deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return String(n.link) === 'so/' + id; }));
   deleteRows_('SupportOrders', [o]);
+  if (o.reqId) dkOrderGone_(o);   // update-59: dokumen kembali ke daftar belum dikirim
   return out;
 }
 
