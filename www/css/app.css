@@ -10,9 +10,9 @@
 }
 html.dark{
   --brand:#d0605f; --brand-2:#e07a78; --navy:#4b8ee0; --navy-2:#3c7bc9;
-  --bg:#0e1622; --bg2:#121c2b; --card:#172234; --line:#2b3a52; --line2:#2b3a52; --text:#e6edf6; --muted:#97a6bb;
-  --chip:#1b283c; --soft:#1d2b40; --ok:#5ad19a; --ok-bg:#163327; --warn:#f2bc62; --warn-bg:#3a2c12; --err:#ff8a94; --err-bg:#3d1a20;
-  --info:#8ab8f0; --info-bg:#182b45; --gray-bg:#223047; --sh:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark;
+  --bg:#18222f; --bg2:#1c2738; --card:#222e41; --line:#36465e; --line2:#354560; --text:#eef3f9; --muted:#b0bccd;
+  --chip:#27354b; --soft:#283850; --ok:#6bdba6; --ok-bg:#1b3c2e; --warn:#f5c672; --warn-bg:#433419; --err:#ff9aa3; --err-bg:#472128;
+  --info:#9cc3f3; --info-bg:#1f3453; --gray-bg:#2d3a50; --sh:0 1px 2px rgba(0,0,0,.3),0 6px 20px rgba(0,0,0,.25); color-scheme:dark;
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;background:var(--bg);color:var(--text);font:13px/1.45 "Plus Jakarta Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
@@ -1345,3 +1345,14 @@ button.db-done{cursor:pointer}
 body.boni-on #topbar,body.boni-on #bottomnav,body.boni-on .sidenav{display:none!important}
 body.boni-on #views{padding:0!important;margin:0!important;max-width:none!important}
 .boni-frame{position:fixed;inset:0;width:100%;height:100%;border:0;z-index:40;background:#141a33}
+
+/* ===== update-55: mode gelap lebih lembut & kontras ===== */
+html.dark .um:not(.img){background:color-mix(in srgb,var(--uc,#8aa0c0) 26%,var(--card));color:color-mix(in srgb,var(--uc,#8aa0c0) 35%,#fff);border-color:color-mix(in srgb,var(--uc,#8aa0c0) 45%,var(--card))}
+html.dark .um.img,html.dark .ulg{border-color:var(--line)}
+.ak-n{color:var(--text)}
+html.dark .wa-btn{color:#4fd389}html.dark .wa-btn:hover{background:rgba(79,211,137,.14)}
+html.dark .boni-ic{background:#2f2a4d}
+html.dark .btn.primary,html.dark .chip.on,html.dark .badge.navy,html.dark .dt-n{background:#2f6cb8;border-color:#2f6cb8;color:#fff}
+html.dark .avatar:not(:has(img)),html.dark .badge:not(.navy){background:#b04a4a}
+html.dark .btn.soft{color:var(--info)}
+html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee9592}
