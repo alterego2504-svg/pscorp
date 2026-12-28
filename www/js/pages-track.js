@@ -1337,6 +1337,37 @@ var PageBoni = {
   }
 };
 
+/* update-54: jadwalkan notifikasi HP Boni (makan, minum, rokok) dari data Boni di perangkat.
+ * Dihitung saat aplikasi dibuka, saat ke latar belakang, dan saat keluar dari Boni. APK v1.4.4+. */
+var BoniNotify = {
+  sync: function () {
+    try {
+      if (Native.kind !== 'android' || (LS.get('nativeCaps', []) || []).indexOf('boni.schedule') < 0 || !DB.me || DB.me.remote) return;
+      var raw = localStorage.getItem('boni_v1_' + DB.me.id), S = raw ? JSON.parse(raw) : null, items = [];
+      if (S && S.phase === 'room' && S.n) {
+        var now = Date.now(), H = 3600e3, age = (Number(S.age) || 0) + Math.max(0, now - (Number(S.last) || now)) / H;
+        var st = age < 24 ? 'egg' : age < 84 ? 'bayi' : age < 192 ? 'remaja' : 'dewasa';
+        var nm = String(DB.me.name || 'Kawan').trim().split(/\s+/)[0];
+        var say = function (w) { return st === 'bayi' ? 'mau… ' + w + '…' : st === 'remaja' ? 'Boni mau ' + w + ' dong!' : nm + ', Boni mau ' + w + ' dong!'; };
+        var plan = function (kind, key, rate, word, emo) {
+          var v = Number(S.n[key]); if (isNaN(v)) return;
+          v -= Math.max(0, now - (Number(S.last) || now)) / H * rate;   // turun sejak terakhir disimpan
+          var at = v <= 30 ? now + 5 * 60e3 : now + (v - 30) / rate * H;
+          items.push({ kind: kind, at: Math.round(at), title: 'Boni ' + emo, body: say(word) });
+        };
+        if (st !== 'egg') {
+          plan('makan', 'lapar', 6, 'madang', '🍚');
+          plan('minum', 'haus', 7, 'nen', '🍼');
+          if (st === 'dewasa') plan('rokok', 'rokok', 5, 'udud', '🚬');
+        }
+      }
+      Native.call('boni.schedule', { items: items }).catch(function () {});
+    } catch (e) { /* abaikan */ }
+  }
+};
+document.addEventListener('visibilitychange', function () { if (document.hidden) BoniNotify.sync(); });
+Bus.on('show', function (v) { if (v && v.key !== 'boni' && BoniNotify._in) BoniNotify.sync(); BoniNotify._in = !!(v && v.key === 'boni'); });
+
 var PageAccount = {
   render: function (v) {
     var u = DB.me || {};

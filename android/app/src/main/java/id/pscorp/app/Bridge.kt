@@ -34,7 +34,7 @@ class Bridge(private val act: MainActivity) {
         val args = m.optJSONObject("args") ?: JSONObject()
         when (m.optString("cmd")) {
             "info" -> reply(id, JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME)
-                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile")))
+                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile").put("boni.schedule")))
             "token.get" -> reply(id, JSONObject().put("token", Prefs.token(act) ?: JSONObject.NULL))
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }
             "token.clear" -> { Prefs.setToken(act, null); reply(id, true) }
@@ -55,6 +55,9 @@ class Bridge(private val act: MainActivity) {
             "queue.ack" -> pool.execute { NativeQueue.ack(act, args.optJSONArray("ids") ?: JSONArray()); reply(id, true) }
             "saveFile" -> pool.execute { saveFile(id, args) }
             "shareFile" -> pool.execute { shareFile(id, args) }
+            "boni.schedule" -> pool.execute {
+                try { BoniNotif.schedule(act, args.optJSONArray("items") ?: JSONArray()); reply(id, true) } catch (e: Exception) { fail(id, e.message ?: "Gagal menjadwalkan") }
+            }
             "exit" -> act.runOnUiThread { reply(id, true); act.finish() }
             "haptic" -> act.runOnUiThread { act.web.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY); reply(id, true) }
             // Pindai QR (label inventaris) memakai Google Code Scanner: tanpa izin kamera, UI dari Google Play Services

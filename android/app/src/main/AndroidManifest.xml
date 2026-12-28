@@ -47,6 +47,9 @@
             </intent-filter>
         </activity>
 
+        <!-- update-54: notifikasi lokal Boni -->
+        <receiver android:name=".BoniAlarm" android:exported="false" />
+
         <service
             android:name=".PushService"
             android:exported="false">

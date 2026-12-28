@@ -305,7 +305,7 @@ var UiUpdate = {
   };
   var tasks = [];
   if (Native.available) {
-    tasks.push(Native.call('info').then(function (i) { if (i) LS.set('nativeCaps', i.caps || []); if (i && i.fcm) S.fcm = i.fcm; if (i && i.deviceId) { S.device = i.deviceId; LS.set('device', i.deviceId); } }).catch(function () {}));
+    tasks.push(Native.call('info').then(function (i) { if (i) { LS.set('nativeCaps', i.caps || []); setTimeout(function () { if (window.BoniNotify) BoniNotify.sync(); }, 3000); } if (i && i.fcm) S.fcm = i.fcm; if (i && i.deviceId) { S.device = i.deviceId; LS.set('device', i.deviceId); } }).catch(function () {}));
     if (!S.token) tasks.push(Native.call('token.get').then(function (t) { if (t && t.token) { S.token = t.token; LS.set('token', t.token); } }).catch(function () {}));
   }
   Promise.all(tasks).then(go);
