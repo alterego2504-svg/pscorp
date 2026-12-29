@@ -428,7 +428,8 @@ html.dark .linkbtn{color:#8fb4e6}
 
 /* ---------- menu ikon saja (Des 2026) ---------- */
 html{touch-action:manipulation;-webkit-text-size-adjust:100%;text-size-adjust:100%}
-:root{--bottom:60px}
+:root{--bottom:56px}
+.bottomnav{padding-bottom:calc(6px + env(safe-area-inset-bottom))}
 .bottomnav a{gap:0}
 .bottomnav a svg{width:24px;height:24px}
 .bottomnav a .badge{top:6px;right:calc(50% - 22px)}
@@ -1529,4 +1530,12 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
   .tk-panel{margin:0 -8px;padding:12px 8px 14px}
   .db-track{margin:0 -8px;padding:2px 8px 6px;scroll-padding:0 8px}
   .kf-head>.tk-tabs,.td-head>.tk-tabs{margin:0 -8px;padding:0 8px}
+}
+
+/* ===== HP: header lebih ramping (64), jarak di bawahnya tetap ===== */
+@media(max-width:979px){
+  :root{--top:64px}
+  .topbar{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:8px}
+  .brand .logo{height:44px}
+  .ulg{width:38px;height:38px}
 }
