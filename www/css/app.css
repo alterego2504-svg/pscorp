@@ -105,7 +105,7 @@ label.lbl{display:block;font-weight:700;font-size:12px;margin:0 0 7px;color:var(
 .chip.heart.on{background:var(--brand);color:#fff}
 .st{display:inline-flex;align-items:center;padding:4px 12px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap}
 .st-Pemberkasan,.st-Menunggu,.st-soon{background:var(--warn-bg);color:var(--warn)}
-.st-Proses,.st-KembaliProses,.st-Terjadwal,.st-terjadwal{background:var(--info-bg);color:var(--info)}
+.st-Proses,.st-KembaliProses,.st-Terjadwal,.st-terjadwal,.st-Diterima{background:var(--info-bg);color:var(--info)}
 .st-Hold,.st-Ditolak,.st-late{background:var(--err-bg);color:var(--err)}
 .st-Selesai,.st-Berjalan,.st-aktif,.st-lengkap{background:var(--ok-bg);color:var(--ok)}
 .st-Dibatalkan,.st-TidakAktif,.st-tidak_aktif{background:var(--gray-bg);color:var(--muted)}
@@ -1501,3 +1501,9 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
   .hp{margin-left:-24px;margin-right:-24px}
   .hp>.hp-pane{padding-left:24px;padding-right:24px}
 }
+
+/* update-68: daftar Tersedia tim Messenger */
+.td-tiles.td5{grid-template-columns:repeat(5,minmax(0,1fr))}
+.td-sort{display:flex;gap:8px;margin:2px 0 12px}
+.td-sort button{display:inline-flex;align-items:center;gap:6px;padding:8px 12px;border-radius:999px;border:1px solid var(--line2);background:var(--card);color:var(--text);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
+.td-sort button.on{background:var(--navy);border-color:var(--navy);color:#fff}

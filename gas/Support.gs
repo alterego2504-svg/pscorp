@@ -1,8 +1,17 @@
 /**
  * Support.gs — layanan Unit Support (antar dokumen, driver & kendaraan). Tanpa persetujuan.
  * Status: Menunggu → Terjadwal → Berjalan → Selesai (atau Dibatalkan).
+ * update-68 (khusus Messenger): Menunggu → Diterima (admin menerima + menjadwalkan; masuk ke daftar Tersedia tim Messenger)
+ *   → Terjadwal (messenger mengambil sendiri) → Berjalan → Selesai. Admin baru boleh menugaskan langsung
+ *   setelah 1 jam belum diambil; Tim Backup hanya lewat penugasan admin. Driver tetap ditugaskan admin.
  */
-const SO = { WAIT: 'Menunggu', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
+const SO = { WAIT: 'Menunggu', ACC: 'Diterima', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
+const SO_POOL_WAIT = 3600000;   // 1 jam: setelah ini admin boleh menugaskan pesanan Messenger yang belum diambil
+function soIsMsgr_(o) { return soTypeOf_(o.serviceId) === 'messenger'; }
+function isMsgrStaff_(u) { return !!u && u.role === 'team_us' && (u.subRole || 'Messenger') === 'Messenger'; }
+/** Pesanan Messenger yang sudah diterima admin dan belum diambil siapa pun. */
+function soInPool_(o) { return o.status === SO.ACC && !o.assigneeId; }
+function msgrStaffIds_(supportId) { return usersWhere_(function (u) { return isMsgrStaff_(u) && u.companyId === supportId && u.status === 'active'; }); }
 const SO_STAGES = ['Dijemput / berangkat', 'Dalam perjalanan', 'Selesai diantar'];
 const SO_REQUESTERS = ['marketing', 'admin_uu', 'admin_uk', 'marketing_uk'];
 
@@ -13,7 +22,7 @@ function canSeeOrder0_(u, o) {
   switch (u.role) {
     case 'superadmin': return true;
     case 'admin_us': return o.supportId === u.companyId;
-    case 'team_us': return o.assigneeId === u.id;
+    case 'team_us': return o.assigneeId === u.id || (soInPool_(o) && o.supportId === u.companyId && isMsgrStaff_(u));
     case 'marketing': case 'marketing_uk': return o.requesterId === u.id;
     case 'dir_uu': { const c = company_(o.requesterCompanyId); return o.requesterCompanyId === u.companyId || (c && c.parentId === u.companyId); }
     case 'admin_uu': case 'admin_uk': case 'dir_uk': return o.requesterCompanyId === u.companyId;
@@ -28,7 +37,7 @@ function orderOut_(o) {
     requesterName: o.requesterName, requesterCompanyId: o.requesterCompanyId, clientName: o.clientName, fromArea: o.fromArea,
     toArea: o.toArea, needDate: o.needDate, needTime: o.needTime, status: o.status, assigneeId: o.assigneeId,
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
-    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt,
+    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt, acceptedAt: Number(o.acceptedAt) || 0, jenis: soTypeOf_(o.serviceId),
     fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), officeLoc: locClean_((company_(o.supportId) || {}).location),
     est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: parseJson_(o.optEst, null), trip: tripBrief_(o)
   };
@@ -142,6 +151,7 @@ function hSupportGet_(p, ctx) {
   const mine = u.role === 'team_us' && o.assigneeId === u.id;
   const det = uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {};
   const tr = !orderTrip_(o);   // pesanan dalam perjalanan bersama diatur lewat perjalanannya
+  const msgr = soIsMsgr_(o), poolOk = soInPool_(o) && Date.now() - Number(o.acceptedAt || 0) >= SO_POOL_WAIT;
   return Object.assign(orderOut_(o), {
     fromAddr: det.fromAddr || '', toAddr: det.toAddr || '', item: det.item || '',
     answers: parseJson_(det.answers, []),
@@ -151,14 +161,18 @@ function hSupportGet_(p, ctx) {
     chatN: chatCount_('so', o.id),
     dkReq: o.reqId ? dkReqInfo_(u, o.reqId) : null,
     can: {
-      assign: tr && adm && (o.status === SO.WAIT || o.status === SO.SCHED),
-      cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED),
+      assign: tr && adm && (msgr ? (poolOk || o.status === SO.SCHED) : (o.status === SO.WAIT || o.status === SO.SCHED)),
+      accept: adm && msgr && o.status === SO.WAIT,
+      take: tr && msgr && soInPool_(o) && isMsgrStaff_(u) && o.supportId === u.companyId,
+      release: tr && msgr && mine && o.status === SO.SCHED,
+      cancel: (adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.ACC || o.status === SO.SCHED),
       start: tr && mine && o.status === SO.SCHED,
       progress: tr && mine && o.status === SO.RUN && !parseJson_(o.stops, []).length,
       transfer: tr && (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN),
       stop: tr && mine && o.status === SO.RUN,
-      optimize: tr && (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
-    }
+      optimize: tr && (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.ACC, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
+    },
+    assignFrom: msgr && soInPool_(o) ? Number(o.acceptedAt || 0) + SO_POOL_WAIT : 0
   });
 }
 
@@ -180,8 +194,42 @@ function hSupportAct_(p, ctx) {
       const inTrip = orderTrip_(o);
       if (inTrip && ['assign', 'start', 'stop', 'progress', 'transfer', 'optimize'].indexOf(p.act) >= 0) throw err_('Pesanan ini bagian dari perjalanan bersama. Atur lewat perjalanannya.', 'FORBIDDEN');
       switch (p.act) {
+        case 'accept': {
+          need(adm && soIsMsgr_(o) && o.status === SO.WAIT);
+          if (!/^\d{4}-\d{2}-\d{2}$/.test(p.schedDate || '') || !/^\d{2}:\d{2}$/.test(p.schedTime || '')) throw err_('Isi tanggal dan jam jadwal', 'VALIDATION');
+          ensureHeader_('SupportOrders');
+          o.status = SO.ACC; o.acceptedAt = Date.now(); o.poolRemind = ''; o.schedDate = p.schedDate; o.schedTime = p.schedTime;
+          PropertiesService.getScriptProperties().setProperty('SO_POOL', '1');
+          addSoLog_(o, u, 'Diterima & dijadwalkan', o.schedDate + ' ' + o.schedTime + ' · masuk ke daftar Tersedia tim Messenger' + (note ? ' — ' + note : ''));
+          notice.push([[o.requesterId], 'Pesanan diterima', o.serviceName + ' · dijadwalkan ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id]);
+          notice.push([msgrStaffIds_(o.supportId), 'Pesanan Messenger baru', soRoute_(o) + ' · jadwal ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id]);
+          break;
+        }
+        case 'take': {
+          if (o.status === SO.ACC && o.assigneeId || o.status !== SO.ACC) throw err_(o.assigneeName ? 'Sudah diambil oleh ' + o.assigneeName : 'Pesanan ini sudah tidak tersedia', 'VALIDATION');
+          need(soIsMsgr_(o) && isMsgrStaff_(u) && o.supportId === u.companyId, 'Hanya tim Messenger yang bisa mengambil pesanan ini');
+          Object.assign(o, { assigneeId: u.id, assigneeName: u.name, status: SO.SCHED });   // jadwal tetap dari admin
+          addSoLog_(o, u, 'Diambil oleh ' + u.name, '');
+          notice.push([[o.requesterId], 'Pesanan diambil messenger', o.serviceName + ' · dibawa ' + u.name, 'so/' + o.id]);
+          notice.push([supportAdmins_(o.supportId), 'Pesanan diambil', o.code + ' · ' + u.name, 'so/' + o.id]);
+          break;
+        }
+        case 'release': {
+          need(mine && soIsMsgr_(o) && o.status === SO.SCHED);
+          if (!note) throw err_('Alasan melepas pesanan wajib diisi', 'VALIDATION');
+          const by = o.assigneeName;
+          Object.assign(o, { assigneeId: '', assigneeName: '', vehicleId: '', status: SO.ACC });
+          PropertiesService.getScriptProperties().setProperty('SO_POOL', '1');
+          addSoLog_(o, u, 'Dilepas oleh ' + by, note);
+          notice.push([msgrStaffIds_(o.supportId).filter(function (x) { return x !== u.id; }), 'Pesanan Messenger tersedia lagi', soRoute_(o) + ' · jadwal ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id]);
+          notice.push([supportAdmins_(o.supportId), 'Pesanan dilepas', o.code + ' · ' + by + ' — ' + note, 'so/' + o.id]);
+          break;
+        }
         case 'assign': {
-          need(adm && (o.status === SO.WAIT || o.status === SO.SCHED));
+          if (soIsMsgr_(o)) {
+            need(adm && (o.status === SO.SCHED || soInPool_(o)), 'Terima pesanan dulu; pesanan Messenger diambil sendiri oleh tim');
+            if (soInPool_(o) && Date.now() - Number(o.acceptedAt || 0) < SO_POOL_WAIT) throw err_('Beri kesempatan tim Messenger mengambil dulu (1 jam sejak diterima)', 'VALIDATION');
+          } else need(adm && (o.status === SO.WAIT || o.status === SO.SCHED));
           const t = staff(p.assigneeId);
           if (!/^\d{4}-\d{2}-\d{2}$/.test(p.schedDate || '') || !/^\d{2}:\d{2}$/.test(p.schedTime || '')) throw err_('Isi tanggal dan waktu pelaksanaan', 'VALIDATION');
           if (p.vehicleId) { const v = findBy_('Vehicles', 'id', p.vehicleId); if (!v || v.companyId !== o.supportId) throw err_('Kendaraan tidak valid', 'VALIDATION'); }
@@ -194,9 +242,10 @@ function hSupportAct_(p, ctx) {
           break;
         }
         case 'cancel':
-          need((adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.SCHED));
+          need((adm || o.requesterId === u.id) && (o.status === SO.WAIT || o.status === SO.ACC || o.status === SO.SCHED));
+          if (adm && o.status === SO.WAIT && soIsMsgr_(o) && !note) throw err_('Alasan menolak wajib diisi', 'VALIDATION');
           o.status = SO.CANCEL;
-          addSoLog_(o, u, 'Dibatalkan', note);
+          addSoLog_(o, u, adm && soIsMsgr_(o) && !o.assigneeId ? 'Ditolak' : 'Dibatalkan', note);
           if (inTrip) tripDropOrder_(o);
           notice.push([[o.requesterId, o.assigneeId].concat(supportAdmins_(o.supportId)).filter(function (x) { return x && x !== u.id; }), 'Pesanan dibatalkan', o.serviceName + ' · ' + o.code, 'so/' + o.id]);
           break;
@@ -236,7 +285,7 @@ function hSupportAct_(p, ctx) {
         }
         case 'optimize': {
           // saran rute terpendek (informasi saja; tidak mengubah urutan pemesan, tidak mengunci pekerjaan)
-          need((adm || u.role === 'team_us' && o.supportId === u.companyId) && [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0, 'Saran rute hanya untuk Unit Support');
+          need((adm || u.role === 'team_us' && o.supportId === u.companyId) && [SO.WAIT, SO.ACC, SO.SCHED, SO.RUN].indexOf(o.status) >= 0, 'Saran rute hanya untuk Unit Support');
           const stops = parseJson_(o.stops, []);
           const done = stops.filter(function (x) { return x.doneAt; }).sort(function (a, b) { return Number(b.doneAt) - Number(a.doneAt); })[0];
           let best = null;
@@ -262,7 +311,7 @@ function hSupportAct_(p, ctx) {
       o.updatedAt = Date.now();
       update_('SupportOrders', o);
       const sync = {};
-      ['status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'updatedAt'].forEach(function (k) { sync[k] = o[k]; });
+      ['status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'updatedAt', 'acceptedAt'].forEach(function (k) { sync[k] = o[k]; });
       uPatch_(o.supportId, 'Pesanan', o.id, sync);
       return orderOut_(o);
     });
@@ -294,4 +343,26 @@ function hVehicleSave_(p, ctx) {
     if (ex) { Object.assign(ex, obj); update_('Vehicles', ex); } else insert_('Vehicles', obj);
     return vehiclesOf_(companyId);
   });
+}
+
+
+/** Pesanan di daftar Tersedia yang sudah perlu perhatian admin: 1 jam sejak diterima dan jadwalnya hari ini atau sudah lewat. */
+function soPoolStale_(o, now, today) { return soInPool_(o) && now - Number(o.acceptedAt || 0) >= SO_POOL_WAIT && String(o.schedDate || '') <= today; }
+/** update-68: dipanggil trigger berkala — pesanan Messenger yang 1 jam belum diambil (jadwal hari ini) → ingatkan admin sekali. */
+function soPoolRemind_() {
+  const props = PropertiesService.getScriptProperties();
+  if (!props.getProperty('SO_POOL')) return 0;
+  const all = readAll_('SupportOrders');
+  if (!all.some(soInPool_)) { props.deleteProperty('SO_POOL'); return 0; }
+  const now = Date.now(), today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'), due = all.filter(function (o) {
+    return !o.poolRemind && Number(o.acceptedAt) && soPoolStale_(o, now, today);
+  });
+  if (!due.length) return 0;
+  withLock_(function () {
+    due.forEach(function (o) { o.poolRemind = now; update_('SupportOrders', o); });
+  });
+  due.forEach(function (o) {
+    notifyUsers_(supportAdmins_(o.supportId), 'Belum diambil 1 jam', o.code + ' · ' + soRoute_(o) + ' — Anda bisa menugaskan langsung', 'so/' + o.id);
+  });
+  return due.length;
 }

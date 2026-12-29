@@ -14,7 +14,7 @@ const DK_TAB = 'DokumenKeluar';
 const DK_COLS = ['id', 'code', 'serviceName', 'clientName', 'companyId', 'items', 'pic', 'phone', 'loc', 'note', 'askedAt', 'askedBy', 'askedByName',
   'ships', 'state', 'doneAt', 'createdAt', 'updatedAt'];
 const DK_LABEL = { diminta: 'Diminta kirimkan', sebagian: 'Sebagian', lengkap: 'Lengkap' };
-const DK_ACTIVE = ['Menunggu', 'Terjadwal', 'Berjalan'];   // = SO.WAIT, SO.SCHED, SO.RUN
+const DK_ACTIVE = ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan'];   // = SO.WAIT, SO.ACC, SO.SCHED, SO.RUN
 const _dk = {};
 
 /* ---------- penyimpanan (spreadsheet Unit Kerja) ---------- */

@@ -1,7 +1,7 @@
 /* PSCorp — Tracking (pengajuan & pesanan support), detail, Dashboard, MyTask, Notifikasi, Akun, Login. */
 'use strict';
 var REQ_STATUSES = ['Pemberkasan', 'Proses', 'Hold', 'Kembali Proses', 'Selesai', 'Tidak Aktif', 'Dibatalkan'];
-var SO_STATUSES = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
+var SO_STATUSES = ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'];
 
 function canSeeSupportTab() { return ['marketing', 'admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'superadmin', 'marketing_uk'].indexOf(role()) >= 0; }
 /** Penanda ringan dalam HARI KERJA: pemeriksaan / Persetujuan Direktur melewati batas (Pengaturan → slaDays). */
@@ -23,7 +23,7 @@ function reqBadge(r) {
 
 /* ================= Tracking (update-41: kotak status, geser Layanan ↔ Unit Support, filter khusus) ================= */
 var REQ_TILES = [['Pemberkasan', ['Pemberkasan'], 'warn'], ['Proses', ['Proses', 'Kembali Proses'], 'info'], ['Hold', ['Hold'], 'gray'], ['Selesai', ['Selesai'], 'ok']];
-var SO_TILES = [['Menunggu', ['Menunggu'], 'warn'], ['Terjadwal', ['Terjadwal'], 'info'], ['Berjalan', ['Berjalan'], 'info'], ['Selesai', ['Selesai'], 'ok']];
+var SO_TILES = [['Menunggu', ['Menunggu', 'Diterima'], 'warn'], ['Terjadwal', ['Terjadwal'], 'info'], ['Berjalan', ['Berjalan'], 'info'], ['Selesai', ['Selesai'], 'ok']];
 var TK_SPECIAL = { req: ['Dibatalkan', 'Tidak Aktif'], so: ['Dibatalkan'] };
 /** Aksi dari kartu: disimpan dulu, lalu dijalankan otomatis oleh halaman detail setelah data terbaru tiba. */
 var PendingDo = null;
@@ -38,8 +38,8 @@ function reqSteps(r) {
   return L.map(function (l, i) { return [l, k[i]]; });
 }
 function soSteps(o) {
-  var L = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai'], i = L.indexOf(o.status);
-  var cur = o.status === 'Menunggu' ? 'curw' : o.status === 'Berjalan' ? 'curg' : 'cur';
+  var L = ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai'], i = L.indexOf(o.status === 'Diterima' ? 'Menunggu' : o.status);
+  var cur = o.status === 'Menunggu' || o.status === 'Diterima' ? 'curw' : o.status === 'Berjalan' ? 'curg' : 'cur';
   return L.map(function (l, j) { return [l, o.status === 'Dibatalkan' ? 'off' : o.status === 'Selesai' ? 'ok' : j < i ? 'done' : j === i ? cur : 'todo']; });
 }
 function stepsHtml(steps, labels) {
@@ -444,7 +444,7 @@ function soFixDone(d, res, msg) {
 }
 function soFixButtons(d) {
   var out = [], b = function (icon, label, fn) { return el('button', { class: 'btn', type: 'button', onclick: function (ev) { fn(d, ev.currentTarget); } }, icEl(icon, 'sm'), ' ' + label); };
-  if (['Menunggu', 'Terjadwal', 'Berjalan'].indexOf(d.status) >= 0) out.push(b('edit', 'Ubah rincian pesanan…', soFixEditDlg));
+  if (['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan'].indexOf(d.status) >= 0) out.push(b('edit', 'Ubah rincian pesanan…', soFixEditDlg));
   if (d.status === 'Dibatalkan') out.push(b('history', 'Pulihkan dari Dibatalkan…', soFixStatusDlg));
   if (d.status === 'Selesai') out.push(b('history', 'Batalkan status Selesai…', soFixStatusDlg));
   return out;
@@ -819,12 +819,15 @@ var PageOrder = {
         if (Router.cur && Router.cur.el === v) Router.paint(Router.cur);
       }).catch(function (e) { toast(e.message, 'err'); if (Router.cur && Router.cur.el === v) Router.paint(Router.cur); });
     };
+    function rejectSo() { formDlg('Tolak pesanan', [{ key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Tolak').then(function (r) { if (r) act('cancel', r, { status: 'Dibatalkan' }, 'Pesanan ditolak'); }); }
+    function releaseSo() { formDlg('Lepas pesanan', [{ key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Lepas').then(function (r) { if (r) act('release', r, { status: 'Diterima', assigneeId: '', assigneeName: '' }, 'Pesanan dilepas'); }); }
+    var msgr = d.jenis === 'messenger';
     function cancelSo() { formDlg('Batalkan pesanan', [{ key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Batalkan').then(function (r) { if (r) act('cancel', r, { status: 'Dibatalkan' }, 'Pesanan dibatalkan'); }); }
     function assignDlg() {
       var f = { assigneeId: d.assigneeId || '', vehicleId: d.vehicleId || '', schedDate: d.schedDate || isoDate(), schedTime: d.schedTime || '09:00' };
       var staff = (DB.staff || []), veh = (DB.vehicles || []).filter(function (x) { return x.status === 'aktif'; });
       if (!f.assigneeId && staff[0]) f.assigneeId = staff[0].id;
-      modal({ title: d.status === 'Menunggu' ? 'Jadwalkan pesanan' : 'Ubah jadwal', body: el('div', null,
+      modal({ title: msgr && d.status !== 'Terjadwal' ? 'Tugaskan pesanan' : d.status === 'Menunggu' ? 'Jadwalkan pesanan' : 'Ubah jadwal', body: el('div', null,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Petugas'), el('select', { onchange: function (e) { f.assigneeId = e.target.value; } }, staff.map(function (s) { return el('option', { value: s.id, selected: s.id === f.assigneeId }, s.name + ' · ' + s.subRole); }))),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Kendaraan (opsional)'), el('select', { onchange: function (e) { f.vehicleId = e.target.value; } }, el('option', { value: '' }, '— Tanpa kendaraan —'), veh.map(function (x) { return el('option', { value: x.id, selected: x.id === f.vehicleId }, x.name + ' · ' + x.plate); }))),
         el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tanggal pelaksanaan'), el('input', { type: 'date', value: f.schedDate, oninput: function (e) { f.schedDate = e.target.value; } })),
@@ -840,7 +843,20 @@ var PageOrder = {
     var fL = d.fromLoc || (d.fromAddr ? { text: d.fromAddr } : null), tL = d.toLoc || (d.toAddr ? { text: d.toAddr } : null);
 
     var A = [];
-    if (can.assign) A.push({ key: 'assign', icon: 'calendar', label: d.status === 'Menunggu' ? 'Jadwalkan' : 'Ubah jadwal', fn: assignDlg });
+    function acceptDlg() {
+      var f = { schedDate: d.needDate || isoDate(), schedTime: d.needTime || '09:00' };
+      modal({ title: 'Jadwalkan pesanan', body: el('div', null,
+        el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tanggal'), el('input', { type: 'date', value: f.schedDate, oninput: function (e) { f.schedDate = e.target.value; } })),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Jam WIB'), el('input', { type: 'time', value: f.schedTime, oninput: function (e) { f.schedTime = e.target.value; } }))),
+        el('p', { class: 'xs muted', style: 'margin:4px 0 0' }, 'Tanpa memilih petugas — setelah dijadwalkan, pesanan masuk ke daftar Tersedia tim Messenger.')),
+        actions: [{ label: 'Batal' }, { label: 'Simpan jadwal', cls: 'primary', onClick: function (close) {
+          if (!f.schedDate || !f.schedTime) return toast('Isi tanggal dan jam', 'err');
+          close(); act('accept', f, { status: 'Diterima', acceptedAt: Date.now(), schedDate: f.schedDate, schedTime: f.schedTime }, 'Dijadwalkan · masuk ke tim Messenger');
+        } }] });
+    }
+    if (can.accept) { A.push({ key: 'accept', icon: 'check', label: 'Jadwalkan', fn: acceptDlg }); A.push({ key: 'reject', icon: 'x', label: 'Tolak', fn: rejectSo }); }
+    if (can.take) A.push({ key: 'take', icon: 'truck', label: 'Ambil pesanan', fn: function () { act('take', {}, { status: 'Terjadwal', assigneeId: (DB.me || {}).id, assigneeName: (DB.me || {}).name }, 'Pesanan diambil'); } });
+    if (can.assign) A.push({ key: 'assign', icon: 'calendar', label: msgr && d.status === 'Diterima' ? 'Tugaskan' : d.status === 'Menunggu' ? 'Jadwalkan' : 'Ubah jadwal', fn: assignDlg });
     if (can.start) A.push({ key: 'start', icon: 'play', label: 'Mulai tugas', fn: function () { act('start', {}, { status: 'Berjalan', stage: 'Mulai' }, 'Tugas dimulai'); } });
     if (can.stop && next) { var ni = stops.indexOf(next) + 1; A.push({ key: 'stop', icon: 'pin', label: 'Tiba di titik ' + ni + (next.loc && next.loc.text ? ' · ' + next.loc.text : ''), fn: function () { stopDoneDlg(d, next, ni, act); } }); }
     if (can.progress) A.push({ key: 'progress', icon: 'send', label: 'Catat progres', fn: function () { progressDlg(d, act); } });
@@ -848,8 +864,9 @@ var PageOrder = {
       if (next && next.loc) GEO.open(GEO.dirUrl(next.loc)); else GEO.open(GEO.dirUrl(tL || fL, null, tL && fL ? fL : null));
     } });
     if (can.transfer) A.push({ key: 'transfer', icon: 'swap', label: 'Alihkan', fn: function () { transferDlg(d, act); } });
+    if (can.release) A.push({ key: 'release', icon: 'refresh', label: 'Lepas pesanan', fn: releaseSo });
     var M = [];
-    if (can.cancel) M.push({ label: 'Batalkan pesanan', icon: 'trash', danger: true, fn: cancelSo });
+    if (can.cancel && !can.accept) M.push({ label: 'Batalkan pesanan', icon: 'trash', danger: true, fn: cancelSo });
     if (role() === 'superadmin' && !(DB.me && DB.me.remote) && !d.loading) {
       soFixButtons(d).forEach(function (b) { M.push(b); });
       if (d.status !== 'Selesai') M.push({ label: 'Hapus permanen…', icon: 'trash', danger: true, fn: function (ev) { soPurgeDialog(d, ev && ev.currentTarget); } });
@@ -861,7 +878,7 @@ var PageOrder = {
       badges: stChip(d.status) + (d.schedDate && (d.status === 'Terjadwal' || d.status === 'Berjalan') ? ' <span class="st st-Terjadwal">' + (d.schedDate === isoDate() ? 'Hari ini' : fmtIso(d.schedDate)) + ' · ' + esc(d.schedTime || '') + '</span>' : ''),
       title: d.serviceName + (d.clientName ? ' · ' + d.clientName : ''),
       sub: soRoute(d) + (d.est && d.est.km ? ' · ±' + Math.round(d.est.km) + ' km' : ''),
-      steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : null,
+      steps: soSteps(d), actions: A, menu: M, note: d.loading ? el('div', { class: 'xs muted' }, 'Memuat detail…') : (d.assignFrom && role() === 'admin_us' && !can.assign ? el('div', { class: 'xs muted' }, 'Menunggu diambil tim Messenger · bisa ditugaskan langsung mulai pukul ' + (function (t) { return pad(t.getHours()) + '.' + pad(t.getMinutes()); })(new Date(d.assignFrom))) : null),
       chat: { kind: 'so', refId: d.id, n: d.chatN || 0, ready: !d.loading && !d._cached }
     });
     var col = F.col;
@@ -873,8 +890,8 @@ var PageOrder = {
     }
     var inf = dtCard('Informasi pesanan');
     inf.append(dtKv([['Pemesan', d.requesterName], ['Unit pemesan', kvUnit(d.requesterCompanyId)], ['Jenis layanan', d.serviceName],
-      ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
-      ['Petugas', (d.assigneeName || 'Belum ditugaskan') + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null,
+      ['Tanggal pengajuan', fmtDate(d.createdAt)], ['Jadwal', d.schedDate && d.status !== 'Menunggu' ? fmtIso(d.schedDate) + ' · ' + (d.schedTime || '') + ' WIB' : 'Belum dijadwalkan'],
+      ['Petugas', (d.assigneeName || (d.status === 'Diterima' ? 'Menunggu diambil messenger' : 'Belum ditugaskan')) + (d.vehicleName ? ' · ' + d.vehicleName : '')], d.item ? ['Barang / keterangan', d.item, true] : null,
       d.dkReq ? ['Kirim dokumen pengajuan', d.dkReq.id ? el('a', { href: '#/req/' + d.dkReq.id }, d.dkReq.code + ' · ' + d.dkReq.client) : d.dkReq.code + ' · ' + d.dkReq.client, true] : null]));   // update-59
     col.append(inf);
     var fc = finCard('so', d); if (fc) col.append(fc);
@@ -1004,7 +1021,7 @@ var PageDash = {
     var within = function (t, a, b) { return t > 0 && t >= a && t <= b; };
     var per = all.filter(function (x) { return within(cT(x), from, to); });
     var span = to - from, prevN = all.filter(function (x) { return within(cT(x), from - span - 1000, from - 1000); }).length;
-    var bucket = function (s) { return isSo ? s : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s === 'Ditolak' ? 'Dibatalkan' : s); };
+    var bucket = function (s) { return isSo ? (s === 'Diterima' ? 'Menunggu' : s) : (s === 'Proses' || s === 'Kembali Proses' ? 'Diproses' : s === 'Ditolak' ? 'Dibatalkan' : s); };
     var count = function (list) { var o = {}; list.forEach(function (x) { var k = bucket(x.status); o[k] = (o[k] || 0) + 1; }); return o; };
     var cp = count(per), ca = count(all);
     // [label, warna kotak, warna grafik, tujuan Tracking]
@@ -1153,7 +1170,7 @@ var PageDash = {
 /** Lembar Filter Rekapitulasi: dasar tanggal (pengajuan), status & layanan boleh beberapa sekaligus. */
 function dashFilterSheet(st, isSo, svcs, done) {
   var f = { basis: st.f.basis, status: st.f.status.slice(), svc: st.f.svc.slice() };
-  var STS = isSo ? ['Menunggu', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'] : ['Pemberkasan', 'Diproses', 'Hold', 'Selesai', 'Dibatalkan', 'Tidak Aktif'];
+  var STS = isSo ? ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan', 'Selesai', 'Dibatalkan'] : ['Pemberkasan', 'Diproses', 'Hold', 'Selesai', 'Dibatalkan', 'Tidak Aktif'];
   var group = function (title, items, arr) {
     return el('div', { class: 'db-fg' }, el('div', { class: 'db-fl' }, title), el('div', { class: 'tk-radio db-checks' }, items.map(function (t) {
       return el('label', null, el('input', { type: 'checkbox', checked: arr.indexOf(t) >= 0, onchange: function (e) { var i = arr.indexOf(t); if (e.target.checked && i < 0) arr.push(t); if (!e.target.checked && i >= 0) arr.splice(i, 1); } }), el('b', null, t));

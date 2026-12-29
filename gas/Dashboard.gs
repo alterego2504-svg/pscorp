@@ -281,12 +281,17 @@ function myTasks_(u) {
   }
   if (u.role === 'admin_us' || u.role === 'team_us') {
     const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm');
+    const pool = [];
     readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o); }).forEach(function (o) {
-      const late = (o.status === SO.WAIT || o.status === SO.SCHED) && (o.schedDate + ' ' + o.schedTime) < today;
-      if (u.role === 'admin_us' && o.status === SO.WAIT) add('jadwal', 'Jadwalkan: ' + o.serviceName, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id, o.createdAt);
+      const late = (o.status === SO.WAIT || o.status === SO.ACC || o.status === SO.SCHED) && (o.schedDate + ' ' + o.schedTime) < today;
+      const msgr = soIsMsgr_(o);
+      if (u.role === 'team_us' && soInPool_(o)) { pool.push(o); return; }
+      if (u.role === 'admin_us' && o.status === SO.WAIT) add('jadwal', (msgr ? 'Terima: ' : 'Jadwalkan: ') + o.serviceName, soRoute_(o) + ' · ' + o.needDate + ' ' + o.needTime, 'so/' + o.id, o.createdAt);
+      else if (u.role === 'admin_us' && soPoolStale_(o, Date.now(), today.slice(0, 10))) add('jadwal', 'Belum diambil 1 jam: ' + o.serviceName, soRoute_(o) + ' · bisa ditugaskan langsung', 'so/' + o.id, o.acceptedAt);
       else if (u.role === 'admin_us' && late) add('terlambat', 'Terlambat: ' + o.serviceName, o.assigneeName + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.createdAt);
       if (u.role === 'team_us' && (o.status === SO.SCHED || o.status === SO.RUN) && !orderTrip_(o)) add('tugas', o.serviceName + ' · ' + (o.clientName || o.toArea), soRoute_(o) + ' · ' + o.schedDate + ' ' + o.schedTime, 'so/' + o.id, o.updatedAt);
     });
+    if (pool.length) add('tugas', pool.length + ' pesanan Messenger tersedia', 'Pilih yang searah dengan rute Anda', 'today', Math.max.apply(null, pool.map(function (o) { return Number(o.acceptedAt) || 0; })));
   }
   if (u.role === 'team_us') readAll_('Trips').filter(function (t) { return t.assigneeId === u.id && (t.status === TRIP.SCHED || t.status === TRIP.RUN); }).forEach(function (t) {
     add('tugas', 'Perjalanan bersama · ' + parseJson_(t.orderIds, []).length + ' pesanan', t.schedDate + ' ' + t.schedTime, 'trip/' + t.id, t.updatedAt);

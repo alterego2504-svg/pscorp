@@ -1,7 +1,7 @@
 /* PSCorp — Unit Support: Operasional, Sumber Daya (Admin), Tugas Saya & Riwayat (Tim). */
 'use strict';
 function soNowKey() { var d = new Date(); return isoDate(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-function soLate(o) { return (o.status === 'Menunggu' || o.status === 'Terjadwal') && (o.schedDate + ' ' + o.schedTime) < soNowKey(); }
+function soLate(o) { return (o.status === 'Menunggu' || o.status === 'Diterima' || o.status === 'Terjadwal') && (o.schedDate + ' ' + o.schedTime) < soNowKey(); }
 function soIcon(o) { var s = svcById(o.serviceId); return s && s.icon === 'car' ? 'car' : 'box'; }
 
 function taskCard(o, opts) {
@@ -25,7 +25,7 @@ function soDayLabel(iso) {
 function soCard2(o, opt) {
   opt = opt || {};
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length, late = soLate(o);
-  var sub = o.status === 'Menunggu' && o.needDate ? 'Dibutuhkan ' + fmtIso(o.needDate) + ' · ' : '';
+  var sub = (o.status === 'Menunggu' || o.status === 'Diterima') && o.needDate ? 'Dibutuhkan ' + fmtIso(o.needDate) + ' · ' : '';
   sub += esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
   var badge = opt.time ? '<span class="st st-Terjadwal">' + esc(o.schedTime || '') + '</span>' : late ? '<span class="st mn-err">Terlambat</span>' : stChip(o.status);
   var mid = opt.noBar ? '' : stops.length && o.status === 'Berjalan' ? '<div class="tk-dots">' + stops.map(function (x) { return '<i class="' + (x.doneAt ? 'on' : '') + '"></i>'; }).join('<b></b>') + '<span>' + done + '/' + stops.length + ' titik</span></div>' : stepsHtml(soSteps(o));
@@ -35,7 +35,20 @@ function soCard2(o, opt) {
 }
 
 /* ================= Operasional (Admin Unit Support) ================= */
-var OPS_TILES = { aktif: [['Menunggu', 'warn'], ['Terjadwal', 'info'], ['Berjalan', 'ok'], ['Terlambat', 'err']], riwayat: [['Selesai', 'ok'], ['Dibatalkan', 'gray']] };
+/* update-68: pesanan Messenger diterima admin lalu diambil sendiri oleh tim; admin boleh menugaskan setelah 1 jam */
+var SO_POOL_WAIT = 3600000;
+function soMsgr(o) { return o.jenis ? o.jenis === 'messenger' : soType(svcOfOrder(o)) === 'messenger'; }
+function soPoolLate(o) { return o.status === 'Diterima' && !o.assigneeId && Date.now() - Number(o.acceptedAt || 0) >= SO_POOL_WAIT && String(o.schedDate || '') <= isoDate(); }
+function isMsgrMe() { var me = DB.me || {}; return me.role === 'team_us' && (me.subRole || 'Messenger') === 'Messenger'; }
+/** Jarak garis lurus (km) dari posisi saya ke titik jemput pertama pesanan. */
+function soKmFrom(pos, o) {
+  var s0 = (o.stops || [])[0], L = (s0 && s0.loc) || o.fromLoc;
+  if (!pos || !L || L.lat == null || L.lng == null) return null;
+  var R = 6371, r = Math.PI / 180, dLa = (L.lat - pos.lat) * r, dLo = (L.lng - pos.lng) * r;
+  var a = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(pos.lat * r) * Math.cos(L.lat * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+  return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+var OPS_TILES = { aktif: [['Menunggu', 'warn'], ['Diterima', 'info'], ['Terjadwal', 'info'], ['Berjalan', 'ok'], ['Terlambat', 'err']], riwayat: [['Selesai', 'ok'], ['Dibatalkan', 'gray']] };
 var PageOps = {
   keep: true,
   render: function (v) {
@@ -49,7 +62,7 @@ var PageOps = {
       (st.date ? '<button class="iconbtn" type="button" id="dtx" aria-label="Semua tanggal">' + ic('x', 'sm') + '</button>' : '') + '</span></div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     ['aktif', 'riwayat'].forEach(function (tab) {
-      var tiles = OPS_TILES[tab], pool = base.filter(function (o) { return tab === 'aktif' ? ['Menunggu', 'Terjadwal', 'Berjalan'].indexOf(o.status) >= 0 : ['Selesai', 'Dibatalkan'].indexOf(o.status) >= 0; });
+      var tiles = OPS_TILES[tab], pool = base.filter(function (o) { return tab === 'aktif' ? ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan'].indexOf(o.status) >= 0 : ['Selesai', 'Dibatalkan'].indexOf(o.status) >= 0; });
       var tile = st.tile[tab], list = tile ? pool.filter(function (o) { return inTile(o, tile); }) : pool;
       var html = '<div class="tk-panel"><div class="tk-bar"><label class="tk-search">' + ic('search') + '<input class="ops-q" type="search" aria-label="Cari" placeholder="Cari pesanan atau petugas" value="' + esc(st.q) + '"></label></div>' +
         '<div class="tk-tiles" role="tablist" aria-label="Status" style="grid-template-columns:repeat(' + tiles.length + ',minmax(0,1fr))">' + tiles.map(function (t) {
@@ -74,15 +87,15 @@ var PageOps = {
       }
       if (tab === 'aktif') list = list.filter(function (o) { return !inTrip[o.id]; });
       if (tab === 'aktif') {
-        if (!tile) urgent = list.filter(function (o) { return o.status === 'Menunggu'; });
+        if (!tile) urgent = list.filter(function (o) { return o.status === 'Menunggu' || soPoolLate(o); });
         var rest = list.filter(function (o) { return urgent.indexOf(o) < 0; }).sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
-        if (urgent.length) b += '<div class="tk-urg"><div class="tk-sec"><h2>Perlu dijadwalkan</h2><span>' + urgent.length + '</span></div><div class="tk-stack">' +
-          urgent.sort(function (a, z) { return String(a.needDate).localeCompare(z.needDate); }).map(function (o) { return soCard2(o, { urgent: true, meta: o.requesterName, btn: '<button class="btn primary sm" type="button" data-do="assign">Jadwalkan</button>' }); }).join('') + '</div></div>';
+        if (urgent.length) b += '<div class="tk-urg"><div class="tk-sec"><h2>Perlu tindakan</h2><span>' + urgent.length + '</span></div><div class="tk-stack">' +
+          urgent.sort(function (a, z) { return String(a.needDate).localeCompare(z.needDate); }).map(function (o) { var m = soMsgr(o); return soCard2(o, { urgent: true, meta: soPoolLate(o) ? 'belum diambil 1 jam' : o.requesterName, btn: o.status === 'Menunggu' && m ? '<button class="btn primary sm" type="button" data-do="accept">Jadwalkan</button>' : '<button class="btn primary sm" type="button" data-do="assign">' + (m ? 'Tugaskan' : 'Jadwalkan') + '</button>' }); }).join('') + '</div></div>';
         if (!tile) rest = rest.concat(activeTrips().filter(function (t) { return !st.date || t.schedDate === st.date; }).map(function (t) { return { _trip: t, schedDate: t.schedDate, schedTime: t.schedTime }; }))
           .sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
         b += '<div class="tk-rest">' + soGroups(rest, function (o) { return o.schedDate || o.needDate; }, function (o) {
           if (o._trip) return tripCardHtml(o._trip);
-          return soCard2(o, { meta: (o.assigneeName || 'Belum ditugaskan') + (o.schedTime ? ' · ' + o.schedTime : ''), btn: o.status === 'Menunggu' ? '<button class="btn sm tk-out" type="button" data-do="assign">Jadwalkan</button>' : '' });
+          return soCard2(o, { meta: (o.assigneeName || (o.status === 'Diterima' ? 'Menunggu diambil messenger' : 'Belum ditugaskan')) + (o.schedTime ? ' · ' + o.schedTime : ''), btn: o.status === 'Menunggu' && !soMsgr(o) ? '<button class="btn sm tk-out" type="button" data-do="assign">Jadwalkan</button>' : '' });
         }) + '</div>';
       } else {
         var hist = list.sort(function (a, z) { return Number(z.updatedAt) - Number(a.updatedAt); }).slice(0, st.lim || 60);
@@ -185,7 +198,8 @@ var PageResources = {
 var PageToday = {
   keep: true,
   render: function (v) {
-    var st = v._st = v._st || { tab: v._initTab || 'today' };
+    var msgrMe = isMsgrMe();
+    var st = v._st = v._st || { tab: v._initTab || (msgrMe ? 'pool' : 'today'), sort: 'desak' };
     var keepY = window.scrollY;
     var today = isoDate(), tmr = isoDate(new Date(Date.now() + 864e5)), d = new Date();
     var myTrips = activeTrips().filter(function (t) { return t.assigneeId === (DB.me || {}).id; }), tripIds = {};
@@ -200,9 +214,13 @@ var PageToday = {
     var hist = mine.filter(function (o) { return o.status === 'Selesai' || o.status === 'Dibatalkan'; }).sort(function (a, b) { return Number(b.updatedAt) - Number(a.updatedAt); });
     var doneMonth = hist.filter(function (o) { return o.status === 'Selesai' && isoDate(new Date(Number(o.updatedAt))).slice(0, 7) === month; }).length;
     var tabs = [['today', 'Hari ini'], ['next', 'Mendatang'], ['hist', 'Riwayat']];
+    // update-68: daftar Tersedia — pesanan Messenger yang sudah diterima admin, dipilih sendiri oleh messenger
+    var avail = msgrMe ? orderList().filter(function (o) { return o.status === 'Diterima' && !o.assigneeId; }) : [];
+    if (msgrMe) tabs.unshift(['pool', 'Tersedia']);
+    if (!msgrMe && st.tab === 'pool') st.tab = 'today';
     v.innerHTML = '<div class="tk-head has-tabs td-head">' +
       '<div class="tk-tabs" role="tablist" aria-label="Halaman tugas">' + tabs.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</div>' +
-      '<div class="tk-tiles td-tiles">' + [['today', todays.length + running.length + tToday.length + tRun.length, 'Hari ini', 'info'], ['today', running.length + tRun.length, 'Berjalan', 'ok'], ['next', upcoming.filter(function (o) { return o.schedDate === tmr; }).length, 'Besok', 'gray'], ['hist', doneMonth, 'Selesai bln ini', 'gray']].map(function (t) {
+      '<div class="tk-tiles td-tiles' + (msgrMe ? ' td5' : '') + '">' + (msgrMe ? [['pool', avail.length, 'Tersedia', 'warn']] : []).concat([['today', todays.length + running.length + tToday.length + tRun.length, 'Hari ini', 'info'], ['today', running.length + tRun.length, 'Berjalan', 'ok'], ['next', upcoming.filter(function (o) { return o.schedDate === tmr; }).length, 'Besok', 'gray'], ['hist', doneMonth, 'Selesai bln ini', 'gray']]).map(function (t) {
         return '<button type="button" class="tk-tile ' + t[3] + '" data-jump="' + t[0] + '"><b>' + t[1] + '</b><span>' + t[2] + '</span></button>'; }).join('') + '</div>' + '</div>';
     var pager = el('div', { class: 'hp tk-pager td-pager' });
     // Hari ini
@@ -221,7 +239,19 @@ var PageToday = {
     var hs = hist.slice(0, st.lim || 40);
     var h3 = hs.length ? soGroups(hs, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) { return soCard2(o, { noBar: true, meta: (o.status === 'Selesai' ? 'selesai ' : 'dibatalkan ') + fmtDate(o.updatedAt, true) }); }) +
       (hist.length > hs.length ? '<button class="btn tk-more" type="button" data-more>Tampilkan lebih banyak</button>' : '') : emptyHtml('history', 'Belum ada riwayat');
-    [h1, h2, h3].forEach(function (h, i) { var p = el('div', { class: 'hp-pane', 'data-pane': tabs[i][0], role: 'tabpanel' }); p.innerHTML = '<div class="tk-body">' + h + '</div>'; pager.append(p); });
+    var hs0 = [h1, h2, h3];
+    if (msgrMe) {
+      var pos = PageToday.pos, km = function (o) { var k = soKmFrom(pos, o); return k == null ? 1e9 : k; };
+      var sorted = avail.slice().sort(st.sort === 'dekat' && pos ? function (a, b) { return km(a) - km(b); } : function (a, b) { return ((a.schedDate || '') + (a.schedTime || '')).localeCompare((b.schedDate || '') + (b.schedTime || '')); });
+      var h0 = '<div class="td-sort" role="group" aria-label="Urutkan"><button type="button" data-sort="desak" class="' + (st.sort !== 'dekat' ? 'on' : '') + '">' + ic('clock', 'sm') + ' Paling mendesak</button><button type="button" data-sort="dekat" class="' + (st.sort === 'dekat' ? 'on' : '') + '">' + ic('pin', 'sm') + ' Terdekat</button></div>';
+      var poolCard = function (o) {
+        var k = soKmFrom(pos, o);
+        return soCard2(o, { time: true, noBar: true, meta: (k != null ? '±' + (k < 10 ? k.toFixed(1) : Math.round(k)) + ' km dari Anda · ' : '') + 'pemesan ' + (o.requesterName || '-'), btn: '<button class="btn primary sm" type="button" data-take="' + esc(o.id) + '">Ambil</button>' });
+      };
+      h0 += sorted.length ? (st.sort === 'dekat' && pos ? '<div class="tk-list">' + sorted.map(poolCard).join('') + '</div>' : soGroups(sorted, function (o) { return o.schedDate; }, poolCard)) : emptyHtml('check', 'Tidak ada pesanan tersedia', { sub: 'Pesanan baru muncul di sini setelah diterima admin' });
+      hs0.unshift(h0);
+    }
+    hs0.forEach(function (h, i) { var p = el('div', { class: 'hp-pane', 'data-pane': tabs[i][0], role: 'tabpanel' }); p.innerHTML = '<div class="tk-body">' + h + '</div>'; pager.append(p); });
     v.append(pager);
     var head = v.firstElementChild, keys = tabs.map(function (t) { return t[0]; });
     var mark = function () { Array.prototype.forEach.call(head.querySelectorAll('[data-t]'), function (x) { x.setAttribute('aria-selected', String(x.dataset.t === st.tab)); }); };
@@ -233,7 +263,21 @@ var PageToday = {
       return Outbox.push('so.act', Object.assign({ id: id, act: a }, payload), msg).then(function (res) { DB.orders[id] = Object.assign(o, res, { pending: false }); changed('orders'); }).catch(function (e) { toast(e.message, 'err'); });
     };
     v.onclick = function (e) {
-      var t = e.target.closest('[data-t],[data-jump],[data-start],[data-stop],[data-prog],[data-map],[data-more],[data-go]'); if (!t) return;
+      var t = e.target.closest('[data-t],[data-jump],[data-start],[data-stop],[data-prog],[data-map],[data-more],[data-sort],[data-take],[data-go]'); if (!t) return;
+      if (t.dataset.sort) {
+        st.sort = t.dataset.sort;
+        if (st.sort === 'dekat' && navigator.geolocation) {
+          return navigator.geolocation.getCurrentPosition(function (p) { PageToday.pos = { lat: p.coords.latitude, lng: p.coords.longitude }; PageToday.render(v); },
+            function () { toast('Lokasi tidak tersedia — diurutkan paling mendesak', 'err'); st.sort = 'desak'; PageToday.render(v); }, { enableHighAccuracy: false, timeout: 10000, maximumAge: 120000 });
+        }
+        PageToday.render(v); return;
+      }
+      if (t.dataset.take) {
+        e.stopPropagation(); var me = DB.me || {}, oid = t.dataset.take;
+        var o0 = DB.orders[oid]; Object.assign(o0, { status: 'Terjadwal', assigneeId: me.id, assigneeName: me.name, pending: true }); changed('orders'); toast('Pesanan diambil', 'ok');
+        return API.call('so.act', { id: oid, act: 'take', opId: 'take_' + oid + '_' + Date.now() }).then(function (res) { DB.orders[oid] = Object.assign(o0, res, { pending: false }); changed('orders'); })
+          .catch(function (er) { Object.assign(o0, { status: 'Diterima', assigneeId: '', assigneeName: '', pending: false }); changed('orders'); toast(er.message, 'err'); Sync.run().catch(function () {}); });
+      }
       if (t.dataset.t || t.dataset.jump) { st.tab = t.dataset.t || t.dataset.jump; pg.go(keys.indexOf(st.tab), true); mark(); return; }
       if (t.hasAttribute('data-more')) { st.lim = (st.lim || 40) + 40; PageToday.render(v); return; }
       if (t.dataset.start) { e.stopPropagation(); return quick(t.dataset.start, 'start', {}, { status: 'Berjalan', stage: 'Mulai' }, 'Tugas dimulai'); }

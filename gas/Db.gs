@@ -22,7 +22,7 @@ const SHEETS = {
   Cycles: ['id', 'requestId', 'ownerId', 'name', 'dueDate', 'validUntil', 'status', 'nextRequestId', 'createdBy', 'createdAt', 'remindedAt'],
   SupportOrders: ['id', 'code', 'serviceId', 'serviceName', 'supportId', 'requesterId', 'requesterName', 'requesterCompanyId',
     'clientName', 'fromArea', 'toArea', 'needDate', 'needTime', 'status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'createdAt', 'updatedAt',
-    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB', 'stops', 'estLegs', 'optEst', 'reqId'],
+    'fromLoc', 'toLoc', 'distA', 'durA', 'distB', 'durB', 'stops', 'estLegs', 'optEst', 'reqId', 'acceptedAt', 'poolRemind'],
   Vehicles: ['id', 'companyId', 'name', 'plate', 'status', 'createdAt'],
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],

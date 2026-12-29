@@ -62,6 +62,7 @@ function queueMail_(to, subject, html, logoCompanyId) {
 /** Dijalankan trigger tiap 5 menit. Bila antrean kosong langsung selesai (tanpa membuka Spreadsheet).
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
+  try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('MAIL_PENDING')) return 0;
   let quota = 0;
