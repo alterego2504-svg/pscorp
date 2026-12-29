@@ -56,6 +56,32 @@ function tabBarHtml(tabs, cur) {
     return '<button type="button" role="tab" data-tab="' + esc(t[0]) + '" aria-selected="' + (t[0] === cur) + '">' + esc(t[1]) + (t[2] ? ' <span class="dt-n">' + t[2] + '</span>' : '') + '</button>';
   }).join('') + '</div></div>';
 }
+/** Geser kiri/kanan untuk pindah tab di halaman yang isinya dirender ulang per tab (Organisasi, Pengaturan, Arsip, Sumber Daya, Builder). */
+var TabSwipeDir = 0;
+function tabSwipe(root, keys, cur, go) {
+  if (root._tsw) root._tsw();
+  if (TabSwipeDir) {
+    var cls = TabSwipeDir > 0 ? 'tsw-r' : 'tsw-l'; TabSwipeDir = 0;
+    root.classList.remove('tsw-r', 'tsw-l'); void root.offsetWidth; root.classList.add(cls);
+    setTimeout(function () { root.classList.remove(cls); }, 320);
+  }
+  var x0 = 0, y0 = 0, t0 = 0, ok = false;
+  var start = function (e) {
+    var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
+    ok = e.touches.length === 1 && !e.target.closest('input,textarea,select,.hp,.tk-tabs,.chips,.loc,.mback,.pk-back,[data-noswipe]');
+  };
+  var end = function (e) {
+    if (!ok) return; ok = false;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 800) return;
+    var i = keys.indexOf(cur) + (dx < 0 ? 1 : -1);
+    if (i < 0 || i >= keys.length) return;
+    TabSwipeDir = dx < 0 ? 1 : -1; go(keys[i]);
+  };
+  root.addEventListener('touchstart', start, { passive: true });
+  root.addEventListener('touchend', end, { passive: true });
+  root._tsw = function () { root.removeEventListener('touchstart', start); root.removeEventListener('touchend', end); };
+}
 function stChip(s, label) { return '<span class="' + stClass(s) + '">' + esc(label || s) + '</span>'; }
 
 function toast(msg, type) {

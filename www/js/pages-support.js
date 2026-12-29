@@ -166,6 +166,7 @@ var PageResources = {
         .then(function (r) { if (!r) return; API.call('vehicle.save', Object.assign({ id: x.id }, r)).then(function (list) { DB.vehicles = list; changed('veh'); toast('Kendaraan tersimpan', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); });
     }
     $('#addv', v).onclick = function () { editVeh(); };
+    tabSwipe(v, ['staff', 'veh'], st.tab, function (k) { st.tab = k; PageResources.render(v); });
     v.onclick = function (e) {
       var t = e.target.closest('[data-tab],[data-veh],[data-staff]'); if (!t) return;
       if (t.dataset.tab) { st.tab = t.dataset.tab; PageResources.render(v); }

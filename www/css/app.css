@@ -25,7 +25,7 @@ svg.i.sm{width:17px;height:17px}
 
 /* ---------- shell ---------- */
 .topbar{position:fixed;inset:0 0 auto 0;height:var(--top);padding:10px 14px;display:flex;align-items:center;gap:10px;background:var(--card);
-  border-radius:0 0 22px 22px;box-shadow:var(--sh);z-index:30;padding-top:max(10px,env(safe-area-inset-top))}
+  border-radius:0;box-shadow:var(--sh);z-index:30;padding-top:max(10px,env(safe-area-inset-top))}
 .brand{display:flex;align-items:center;flex:none}
 .brand .logo{display:flex;align-items:center;height:54px}
 .brand .logo img{height:54px;width:auto;display:block}
@@ -1439,3 +1439,17 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
 .card>.list>.li:last-child,.ak-grp .list .li:last-child{border-bottom:1px solid var(--line2)}
 .card>.list>.li:hover,.ak-grp .list>.li:hover{border-color:var(--info)}
 .ak-grp .list{padding:10px 14px 14px}
+/* geser pindah tab: isi masuk dari arah geseran */
+@keyframes tswR{from{opacity:.35;transform:translateX(36px)}to{opacity:1;transform:none}}
+@keyframes tswL{from{opacity:.35;transform:translateX(-36px)}to{opacity:1;transform:none}}
+.tsw-r>*:not(.head):not(.tabbar):not(.tabwrap),.tsw-r>.tabwrap~*{animation:tswR .24s ease-out}
+.tsw-l>*:not(.head):not(.tabbar):not(.tabwrap),.tsw-l>.tabwrap~*{animation:tswL .24s ease-out}
+@media(prefers-reduced-motion:reduce){.tsw-r>*,.tsw-l>*{animation:none!important}}
+/* update-61: baris daftar tidak boleh melebarkan kartu (nama berkas panjang, tombol di kanan) */
+.li .grow{min-width:0}
+.li .t,.li .s{overflow-wrap:anywhere}
+.info-card .list>.li{gap:10px;padding:10px}
+.info-card .list>.li .ic{width:40px;height:40px;border-radius:12px}
+.info-card .list>.li .iconbtn{flex:none}
+.info-card .b{overflow-wrap:anywhere}
+.hp>.hp-pane{min-width:0}

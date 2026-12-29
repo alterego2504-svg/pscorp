@@ -51,6 +51,7 @@ var PageBuilder = {
       tabs.innerHTML = '';
       tabs.innerHTML = tabBarHtml([['info', 'Info layanan'], ['form', 'Formulir & Logika'], ['req', 'Data Persyaratan'], ['preview', 'Pratinjau']], tab);
       tabs.firstChild.onclick = function (e) { var b = e.target.closest('[data-tab]'); if (b) { tab = b.dataset.tab; draw(); } };
+      tabSwipe(v, ['info', 'form', 'req', 'preview'], tab, function (k) { tab = k; draw(); });
       body.innerHTML = '';
       if (tab === 'form' || tab === 'req') body.append(el('div', { class: 'row', style: 'justify-content:flex-end;margin:-4px 0 10px' },
         el('button', { class: 'btn sm soft', type: 'button', html: ic('copy', 'sm') + ' Ambil dari layanan lain', onclick: importFrom })));
@@ -429,6 +430,7 @@ var PageOrg = {
       tabBarHtml([['users', 'Daftar akun'], ['comps', 'Perusahaan & unit']], st.tab) + '<div id="body">' + loadingHtml() + '</div>';
     var bodyEl = $('#body', v);
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (t) { st.tab = t.dataset.tab; PageOrg.render(v); } };
+    tabSwipe(v, ['users', 'comps'], st.tab, function (k) { st.tab = k; PageOrg.render(v); });
     $('#add', v).onclick = function () { st.tab === 'users' ? editUser(null) : editCompany(null); };
     function load() {
       return Promise.all([API.call('user.list'), API.call('company.list')]).then(function (r) { st.users = r[0]; st.comps = r[1]; paint(); }).catch(function (e) { bodyEl.innerHTML = emptyHtml('alert', e.message); });
@@ -596,6 +598,7 @@ var PageSettings = {
     v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div>' + tabBarHtml(tabs, st.tab) + '<div id="sb">' + loadingHtml() + '</div>';
     var sb = $('#sb', v);
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; if (t.dataset.tab === 'libur') return Router.go('holidays'); st.tab = t.dataset.tab; PageSettings.render(v); };
+    tabSwipe(v, ['umum', 'kat', 'sesi', 'log'], st.tab, function (k) { st.tab = k; PageSettings.render(v); });
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
@@ -680,6 +683,7 @@ var PageArchive = {
     var tb = el('div', { html: tabBarHtml(tabs.map(function (t) { return [t[0], t[1], t[2].length]; }), st.tab) }).firstChild;
     tb.onclick = function (e) { var b = e.target.closest('[data-tab]'); if (b) { st.tab = b.dataset.tab; st.sel = {}; PageArchive.draw(v); } };
     v.append(tb);
+    tabSwipe(v, ['eligible', 'ready', 'archived'], st.tab, function (k) { st.tab = k; st.sel = {}; PageArchive.draw(v); });
     var info = {
       eligible: 'Pengajuan Tidak Aktif / Ditolak / Dibatalkan (lebih dari 30 hari), atau yang lebih dari ' + d.years + ' tahun dan sudah tidak berjalan. Pilih lalu pindahkan ke folder "Siap Backup".',
       ready: 'File sudah dipindah ke folder "PSCorp - Siap Backup" (per unit / tahun / klien / kode, lengkap dengan INFO.txt). Unduh folder itu ke harddisk lewat Google Drive, lalu tandai "Sudah dibackup" agar ruang Drive kembali.',
