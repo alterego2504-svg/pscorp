@@ -306,7 +306,7 @@ var PageAsset = {
       el('div', { class: 'inv-ph lg' }, a.photo ? el('img', { src: a.photo, alt: '' }) : el('span', { html: ic('box') })),
       el('div', { class: 'grow' },
         el('div', { class: 'sm muted' }, a.unitName),
-        el('div', { class: 'b', style: 'font-size:16px' }, a.name),
+        el('div', { class: 'b', style: 'font-size:calc(16px*var(--fs))' }, a.name),
         el('div', { class: 'sm' }, a.code),
         el('div', { class: 'row mt', style: 'gap:6px;flex-wrap:wrap' }, el('span', { class: 'st ' + (INV_COND_CLS[a.condition] || '') }, a.condition), a.category ? el('span', { class: 'st st-Proses' }, a.category) : null),
         a.brand ? el('div', { class: 'sm mt' }, 'Merek/tipe: ' + a.brand) : null,

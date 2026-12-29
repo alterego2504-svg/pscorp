@@ -24,7 +24,7 @@ function serviceCard(s, opts) {
   var media = opts.media ? SvcMedia.html(s) : '';
   return '<div class="pcard" data-id="' + esc(s.id) + '">' +
     '<div class="ptop g-' + esc(s.color || 'blue') + (media ? ' has-media' : '') + '">' + media + unitLogo(c, 'ulogo') +
-    (opts.noFav ? '' : '<button class="fav' + (fav ? ' on' : '') + '" data-fav="' + esc(s.id) + '" type="button" aria-label="Favorit">' + ic('heart', 'sm') + '</button>') +
+    (opts.noFav ? '' : '<button class="fav' + (fav ? ' on' : '') + '" data-fav="' + esc(s.id) + '" type="button" aria-label="Favorit">' + ic('heart', 'sm r') + '<svg class="i sm f" viewBox="0 0 256 256" aria-hidden="true"><path d="' + ICON_FILL.heart + '"/></svg></button>') +
     '<div class="kat">' + esc(cat || (s.kind === 'support' ? 'Support' : 'Layanan')) + '</div><div class="nm">' + esc(s.name) + '</div>' + bigIc(s.icon) + '</div>' +
     '<div class="pbody"><div class="u">' + esc(c ? c.code : '') + (cat ? ' · ' + esc(cat) : '') + '</div><div class="n">' + esc(s.name) + '</div>' +
     (s.subtitle ? '<div class="d">' + esc(s.subtitle) + '</div>' : '') + (s.active ? '' : '<div class="xs" style="color:var(--err)">Nonaktif</div>') + '</div></div>';
@@ -206,7 +206,7 @@ var PageService = {
       el('div', { class: 'xs b', style: 'color:var(--brand);letter-spacing:.08em' }, (c.code || '') + (cat ? ' · ' + cat.toUpperCase() : '')),
       el('h2', { style: 'margin:4px 0' }, s.name), s.subtitle ? el('div', { class: 'muted' }, s.subtitle) : null,
       el('hr', { style: 'border:0;border-top:1px solid var(--line2);margin:16px 0' }),
-      jenis ? el('div', null, el('div', { class: 'muted sm' }, 'Jenis pengajuan'), el('div', { class: 'b', style: 'font-size:17px' }, jenis)) : null,
+      jenis ? el('div', null, el('div', { class: 'muted sm' }, 'Jenis pengajuan'), el('div', { class: 'b', style: 'font-size:calc(17px*var(--fs))' }, jenis)) : null,
       s.description ? el('p', { class: 'sm', style: 'white-space:pre-line' }, s.description) : null,
       cycle ? el('div', { class: 'note mt' }, 'Pengajuan siklus berikutnya untuk ' + cycle.clientName + '. Data klien dikunci.') : null,
       !orderable ? el('div', { class: 'note mt' }, s.kind === 'support' ? 'Layanan support dipesan oleh Marketing, Admin Unit Usaha, atau Admin Unit Kerja.' : 'Pengajuan dibuat oleh Marketing atau Admin Unit Usaha.') : null));
@@ -498,7 +498,7 @@ var PageCart = {
       colA.append(el('div', { class: 'card' },
         el('div', { class: 'row', style: 'flex-wrap:nowrap;align-items:flex-start' },
           direct ? null : el('input', { type: 'checkbox', checked: it.checked !== false, onchange: function (e) { it.checked = e.target.checked; Cart.save(); } }),
-          el('div', { class: 'grow' }, el('div', { class: 'b', style: 'font-size:17px' }, s.name), el('div', { class: 'muted' }, (c.code || '') + (s.subtitle ? ' · ' + s.subtitle : '')))),
+          el('div', { class: 'grow' }, el('div', { class: 'b', style: 'font-size:calc(17px*var(--fs))' }, s.name), el('div', { class: 'muted' }, (c.code || '') + (s.subtitle ? ' · ' + s.subtitle : '')))),
         el('div', { class: 'between', style: 'border-top:1px solid var(--line2);margin-top:12px;padding-top:12px' },
           el('span', { class: 'muted' }, [it.jenis, it.summary].filter(String).join(' · ') || '—'),
           direct ? null : el('div', { class: 'row', style: 'flex-wrap:nowrap;flex:none' },

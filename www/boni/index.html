@@ -39,6 +39,10 @@ button{font:inherit;cursor:pointer;border:0}
 .hd .tag{font-size:12px;font-weight:700;background:#fff;border-radius:999px;padding:4px 10px;color:var(--mut)}
 .hd .grow{flex:1}
 .gear{width:36px;height:36px;border-radius:50%;background:#fff;display:grid;place-items:center;font-size:18px}
+.gear{flex:none}
+.hd .tag,.coin{flex:none}
+@media(max-width:430px){.hd>b{display:none}.hd{gap:6px}.gear{width:34px;height:34px;font-size:16px}.hd .tag{padding:4px 8px}}
+@media(max-width:370px){.hd{gap:5px}.gear{width:32px;height:32px;font-size:15px}.coin{padding:5px 8px}}
 .bars{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:10px}
 .bars.egg{grid-template-columns:repeat(2,1fr)}
 .bar{background:var(--card);border-radius:12px;padding:6px 6px 7px;text-align:center;font-size:10.5px;font-weight:700;color:var(--mut)}
@@ -230,7 +234,7 @@ button{font:inherit;cursor:pointer;border:0}
 /* ---------- mini game per ruangan ---------- */
 .gear.misi{position:relative;font-size:16px}
 .gear.misi i{position:absolute;right:1px;top:1px;width:9px;height:9px;border-radius:50%;background:#e5484d;border:1.5px solid #fff}
-.misi{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.misi-list{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 .mi{display:flex;align-items:center;gap:10px;background:#f4f5fa;border-radius:14px;padding:10px 12px}
 .mi .mt{flex:1;min-width:0}.mi b{font-size:13.5px}
 .mi small{font-size:11px;color:var(--mut);font-weight:700}
@@ -318,7 +322,7 @@ button{font:inherit;cursor:pointer;border:0}
 <section id="room" class="scene room" hidden>
   <div class="floor"></div><div class="decor" id="decor"></div>
   <div class="top">
-    <div class="hd"><b>Boni</b><span class="tag" id="stageTag"></span><span class="tag" id="ageTag"></span><span class="grow"></span><span class="coin" id="coin">🪙 0</span><button class="gear misi" onclick="openMisi()" aria-label="Misi harian">📋<i id="misiDot" hidden></i></button><button class="gear shop" onclick="openShop()" aria-label="Toko">🏪</button><button class="gear" onclick="openSet()" aria-label="Pengaturan">⚙</button><button class="gear" id="closeBtn" hidden onclick="parent.history.back()" aria-label="Tutup">✕</button></div>
+    <div class="hd"><b>Boni</b><span class="tag" id="stageTag"></span><span class="grow"></span><span class="coin" id="coin">🪙 0</span><button class="gear misi" onclick="openMisi()" aria-label="Misi harian">📋<i id="misiDot" hidden></i></button><button class="gear shop" onclick="openShop()" aria-label="Toko">🏪</button><button class="gear" onclick="openSet()" aria-label="Pengaturan">⚙</button><button class="gear" id="closeBtn" hidden onclick="parent.history.back()" aria-label="Tutup">✕</button></div>
     <div class="bars" id="bars"></div>
     <div class="rnav" id="rnav" hidden></div>
   </div>
@@ -494,8 +498,8 @@ function paint() {
   if (!$('shop').hidden || !$('game').hidden || !$('mg').hidden) { coins(); return; }
   show('room');
   var st = stage(), egg = st === 'egg', vr = variant();
-  $('stageTag').textContent = egg ? 'Telur' : st === 'bayi' ? 'Bayi' : st === 'remaja' ? 'Remaja' : 'Dewasa';
-  $('ageTag').textContent = ageText();
+  // tahap dan umur dalam satu label supaya header muat di HP kecil
+  $('stageTag').textContent = (egg ? 'Telur' : st === 'bayi' ? 'Bayi' : st === 'remaja' ? 'Remaja' : 'Dewasa') + ' · ' + ageText();
   $('room').classList.toggle('dark', !!S.sleep);
   coins(); paintDecor(); bonuses();
   var b = $('bars'); b.className = 'bars' + (egg ? ' egg' : '');
@@ -917,7 +921,7 @@ function openMisi() {
   if (stage() === 'egg') return say('*tok tok*');
   var D = day(), w = document.createElement('div'); w.className = 'sheet'; w.style.zIndex = 20;
   var draw = function () {
-    w.innerHTML = '<div><h3>Misi harian</h3><div class="misi">' + D.misi.map(function (id) {
+    w.innerHTML = '<div><h3>Misi harian</h3><div class="misi-list">' + D.misi.map(function (id) {
       var m = MISI.find(function (x) { return x.id === id; }), v = Math.min(m.n, D[m.k] || 0), ok = v >= m.n, got = D.done[id];
       return '<div class="mi' + (got ? ' got' : '') + '"><div class="mt"><b>' + m.t + '</b><div class="mbar"><i style="width:' + Math.round(v / m.n * 100) + '%"></i></div><small>' + v + ' / ' + m.n + '</small></div>' +
         (got ? '<span class="mok">✓</span>' : '<button class="btn' + (ok ? ' pri' : '') + '" data-m="' + id + '"' + (ok ? '' : ' disabled') + '>🪙 ' + m.c + '</button>') + '</div>';
