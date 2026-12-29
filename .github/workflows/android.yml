@@ -1,4 +1,4 @@
-name: Build APK Android
+name: Build APK & AAB Android
 
 on:
   workflow_dispatch:
@@ -21,7 +21,7 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
         with:
-          gradle-version: '8.9'
+          gradle-version: '8.11.1'
 
       - name: Versi
         run: |
@@ -62,14 +62,21 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleRelease --no-daemon --stacktrace
-          mkdir -p ../dist
+          gradle assembleRelease bundleRelease --no-daemon --stacktrace
+          mkdir -p ../dist ../dist-aab
           cp app/build/outputs/apk/release/app-release.apk "../dist/PSCorp-${VERSION_NAME}.apk"
+          cp app/build/outputs/bundle/release/app-release.aab "../dist-aab/PSCorp-${VERSION_NAME}.aab"
 
       - uses: actions/upload-artifact@v4
         with:
           name: PSCorp-APK-${{ env.VERSION_NAME }}
           path: dist/*.apk
+
+      # Android App Bundle untuk Google Play (tidak dilampirkan ke Release; unduh dari halaman Actions)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PSCorp-AAB-${{ env.VERSION_NAME }}
+          path: dist-aab/*.aab
 
       - name: Lampirkan ke GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
