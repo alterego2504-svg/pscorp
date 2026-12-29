@@ -91,10 +91,16 @@ function toast(msg, type) {
   return t;
 }
 function modal(opt) {
-  var box = el('div', { class: 'modal' + (opt.mini ? ' mini' : '') }, opt.title ? el('h3', null, opt.title) : null);
+  var box = el('div', { class: 'modal' + (opt.mini ? ' mini' : '') + (opt.sheet ? ' sheet-up' : '') }, opt.title ? el('h3', null, opt.title) : null);
   if (opt.body) box.append(typeof opt.body === 'string' ? el('div', { html: opt.body }) : opt.body);
   var back = el('div', { class: 'mback' + (opt.mini ? ' center' : ''), onclick: function (e) { if (e.target === back && !opt.sticky) close(); } }, box);
-  function close() { back.remove(); if (opt.onClose) opt.onClose(); }
+  function close() {
+    if (back._gone) return; back._gone = true;
+    // update-66: lembar Filter/Periode di HP turun kembali ke bawah (tanpa gerak bila "kurangi animasi")
+    var anim = opt.sheet && window.matchMedia && matchMedia('(max-width:759px)').matches && !matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (anim) { back.classList.add('out'); setTimeout(function () { back.remove(); }, 180); } else back.remove();
+    if (opt.onClose) opt.onClose();
+  }
   if (opt.actions) box.append(el('div', { class: 'mact' }, opt.actions.map(function (a) {
     return el('button', { class: 'btn ' + (a.cls || ''), type: 'button', onclick: function (ev) { a.onClick ? a.onClick(close, ev) : close(); } }, a.label);
   })));
@@ -136,7 +142,15 @@ function formDlg(title, fields, okLabel) {
 }
 function busy(btn, on) { if (!btn) return; btn.disabled = on; if (on) { btn.dataset.t = btn.innerHTML; btn.innerHTML = '<span class="spin" style="width:18px;height:18px;border-width:2px"></span>'; } else if (btn.dataset.t) btn.innerHTML = btn.dataset.t; }
 function loadingHtml() { return '<div class="loading"><div class="spin"></div></div>'; }
-function emptyHtml(icon, text) { return '<div class="empty">' + ic(icon) + '<p>' + esc(text) + '</p></div>'; }
+var EmSeen = {};
+/** Keadaan kosong. o (opsional): { sub, tone: 'ok', btn: { label, href } | { label, id } }. update-66: ikon dalam lingkaran + judul. */
+function emptyHtml(icon, text, o) {
+  o = o || {};
+  var b = o.btn ? (o.btn.href ? '<a class="btn primary em-btn" href="' + esc(o.btn.href) + '">' + esc(o.btn.label) + '</a>' : '<button class="btn primary em-btn" type="button" id="' + esc(o.btn.id) + '">' + esc(o.btn.label) + '</button>') : '';
+  // animasi muncul hanya sekali per halaman dibuka (bukan tiap gambar ulang, ketikan pencarian, atau sinkron)
+  var k = ((Router.cur && Router.cur.key) || '') + '|' + text, still = EmSeen[k] || /cocok/i.test(text); EmSeen[k] = 1;
+  return '<div class="empty' + (still ? ' still' : '') + '"><span class="em-ic' + (o.tone ? ' ' + o.tone : '') + '">' + ic(icon) + '</span><p class="em-t">' + esc(text) + '</p>' + (o.sub ? '<p class="em-s">' + esc(o.sub) + '</p>' : '') + b + '</div>';
+}
 
 /* ================= Ikon (garis) ================= */
 function ic(name, cls) { return '<svg class="i ' + (cls || '') + '" viewBox="0 0 256 256" aria-hidden="true"><path d="' + (ICON[name] || ICON.file) + '"/></svg>'; }
@@ -353,6 +367,7 @@ var Router = {
   path: function () { return (location.hash || '').replace(/^#\/?/, '') || ''; },
   go: function (p) { if (Router.path() === p) Router.render(); else location.hash = '#/' + p; },
   render: function () {
+    EmSeen = {};   // update-66: keadaan kosong beranimasi lagi setiap halaman dibuka
     var path = Router.path();
     if (!path) return Router.go(App.home());
     var hit = null;

@@ -1453,3 +1453,51 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
 .info-card .list>.li .iconbtn{flex:none}
 .info-card .b{overflow-wrap:anywhere}
 .hp>.hp-pane{min-width:0}
+
+/* update-66: lembar Filter, Unit, dan Periode naik dari bawah di HP (seperti menu Lainnya) */
+@keyframes shUp{from{transform:translateY(100%)}to{transform:none}}
+@keyframes shDown{to{transform:translateY(100%)}}
+@keyframes shFadeOut{to{opacity:0}}
+@media(max-width:759px){
+  .modal.sheet-up{animation:shUp .22s cubic-bezier(.2,.8,.2,1)}
+  .mback.out{animation:shFadeOut .18s ease-in forwards}
+  .mback.out .modal.sheet-up{animation:shDown .18s ease-in forwards}
+}
+@media(prefers-reduced-motion:reduce){.modal.sheet-up,.mback.out,.mback.out .modal.sheet-up,.pk-box.sheet{animation:none}}
+
+/* update-66: Pencarian terakhir */
+.rc-panel{position:fixed;z-index:50;background:var(--card);border:1px solid var(--line2);border-radius:14px;box-shadow:0 12px 32px rgba(15,23,42,.14);padding:6px;animation:rcIn .15s ease-out}
+.rc-h{display:flex;align-items:center;justify-content:space-between;padding:6px 8px 4px;font-size:11.5px;font-weight:700;color:var(--muted)}
+.rc-clear{background:none;border:0;color:var(--navy);font:inherit;font-weight:700;cursor:pointer;padding:2px 0}
+.rc-it{display:flex;align-items:center;border-radius:10px}
+.rc-it:hover{background:var(--bg2)}
+.rc-go{flex:1;min-width:0;display:flex;align-items:center;gap:8px;background:none;border:0;color:var(--text);font:inherit;font-size:13.5px;text-align:left;padding:9px 8px;cursor:pointer}
+.rc-go svg{color:var(--muted);flex:none}
+.rc-go span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rc-x{flex:none;width:34px;height:34px;display:grid;place-items:center;background:none;border:0;color:var(--muted);border-radius:8px;cursor:pointer}
+@keyframes rcIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.rc-panel{animation:none}}
+
+/* update-66: keadaan kosong — ikon dalam lingkaran, judul, tombol opsional; muncul halus sekali */
+.empty{display:flex;flex-direction:column;align-items:center;gap:6px;animation:emIn .25s ease-out}
+.empty .em-ic{width:72px;height:72px;border-radius:50%;display:grid;place-items:center;background:var(--bg2);border:1px solid var(--line2);margin-bottom:6px;animation:emPop .32s cubic-bezier(.2,.8,.2,1)}
+.empty .em-ic svg.i{width:32px;height:32px;opacity:1;color:var(--navy)}
+.empty .em-ic.ok{background:#e8f6ee;border-color:#bfe6cf}
+.empty .em-ic.ok{background:color-mix(in srgb,var(--ok) 12%,var(--card));border-color:color-mix(in srgb,var(--ok) 30%,var(--card))}
+.empty .em-ic.ok svg.i{color:var(--ok)}
+.empty .em-t{margin:0;font-size:14px;font-weight:700;color:var(--text)}
+.empty .em-s{margin:0;font-size:12.5px;color:var(--muted)}
+.empty .em-btn{margin-top:10px}
+@keyframes emIn{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@keyframes emPop{from{transform:scale(.85)}to{transform:none}}
+.empty.still,.empty.still .em-ic{animation:none}
+@media(prefers-reduced-motion:reduce){.empty,.empty .em-ic{animation:none}}
+
+/* update-66: bayangan kartu di dalam halaman geser (tab) tidak terpotong — ruang ekstra di sisi dan bawah,
+ * diimbangi margin negatif sehingga posisi dan ukuran isi tidak berubah. */
+.hp{margin-bottom:-20px}
+.hp>.hp-pane{padding-bottom:24px}
+@media(min-width:980px){
+  .hp{margin-left:-24px;margin-right:-24px}
+  .hp>.hp-pane{padding-left:24px;padding-right:24px}
+}

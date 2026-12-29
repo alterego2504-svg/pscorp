@@ -244,7 +244,7 @@ function tkFilterSheet(st, tab, all, done) {
     var n = all.filter(function (x) { return x.status === s; }).length;
     return el('label', null, el('input', { type: 'radio', name: 'tkf', checked: s === pick, onchange: function () { pick = s; } }), el('b', null, s), el('span', null, String(n)));
   }));
-  modal({ title: 'Filter', body: body, actions: [
+  modal({ sheet: true, title: 'Filter', body: body, actions: [
     { label: 'Reset', onClick: function (c) { st.special = ''; c(); done(); } },
     { label: 'Tampilkan', cls: 'primary', onClick: function (c) { st.special = pick; st.tile = ''; c(); done(); } }] });
 }
@@ -1113,7 +1113,7 @@ var PageDash = {
       var body = el('div', { class: 'tk-radio', role: 'radiogroup', 'aria-label': 'Unit' }, [['', 'Semua unit']].concat(units.map(function (c) { return [c.id, c.name]; })).map(function (o) {
         return el('label', null, el('input', { type: 'radio', name: 'dbu', checked: o[0] === st.unit, onchange: function () { pick = o[0]; } }), el('b', null, o[1]));
       }));
-      modal({ title: 'Unit', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) { st.unit = pick; c(); reRender(); } }] });
+      modal({ sheet: true, title: 'Unit', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) { st.unit = pick; c(); reRender(); } }] });
     };
     $('#flt', v).onclick = function () { dashFilterSheet(st, isSo, svcs, reRender); };
     if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(NAVS[role()] && NAVS[role()].some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
@@ -1167,7 +1167,7 @@ function dashFilterSheet(st, isSo, svcs, done) {
     paintSeg();
   }
   var body = el('div', { class: 'db-fsheet' }, seg ? el('div', { class: 'db-fg' }, el('div', { class: 'db-fl' }, 'Dasar tanggal'), seg) : null, group('Status', STS, f.status), svcs.length ? group('Layanan', svcs, f.svc) : null);
-  modal({ title: 'Filter', body: body, actions: [
+  modal({ sheet: true, title: 'Filter', body: body, actions: [
     { label: 'Reset', onClick: function (c) { st.f = { basis: 'created', status: [], svc: [] }; st.all = false; c(); done(); } },
     { label: 'Tampilkan', cls: 'primary', onClick: function (c) { st.f = f; st.all = false; c(); done(); } }] });
 }
@@ -1193,7 +1193,7 @@ function dashPeriodSheet(st, done) {
     return el('label', null, radios[o[0]] = el('input', { type: 'radio', name: 'dbp', checked: o[0] === pick, onchange: function () { setPick(o[0]); } }), el('b', null, o[1]));
   })), dates);
   setPick(pick);
-  modal({ title: 'Periode', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) {
+  modal({ sheet: true, title: 'Periode', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) {
     if (pick === 'custom') { if (!f.from || !f.to || f.from > f.to) return toast('Periksa tanggal awal dan akhir', 'err'); st.from = f.from; st.to = f.to; }
     else { st.from = isoDate(P[pick][0]); st.to = isoDate(P[pick][1]); }
     st.preset = pick; c(); done();
@@ -1362,7 +1362,7 @@ var PageTasks = {
           '<button class="btn sm ' + (a.act ? 'primary' : 'tk-out') + '" type="button" data-act="' + (a.act || '') + '">' + esc(a.label) + '</button></div></div>';
       }).join('') + '</div>';
     });
-    if (!h) h = emptyHtml('check', 'Tidak ada yang menunggu tindakan Anda');
+    if (!h) h = emptyHtml('check', 'Semua beres', { sub: 'Tidak ada yang menunggu tindakan Anda', tone: 'ok' });
     body.innerHTML = h;
     v.append(body);
     v.onclick = function (e) {

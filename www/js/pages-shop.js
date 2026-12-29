@@ -488,7 +488,7 @@ var PageCart = {
     var used = docs.reduce(function (a, d) { return a + d.size; }, 0) + ups.reduce(function (a, u) { return a + u.size; }, 0);
     var maxMB = Number(DB.cfg.uploadMaxMB) || 200;
     v.innerHTML = '';
-    if (!items.length) { v.innerHTML = '<div class="head"><h2>Keranjang</h2></div>' + emptyHtml('cart', 'Keranjang kosong. Pilih layanan di Beranda.') + '<p style="text-align:center"><a class="btn primary" href="#/home">Lihat layanan</a></p>'; return; }
+    if (!items.length) { v.innerHTML = emptyHtml('cart', 'Keranjang kosong', { btn: { label: 'Lihat layanan', href: '#/home' } }); return; }
     v.append(el('div', { class: 'head' }, el('h2', null, direct ? (src.cycleId ? 'Ajukan siklus' : 'Checkout langsung') : items.length + ' layanan dipilih'), el('div', { class: 'grow' }),
       !direct ? el('a', { class: 'btn soft', href: '#/home', html: ic('plus', 'sm') + ' Layanan' }) : null));
     var lay = el('div', { class: 'layout2' }), colA = el('div'), colB = el('div');
@@ -748,7 +748,7 @@ var PageMonitoring = {
     var re = function () { PageMonitoring.render(v); };
     if ($('#unit', v)) $('#unit', v).onclick = function () {
       var pick = st.unit;
-      modal({ title: 'Unit', body: el('div', { class: 'tk-radio', role: 'radiogroup', 'aria-label': 'Unit' }, [['', 'Semua unit']].concat(units.map(function (c) { return [c.id, c.name]; })).map(function (o) {
+      modal({ sheet: true, title: 'Unit', body: el('div', { class: 'tk-radio', role: 'radiogroup', 'aria-label': 'Unit' }, [['', 'Semua unit']].concat(units.map(function (c) { return [c.id, c.name]; })).map(function (o) {
         return el('label', null, el('input', { type: 'radio', name: 'mnu', checked: o[0] === st.unit, onchange: function () { pick = o[0]; } }), el('b', null, o[1]));
       })), actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) { st.unit = pick; c(); re(); } }] });
     };
@@ -757,7 +757,7 @@ var PageMonitoring = {
       if (t.dataset.t) { st.tab = t.dataset.t; pg.go(st.tab === 'month' ? 1 : 0, true); Array.prototype.forEach.call(head.querySelectorAll('[data-t]'), function (b) { b.setAttribute('aria-selected', String(b.dataset.t === st.tab)); }); }
       else if (t.dataset.tile) { st.tile = st.tile === t.dataset.tile && !st.special ? '' : t.dataset.tile; st.special = ''; re(); }
       else if (t.hasAttribute('data-filter')) {
-        modal({ title: 'Filter', body: el('div', { class: 'tk-radio', role: 'radiogroup', 'aria-label': 'Tampilkan' }, el('label', null, el('input', { type: 'radio', name: 'mnf', checked: true }), el('b', null, 'Tidak Aktif'), el('span', null, String(nInactive)))),
+        modal({ sheet: true, title: 'Filter', body: el('div', { class: 'tk-radio', role: 'radiogroup', 'aria-label': 'Tampilkan' }, el('label', null, el('input', { type: 'radio', name: 'mnf', checked: true }), el('b', null, 'Tidak Aktif'), el('span', null, String(nInactive)))),
           actions: [{ label: 'Reset', onClick: function (c) { st.special = ''; c(); re(); } }, { label: 'Tampilkan', cls: 'primary', onClick: function (c) { st.special = 'tidak_aktif'; st.tile = ''; c(); re(); } }] });
       }
       else if (t.hasAttribute('data-clear')) { st.special = ''; re(); }

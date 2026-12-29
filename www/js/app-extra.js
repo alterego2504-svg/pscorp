@@ -179,3 +179,68 @@ var PTR = (function () {
 
 /* cek pembaruan beberapa detik setelah aplikasi siap */
 setTimeout(function () { if (S.token) Updater.check(false); }, 8000);
+
+/* ================= update-66: Pencarian terakhir =================
+ * Saat kotak cari halaman (Tracking, Monitoring, Beranda, dan lainnya) diketuk dalam keadaan kosong,
+ * tampil 5 pencarian terakhir. Disimpan di perangkat per akun dan per halaman; tanpa server.
+ * Ketuk untuk mencari lagi, × untuk menghapus satu, "Hapus semua" untuk mengosongkan. */
+var Recent = (function () {
+  var MAX = 5, SEL = '.tk-search input[type=search], .search input[type=search]';
+  var panel = null, cur = null, idle = 0;
+  function scope() { return String((Router.cur && Router.cur.key) || '').split('/')[0] || 'home'; }
+  function key() { return 'recent_' + ((DB.me && DB.me.id) || ''); }
+  function all() { return LS.get(key(), {}) || {}; }
+  function list(sc) { return (all()[sc || (cur && cur._rcSc) || scope()] || []).slice(0, MAX); }
+  function put(sc, arr) { var a = all(); if (arr.length) a[sc] = arr.slice(0, MAX); else delete a[sc]; LS.set(key(), a); }
+  function save(term, sc) {
+    term = String(term || '').replace(/\s+/g, ' ').trim(); if (term.length < 2) return;
+    sc = sc || scope(); var low = term.toLowerCase();
+    var arr = list(sc).filter(function (x) { var l = x.toLowerCase(); return l !== low && !(low.indexOf(l) === 0 || l.indexOf(low) === 0); });
+    arr.unshift(term); put(sc, arr);
+  }
+  /** Halaman pemilik kotak cari, dicatat saat kotak itu mulai dipakai (bukan halaman saat kotak kehilangan fokus). */
+  function scOf(t) { return t._rcSc || (t._rcSc = scope()); }
+  function hide() { if (panel) { panel.remove(); panel = null; } }
+  function show(inp) {
+    hide(); var items = list(scOf(inp)); if (!items.length || inp.value) return;
+    var box = inp.closest('.tk-search, .search') || inp, r = box.getBoundingClientRect();
+    panel = el('div', { class: 'rc-panel', role: 'listbox', 'aria-label': 'Pencarian terakhir' },
+      el('div', { class: 'rc-h' }, el('span', null, 'Pencarian terakhir'), el('button', { type: 'button', class: 'rc-clear', 'data-all': '1' }, 'Hapus semua')),
+      items.map(function (t, i) {
+        return el('div', { class: 'rc-it', role: 'option' },
+          el('button', { type: 'button', class: 'rc-go', 'data-i': String(i), html: ic('history', 'sm') + '<span>' + esc(t) + '</span>' }),
+          el('button', { type: 'button', class: 'rc-x', 'data-x': String(i), 'aria-label': 'Hapus ' + t, html: ic('x', 'sm') }));
+      }));
+    panel.style.left = Math.round(r.left) + 'px'; panel.style.top = Math.round(r.bottom + 6) + 'px'; panel.style.width = Math.round(r.width) + 'px';
+    // ketukan di panel tidak membuat kotak cari kehilangan fokus
+    panel.addEventListener('pointerdown', function (e) { e.preventDefault(); });
+    panel.addEventListener('click', function (e) {
+      var b = e.target.closest('button'); if (!b || !cur) return;
+      var sc = scOf(cur), arr = list(sc);
+      if (b.dataset.all) { put(sc, []); hide(); return; }
+      if (b.dataset.x != null) { arr.splice(Number(b.dataset.x), 1); put(sc, arr); show(cur); return; }
+      var t = arr[Number(b.dataset.i)]; if (t == null) return;
+      var inp = cur; hide(); save(t, sc);
+      inp.value = t; inp.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    document.body.append(panel);
+  }
+  document.addEventListener('focusin', function (e) { var t = e.target; if (!t.matches || !t.matches(SEL)) return; scOf(t); cur = t; show(t); });
+  document.addEventListener('input', function (e) {
+    var t = e.target; if (!t.matches || !t.matches(SEL)) return;
+    cur = t; if (t.value) hide(); else show(t);
+    var sc = scOf(t); clearTimeout(idle); idle = setTimeout(function () { save(t.value, sc); }, 2000);
+  });
+  document.addEventListener('keydown', function (e) {
+    var t = e.target; if (!t.matches || !t.matches(SEL)) return;
+    if (e.key === 'Enter') save(t.value, scOf(t)); else if (e.key === 'Escape') hide();
+  });
+  document.addEventListener('focusout', function (e) {
+    var t = e.target; if (!t.matches || !t.matches(SEL)) return;
+    save(t.value, scOf(t)); setTimeout(function () { if (document.activeElement !== cur) hide(); }, 120);
+  });
+  window.addEventListener('scroll', hide, { passive: true });
+  window.addEventListener('resize', hide);
+  window.addEventListener('hashchange', hide);
+  return { list: list, save: save, hide: hide };
+})();

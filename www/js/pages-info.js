@@ -72,7 +72,12 @@ var PageInfo = {
         return !q || (i.title + ' ' + (i.body || '') + ' ' + (i.targetLabel || '') + ' ' + (i.ownerName || '') + ' ' + (i.files || []).map(function (f) { return f.name; }).join(' ')).toLowerCase().indexOf(q) >= 0;
       });
       var p = el('div', { class: 'hp-pane', role: 'tabpanel' });
-      if (!items.length) p.append(el('div', { html: emptyHtml('megaphone', list.length ? 'Tidak ada informasi yang cocok' : (can ? 'Belum ada informasi. Ketuk "Buat informasi" untuk membagikan dokumen.' : 'Belum ada informasi untuk Anda.')) }));
+      if (!items.length) {
+        var mk = !list.length && (can || EVENT_CREATORS.indexOf(role()) >= 0);
+        var em = el('div', { html: list.length ? emptyHtml('search', 'Tidak ada yang cocok') : emptyHtml('megaphone', 'Belum ada informasi', mk ? { btn: { label: 'Buat informasi', id: 'emInfo' } } : null) });
+        if (mk) em.querySelector('#emInfo').onclick = infoCreateChoice;
+        p.append(em);
+      }
       var wrap = el('div', { class: 'info-list' });
       items.slice(0, 200).forEach(function (i) { wrap.append(infoCard(i, { onChange: function () { PageInfo.render(v); } })); });
       p.append(wrap); pager.append(p);
