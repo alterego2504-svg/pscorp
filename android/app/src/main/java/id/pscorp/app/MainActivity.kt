@@ -20,6 +20,8 @@ import android.webkit.WebViewClient
 import android.widget.FrameLayout
 import android.app.Activity
 import androidx.core.view.WindowCompat
+import androidx.appcompat.app.AlertDialog
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.OnBackPressedCallback
@@ -82,6 +84,16 @@ class MainActivity : AppCompatActivity() {
         val root = FrameLayout(this)
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
+        // Android 15+ (target API 35/36) selalu edge-to-edge: konten diberi jarak sebesar status bar,
+        // bar navigasi, poni kamera, dan keyboard supaya tampilan tetap seperti sebelumnya.
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        root.setBackgroundColor(Color.WHITE)
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
+            val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            WindowInsetsCompat.CONSUMED
+        }
         lock = AppLock(this, root, legacyLock)
         navBarStyle()
 
@@ -120,7 +132,15 @@ class MainActivity : AppCompatActivity() {
                 val coarse = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                 if (fine || coarse) { callback.invoke(origin, true, false); return }
                 geoPending = origin to callback
-                askGeo.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                // Penjelasan sebelum izin lokasi (wajib menurut kebijakan Google Play)
+                val deny = { geoPending?.let { (o, cb) -> cb.invoke(o, false, false) }; geoPending = null }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Izin lokasi")
+                    .setMessage("PSCorp memakai lokasi HP hanya saat Anda menekan \"Pakai lokasi saya\", untuk mengisi alamat dan menghitung estimasi jarak. Lokasi tidak dilacak di latar belakang dan tidak dibagikan ke pihak lain.")
+                    .setPositiveButton("Lanjut") { _, _ -> askGeo.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)) }
+                    .setNegativeButton("Tidak sekarang") { _, _ -> deny() }
+                    .setOnCancelListener { deny() }
+                    .show()
             }
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
@@ -197,11 +217,13 @@ class MainActivity : AppCompatActivity() {
 
     /** Tombol navigasi bawaan HP tetap tampil (seperti Shopee/Tokopedia); menu aplikasi berada di atasnya.
      *  Latar bar dibuat putih dengan tombol gelap agar menyatu dengan menu bawah aplikasi. */
+    @Suppress("DEPRECATION")
     private fun navBarStyle() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.show(WindowInsetsCompat.Type.navigationBars())
-        window.navigationBarColor = Color.WHITE
+        if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = Color.WHITE   // API 35+: latar dari root (putih)
         c.isAppearanceLightNavigationBars = true
+        c.isAppearanceLightStatusBars = true
     }
 
     /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */

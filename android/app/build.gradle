@@ -9,12 +9,12 @@ def ksFile = System.getenv("KEYSTORE_FILE")
 
 android {
     namespace 'id.pscorp.app'
-    compileSdk 34
+    compileSdk 36
 
     defaultConfig {
         applicationId "id.pscorp.app"
         minSdk 24
-        targetSdk 34
+        targetSdk 36
         versionCode((System.getenv("VERSION_CODE") ?: "1").toInteger())
         versionName(System.getenv("VERSION_NAME") ?: "1.0.0")
         // URL GitHub Pages untuk pembaruan UI otomatis (OTA). Kosong = OTA nonaktif.

@@ -1480,7 +1480,8 @@ var PageAccount = {
       (u.remote ? '' : '<span class="av-cam" aria-hidden="true">' + ic('camera', 'sm') + '</span>') + '</div>' +
       '<div><div class="b" style="font-size:19px">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
       '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '"><span id="appv">' + APP_VERSION + '</span> <span class="muted xs">(' + build + ')</span>' + (Native.available ? ' <button type="button" class="linkbtn" id="updc">Periksa pembaruan</button>' : '') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
-      '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd></dl>' +
+      '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd>' +
+      '<dt>Privasi</dt><dd><a class="linkbtn" href="privacy.html">Kebijakan privasi</a></dd></dl>' +
       '<label class="switch-row mt"><span>' + ic('moon', 'sm') + ' Mode gelap</span><input type="checkbox" id="dk"' + (document.documentElement.classList.contains('dark') ? ' checked' : '') + '><i class="sw"></i></label>' +
       '<div class="row mt"><button class="btn soft" id="tn" type="button">' + ic('bell', 'sm') + ' Tes notifikasi</button><button class="btn soft" id="rs" type="button">' + ic('refresh', 'sm') + ' Sinkron ulang</button>' +
       (u.role === 'dir_uk' || u.role === 'superadmin' ? '<a class="btn soft" href="#/builder">' + ic('layers', 'sm') + ' Builder layanan</a>' : '') +
