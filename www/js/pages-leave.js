@@ -44,12 +44,14 @@ var PageLeave = {
     v.innerHTML = '';
     // kepala + saldo
     var head = el('div', { class: 'head' }, el('h2', null, 'Cuti'), el('div', { class: 'grow' }));
-    if (d.saldo) head.append(el('span', { class: 'lv-saldo', title: 'Saldo cuti ' + d.year }, 'Sisa cuti ', el('b', null, String(d.saldo.left)), ' / ' + d.saldo.quota));
-    if (d.canExport) head.append(el('button', { class: 'iconbtn', type: 'button', title: 'Rekap Excel ' + d.year, html: ic('sheet', 'sm'), onclick: function (e) {
+    // sisa cuti (karyawan) di tempat yang sama dengan tombol Rekap (direktur): kepala kalender
+    var saldo = d.saldo ? el('span', { class: 'lv-saldo', title: 'Saldo cuti ' + d.year }, 'Sisa cuti ', el('b', null, String(d.saldo.left)), ' / ' + d.saldo.quota) : null;
+    // tombol Rekap Excel ada di kepala kalender, di kanan panah bulan berikutnya
+    var xls = d.canExport ? el('button', { class: 'iconbtn', type: 'button', title: 'Rekap Excel ' + d.year, html: ic('sheet', 'sm'), onclick: function (e) {
       var b = e.currentTarget; busy(b, true);
       API.call('leave.export', { year: d.year }).then(function (x) { return saveB64Parts([x.data], x.name, x.mime); })
         .catch(function (er) { toast(er.network ? 'Butuh sinyal untuk ekspor' : er.message, 'err'); }).finally(function () { busy(b, false); });
-    } }));
+    } }) : null;
     v.append(head);
 
     // antrean persetujuan
@@ -94,7 +96,8 @@ var PageLeave = {
     cal.append(el('div', { class: 'between mb' },
       el('button', { class: 'iconbtn', type: 'button', title: 'Bulan sebelumnya', html: ic('left', 'sm'), onclick: function () { go(-1); } }),
       el('div', { class: 'b', style: 'font-size:calc(15px*var(--fs))' }, LV_BULAN[m - 1] + ' ' + y),
-      el('button', { class: 'iconbtn', type: 'button', title: 'Bulan berikutnya', html: ic('right', 'sm'), onclick: function () { go(1); } })));
+      el('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
+        el('button', { class: 'iconbtn', type: 'button', title: 'Bulan berikutnya', html: ic('right', 'sm'), onclick: function () { go(1); } }), saldo, xls)));
     var grid = el('div', { class: 'lv-grid' });
     ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (h, i) { grid.append(el('div', { class: 'lv-h' + (i > 4 ? ' we' : '') }, h)); });
     var first = y * 10000 + m * 100 + 1, lead = (LV.d(first).getUTCDay() + 6) % 7;

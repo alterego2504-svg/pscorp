@@ -36,7 +36,9 @@ var PageInv = {
   paint: function (v, d) {
     var st = v._st;
     v.innerHTML = '';
-    var head = el('div', { class: 'head' }, el('h2', null, 'Inventaris'), el('div', { class: 'grow' }),
+    var head = el('div', { class: 'head' }, el('h2', null, 'Inventaris'), el('div', { class: 'grow' }));
+    // tombol Pindai & Rekap sebaris dengan tab (pola sama dengan Tracking)
+    var tools = el('span', { class: 'tk-tools' },
       el('a', { class: 'iconbtn', href: '#/scan', title: 'Pindai QR', html: ic('qr', 'sm') }),
       el('button', { class: 'iconbtn', type: 'button', title: 'Rekap Excel', html: ic('sheet', 'sm'), onclick: function (e) {
         var b = e.currentTarget; busy(b, true);
@@ -55,6 +57,7 @@ var PageInv = {
     var tabs = el('div', { class: 'tk-tabs pg-tabs', role: 'tablist', 'aria-label': 'Halaman inventaris' }, [['aset', 'Aset'], ['bhp', 'Habis pakai'], ['rekap', 'Rekap']].map(function (t) {
       return el('button', { type: 'button', role: 'tab', 'data-t': t[0], 'aria-selected': String(st.tab === t[0]), onclick: function () { st.tab = t[0]; mark(); pg.go(keys.indexOf(st.tab), true); } }, t[1]);
     }));
+    tabs.append(tools);
     head.append(tabs);
     var pager = el('div', { class: 'hp pg-pager' });
     keys.forEach(function (k) { var p = el('div', { class: 'hp-pane', role: 'tabpanel' }); p._st = st; pager.append(p); PageInv[k](p, d); });

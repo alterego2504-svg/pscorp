@@ -1084,6 +1084,7 @@ button.dt-ev{width:100%;border:0;background:none;font:inherit;color:var(--text);
 #views .view>.head:first-child .pg-tabs{margin-bottom:-14px;border-bottom:0}
 #views .view>.head:first-child .pg-search{margin:0}
 #views .view>.head:first-child .pg-search input{height:44px;border-radius:14px;background:var(--bg2)}
+.search input{border-radius:14px;height:44px}
 .pg-pager{margin:0 -16px}.pg-pager>.hp-pane{padding:0 16px 4px}
 @media(max-width:514px){.pg-pager{margin:0 -10px}.pg-pager>.hp-pane{padding:0 10px 4px}}
 @media(min-width:980px){
@@ -1527,7 +1528,7 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
   #views .view>.head:first-child{margin:-10px -8px 8px}
   .tk-pager,.mn-pager,.pg-pager{margin:0 -8px}
   .tk-pager>.hp-pane,.mn-pager>.hp-pane,.pg-pager>.hp-pane{padding:0 8px 4px}
-  .tk-panel{margin:0 -8px;padding:12px 8px 14px}
+  .tk-panel{margin:0 -8px;padding:12px 16px 14px}
   .db-track{margin:0 -8px;padding:2px 8px 6px;scroll-padding:0 8px}
   .kf-head>.tk-tabs,.td-head>.tk-tabs{margin:0 -8px;padding:0 8px}
 }
@@ -1538,4 +1539,32 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
   .topbar{padding-top:max(8px,env(safe-area-inset-top));padding-bottom:8px}
   .brand .logo{height:44px}
   .ulg{width:38px;height:38px}
+}
+
+/* ===== Panel atas seragam (HP): garis tab penuh, isi 16 dari tepi, kotak status sama tinggi ===== */
+.tk-tabs .tk-tools a.iconbtn{border:0;background:none}
+.lv-cal .lv-saldo{margin-right:0;white-space:nowrap;height:40px;display:inline-flex;align-items:center;gap:3px;box-sizing:border-box}
+@media(max-width:759px){
+  .mn-head>.tk-tabs,.mn-head .tk-title>.tk-tabs,.kf-head>.tk-tabs,.td-head>.tk-tabs{margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
+  #views .view>.head:first-child .pg-tabs{flex:0 0 calc(100% + 32px);margin:0 -16px -14px;padding:0 16px;border-bottom:1px solid var(--line2)}
+
+  .tk-tile,.kf-tile{min-height:47px;justify-content:center}
+}
+
+/* ===== Kolom pencarian seragam: kotak 44 bersudut melengkung, dasar abu-abu; efek fokus pada seluruh kolom ===== */
+.tk-search{background:var(--bg2);border-radius:14px;height:44px;padding:0 12px}
+.tk-filter{border-radius:14px;height:44px}
+.tk-search input,.tk-search input:focus,.tk-search input:focus-visible{background:transparent;border:0;box-shadow:none;outline:none}
+.tk-search:focus-within{border-color:var(--navy);box-shadow:0 0 0 3px rgba(30,58,110,.18)}
+#views .view>.head:first-child .pg-search input{height:44px;border-radius:14px;background:var(--bg2)}
+.search input{border-radius:14px;height:44px}
+html.dark .tk-search:focus-within{border-color:#8fb3ff}
+
+/* ===== Beranda (HP): banner unit kerja persegi panjang, 4 sebaris ===== */
+@media(max-width:759px){
+  .ubanners{gap:8px}
+  .ubanners .ub{flex:0 0 calc((100% - 24px)/4);width:auto;min-width:0}
+  .ubanners .ub-logo{width:100%;height:52px;border-radius:12px;padding:6px 8px}
+  .ubanners .ub-name{max-width:100%}
+  .ub-logo .code{font-size:calc(13px*var(--fs))}
 }
