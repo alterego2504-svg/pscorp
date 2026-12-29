@@ -16,6 +16,8 @@ html.dark{
 }
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{--fs:1}
+html,body{overflow-x:clip}
+*{overscroll-behavior-x:none}
 html,body{margin:0;background:var(--bg);color:var(--text);font:calc(13px*var(--fs))/1.45 "Plus Jakarta Sans","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--navy);text-decoration:none}
@@ -974,7 +976,7 @@ button.db-li{cursor:pointer}
 }
 
 /* halaman geser (scroll + tombol) */
-.hp{display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:contain}
+.hp{display:flex;align-items:flex-start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none;overscroll-behavior-x:none}
 .hp::-webkit-scrollbar{display:none}
 .hp>.hp-pane{flex:none;width:100%;box-sizing:border-box;scroll-snap-align:start;scroll-snap-stop:always}
 .tk-pager{margin:0 -16px}.tk-pager>.hp-pane{padding:0 16px 4px}
@@ -1520,4 +1522,11 @@ html.dark .ub-logo .code{filter:brightness(1.3)}html.dark .pbody .u{color:#ee959
   .tk-list,.list,.info-list{gap:6px}
   .ch-list,.kr-list{gap:8px}
   .svc-layout{gap:6px}
+  .tk-head,.dt-hero,.db-head,.mn-head,.kf-head{margin:-10px -8px 0}
+  #views .view>.head:first-child{margin:-10px -8px 8px}
+  .tk-pager,.mn-pager,.pg-pager{margin:0 -8px}
+  .tk-pager>.hp-pane,.mn-pager>.hp-pane,.pg-pager>.hp-pane{padding:0 8px 4px}
+  .tk-panel{margin:0 -8px;padding:12px 8px 14px}
+  .db-track{margin:0 -8px;padding:2px 8px 6px;scroll-padding:0 8px}
+  .kf-head>.tk-tabs,.td-head>.tk-tabs{margin:0 -8px;padding:0 8px}
 }
