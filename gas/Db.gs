@@ -145,6 +145,7 @@ const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Reque
   'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes'];
 
 function bust_(name) {
+  if (_lockOn) _lockTables[name] = 1;
   delete _mem[name];
   const c = CacheService.getScriptCache();
   if (CACHED_TABLES.indexOf(name) >= 0) c.remove('tbl_' + name);
@@ -203,6 +204,11 @@ function insert_(name, obj) {
 
 function insertMany_(name, list) {
   if (!list.length) return;
+  // di luar giliran, dua perintah bersamaan bisa menulis ke baris yang sama: minta giliran dulu; bila penuh, tambah per baris (aman)
+  if (!_lockOn) {
+    try { return withLock_(function () { return insertMany_(name, list); }); }
+    catch (e) { if (e.code !== 'BUSY') throw e; list.forEach(function (o) { insert_(name, o); }); return; }
+  }
   const sh = sheet_(name);
   const rows = list.map(function (o) { return rowValues_(name, o); });
   sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
@@ -251,10 +257,30 @@ function uid_(prefix) {
   return (prefix || '') + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 }
 
+/** Satu per satu: perintah yang menulis data menunggu gilirannya (maks. 25 detik). update-81: sesudah mendapat giliran data dibaca ulang
+ *  (bisa sudah diubah pengguna lain selama menunggu), dan semua tulisan dipastikan tersimpan sebelum giliran berikutnya. */
+let _lockOn = false;
+let _lockTables = {};
 function withLock_(fn) {
+  if (_lockOn) return fn();   // sudah memegang giliran
   const lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { throw err_('Server sedang sibuk, coba lagi sebentar', 'BUSY'); }
-  try { return fn(); } finally { lock.releaseLock(); }
+  _lockOn = true; _lockTables = {};
+  Object.keys(_mem).forEach(function (k) { delete _mem[k]; });
+  Object.keys(_unit).forEach(function (k) { delete _unit[k]; });
+  try {
+    const out = fn();
+    SpreadsheetApp.flush();
+    return out;
+  } catch (e) {
+    try { SpreadsheetApp.flush(); } catch (e2) { /* abaikan */ }
+    throw e;
+  } finally {
+    _lockOn = false;
+    // tandai berubah sekali lagi setelah benar-benar tersimpan, supaya cache/sinkron yang sempat membaca data lama ikut diperbarui
+    try { Object.keys(_lockTables).forEach(bust_); } catch (e) { /* abaikan */ }
+    lock.releaseLock();
+  }
 }
 
 function log_(userId, action, detail) {

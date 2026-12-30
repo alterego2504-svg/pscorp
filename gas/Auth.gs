@@ -155,10 +155,11 @@ function hLogout_(p, ctx) {
 }
 
 function hChangePassword_(p, ctx) {
-  const u = getUser_(ctx.user.id);
+  let u = getUser_(ctx.user.id);
   if (hashPw_(p.oldPassword || '', u.salt) !== u.passHash) throw err_('Password lama salah');
   if (String(p.newPassword || '').length < 6) throw err_('Password baru minimal 6 karakter');
   withLock_(function () {
+    u = getUser_(ctx.user.id);
     u.salt = newSalt_(); u.passHash = hashPw_(p.newPassword, u.salt); u.updatedAt = Date.now();
     update_('Users', u);
     activeSessions_().filter(function (s) { return s.userId === u.id && s.token !== ctx.token; }).forEach(revokeSession_);

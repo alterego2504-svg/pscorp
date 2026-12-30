@@ -109,8 +109,15 @@ function opDone_(opId) {
 }
 function once_(opId, fn) {
   if (!opId) return fn();
+  // update-81: perintah yang sama masih dikerjakan (sinyal putus lalu dikirim ulang) → aplikasi mencoba lagi sebentar dan menerima hasilnya
+  const c = CacheService.getScriptCache(), run = 'oprun_' + String(opId).slice(0, 80);
+  if (c.get(run)) throw err_('Perintah ini masih diproses server', 'BUSY');
   const prev = opDone_(opId);
   if (prev) return prev.res;
+  c.put(run, '1', 360);
+  try { return onceRun_(opId, fn); } finally { c.remove(run); }
+}
+function onceRun_(opId, fn) {
   const res = fn();
   const json = JSON.stringify(res === undefined ? null : res);
   const k = 'op_' + String(opId).slice(0, 80);
@@ -205,6 +212,10 @@ function hCheckout_(p, ctx) {
     });
     const maxBytes = Number(getSettings_().uploadMaxMB || 200) * 1048576;
     return withLock_(function () {
+      if (cycle) {
+        cycle = findBy_('Cycles', 'id', p.cycleId);   // bisa sudah diajukan orang lain selama menunggu giliran
+        if (!cycle || (cycle.status !== 'aktif' && cycle.status !== 'tidak_aktif')) throw err_('Siklus ini sudah diajukan');
+      }
       const now = Date.now();
       const cLoc = locClean_(p.client.loc);
       const client = upsertClient_(u.companyId, clientName, (cLoc && cLoc.text) || str_(p.client.address, 300), cLoc);
@@ -524,9 +535,11 @@ function expireCycles_(force) {
   if (!force && c.get('expire_checked')) return 0;
   c.put('expire_checked', '1', 600);
   const now = Date.now();
-  const late = readAll_('Cycles').filter(function (y) { return y.status === 'aktif' && now > dueMs_(y.dueDate) + 86400000; });
+  const find = function () { return readAll_('Cycles').filter(function (y) { return y.status === 'aktif' && now > dueMs_(y.dueDate) + 86400000; }); };
+  let late = find();
   if (!late.length) return 0;
   withLock_(function () {
+    late = find();
     late.forEach(function (y) {
       y.status = 'tidak_aktif'; update_('Cycles', y);
       try { uPatch_(y.ownerId, 'Siklus', y.id, { status: y.status }); } catch (e) { console.warn(e); }

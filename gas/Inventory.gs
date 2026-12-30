@@ -286,10 +286,12 @@ function hInvExport_(p, ctx) {
 function remindMaint_() {
   if (!moduleReady_()) return 0;
   const today = todayNum_();
-  const due = readAll_('AssetMaint').filter(function (m) { return m.status === 'plan' && Number(m.planDay) <= today && !m.notified; });
+  const find = function () { return readAll_('AssetMaint').filter(function (m) { return m.status === 'plan' && Number(m.planDay) <= today && !m.notified; }); };
+  let due = find();
   if (!due.length) return 0;
-  const assets = {}; readAll_('Assets').forEach(function (a) { assets[a.id] = a; });
   withLock_(function () {
+    due = find();
+    const assets = {}; readAll_('Assets').forEach(function (a) { assets[a.id] = a; });
     due.forEach(function (m) {
       const a = assets[m.assetId];
       if (a && !del_(a)) notifyUsers_(invManagers_(a.companyId), 'Jadwal perawatan: ' + a.name, m.kind + ' · ' + dayLabel_(m.planDay) + ' · ' + a.code, 'asset/' + a.id);

@@ -10,9 +10,32 @@ document.addEventListener('scroll', function (e) {
 /* Tinggi layar awal (--vh0): tidak ikut mengecil saat keyboard HP muncul,
    sehingga halaman login tidak bergeser/tertimpa. Diperbarui hanya saat lebar berubah (putar layar). */
 (function () {
-  var w = 0;
-  function set() { if (window.innerWidth === w) return; w = window.innerWidth; document.documentElement.style.setProperty('--vh0', (window.innerHeight / 100) + 'px'); }
+  var w = 0, h = 0;
+  function set() { if (window.innerWidth === w && window.innerHeight <= h) return; w = window.innerWidth; h = window.innerHeight; document.documentElement.style.setProperty('--vh0', (window.innerHeight / 100) + 'px'); }
   set(); window.addEventListener('resize', set);
+
+  /* Keyboard HP: kotak yang sedang diisi selalu dinaikkan ke atas keyboard (dan ke atas menu bawah). Di halaman masuk, tombol Masuk ikut terlihat bila muat. */
+  var SKIP = /^(checkbox|radio|button|submit|file|range|color|hidden)$/;
+  function reveal() {
+    var a = document.activeElement, vv = window.visualViewport, H = vv ? vv.offsetTop + vv.height : innerHeight;
+    if (!a || !(a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && !SKIP.test(a.type)))) return;
+    if (H > h - 120) return;                                                   // keyboard tidak tampil
+    var css = getComputedStyle(document.documentElement), nav = document.getElementById('bottomnav');
+    var top = (parseFloat(css.getPropertyValue('--sat')) || 0) + 10, lim = H - (Edge.bottom ? parseFloat(css.getPropertyValue('--sab')) || 0 : 0);   // APK v2.4+: strip bawah ada di balik keyboard
+    if (nav && nav.offsetHeight && !a.closest('.mback,.msheet-back,.pk-back,.pk-box')) lim = Math.min(lim, nav.getBoundingClientRect().top);
+    var r = a.getBoundingClientRect(), lb = a.closest('#lf') && document.getElementById('lb'), over = r.bottom + 12 - lim;
+    if (lb) over = Math.max(over, lb.getBoundingClientRect().bottom + 12 - lim);
+    over = Math.min(over, r.top - top - (lb ? 24 : 0));                        // kotaknya sendiri tidak sampai tergulir ke atas layar
+    if (over <= 1) return;
+    for (var p = a.parentElement; p && p !== document.body; p = p.parentElement) {
+      if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) { p.scrollTop += over; return; }
+    }
+    window.scrollBy(0, over);
+  }
+  var t1, t2;
+  function later() { clearTimeout(t1); clearTimeout(t2); t1 = setTimeout(reveal, 60); t2 = setTimeout(reveal, 350); }
+  document.addEventListener('focusin', later);
+  (window.visualViewport || window).addEventListener('resize', later);
 })();
 
 /* ================= Tombol kembali bawaan HP (dipanggil dari native Android) =================

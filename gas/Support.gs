@@ -354,11 +354,12 @@ function soPoolRemind_() {
   if (!props.getProperty('SO_POOL')) return 0;
   const all = readAll_('SupportOrders');
   if (!all.some(soInPool_)) { props.deleteProperty('SO_POOL'); return 0; }
-  const now = Date.now(), today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd'), due = all.filter(function (o) {
-    return !o.poolRemind && Number(o.acceptedAt) && soPoolStale_(o, now, today);
-  });
+  const now = Date.now(), today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
+  const find = function () { return readAll_('SupportOrders').filter(function (o) { return !o.poolRemind && Number(o.acceptedAt) && soPoolStale_(o, now, today); }); };
+  let due = find();
   if (!due.length) return 0;
   withLock_(function () {
+    due = find();   // pesanan yang baru saja diambil tidak ikut
     due.forEach(function (o) { o.poolRemind = now; update_('SupportOrders', o); });
   });
   due.forEach(function (o) {
