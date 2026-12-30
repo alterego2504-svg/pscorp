@@ -44,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     lateinit var bridge: Bridge
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var loader: WebViewAssetLoader
+    private lateinit var statusBg: android.widget.ImageView
     @Volatile private var webShown = false
     /* pembaruan tampilan tanpa keluar aplikasi */
     @Volatile private var uiPending = false
@@ -81,7 +82,11 @@ class MainActivity : AppCompatActivity() {
         web = WebView(this)
         web.setBackgroundColor(Color.WHITE)
         web.overScrollMode = View.OVER_SCROLL_NEVER   // tarik-untuk-menyegarkan ditangani UI
+        web.isVerticalScrollBarEnabled = false; web.isHorizontalScrollBarEnabled = false   // tanpa garis penunjuk gulir (rencana v2.1)
         val root = FrameLayout(this)
+        // latar area jam/baterai: putih, atau sambungan gambar tema header Beranda (diatur web lewat "ui.statusbar")
+        statusBg = android.widget.ImageView(this).apply { setBackgroundColor(Color.WHITE); scaleType = android.widget.ImageView.ScaleType.FIT_XY }
+        root.addView(statusBg, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.TOP))
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         // Android 15+ (target API 35/36) selalu edge-to-edge: konten diberi jarak sebesar status bar,
@@ -91,7 +96,10 @@ class MainActivity : AppCompatActivity() {
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            v.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
+            (statusBg.layoutParams as FrameLayout.LayoutParams).height = bars.top
+            (web.layoutParams as FrameLayout.LayoutParams).topMargin = bars.top
+            statusBg.requestLayout(); web.requestLayout()
             WindowInsetsCompat.CONSUMED
         }
         lock = AppLock(this, root, legacyLock)
@@ -224,6 +232,15 @@ class MainActivity : AppCompatActivity() {
         if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = Color.WHITE   // API 35+: latar dari root (putih)
         c.isAppearanceLightNavigationBars = true
         c.isAppearanceLightStatusBars = true
+    }
+
+    /** Area jam/baterai: warna polos atau potongan gambar tema; darkIcons = ikon gelap (untuk latar terang).
+     *  Mengembalikan tinggi area itu dalam satuan dp (= px CSS). */
+    fun setStatusBar(color: Int, darkIcons: Boolean, image: android.graphics.Bitmap?): Double {
+        statusBg.setBackgroundColor(color)
+        statusBg.setImageBitmap(image)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = darkIcons
+        return statusBg.layoutParams.height.coerceAtLeast(0) / resources.displayMetrics.density.toDouble()
     }
 
     /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */

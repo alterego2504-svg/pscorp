@@ -1602,7 +1602,9 @@ html.dark .tk-search:focus-within{border-color:#8fb3ff}
 @media(max-width:979px){
   body.nohdr .topbar{display:none}
   body.nohdr{--top:0px}
-  .topbar.themed{background-color:#5a2421;background-image:var(--thimg);background-size:cover;background-position:center;border-bottom:0}
+  /* lapisan tipis di atas gambar agar sapaan & ikon selalu terbaca (nilai sama dengan Theme.strip di main.js) */
+  .topbar.themed{--scrim:linear-gradient(90deg,rgba(0,0,0,.58) 0,rgba(0,0,0,.36) 65%);background-color:#5a2421;background-image:var(--scrim),var(--thimg);background-size:100% 100%,var(--thsize,cover);background-position:0 0,var(--thpos,center);background-repeat:no-repeat;border-bottom:0}
+  .topbar.themed.tdark{--scrim:linear-gradient(90deg,rgba(255,255,255,.72) 0,rgba(255,255,255,.5) 65%);background-color:#fff}
   .topbar.themed:not(.tdark) .hello small,.topbar.themed:not(.tdark) .hello b{color:#fff}
   .topbar.themed:not(.tdark) .brand img{filter:brightness(0) invert(1)}
   .topbar.themed:not(.tdark) .ibtn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4)}

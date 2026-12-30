@@ -34,10 +34,19 @@ class Bridge(private val act: MainActivity) {
         val args = m.optJSONObject("args") ?: JSONObject()
         when (m.optString("cmd")) {
             "info" -> reply(id, JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME)
-                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile").put("boni.schedule")))
+                .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile").put("boni.schedule").put("statusbar")))
             "token.get" -> reply(id, JSONObject().put("token", Prefs.token(act) ?: JSONObject.NULL))
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }
             "token.clear" -> { Prefs.setToken(act, null); reply(id, true) }
+            "ui.statusbar" -> {
+                val c = try { android.graphics.Color.parseColor(args.optString("color", "#ffffff")) } catch (e: Exception) { android.graphics.Color.WHITE }
+                val bmp = try {
+                    val b64 = args.optString("image").substringAfter("base64,", "")
+                    if (b64.isEmpty()) null else android.util.Base64.decode(b64, android.util.Base64.DEFAULT).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
+                } catch (e: Exception) { null }
+                val dark = args.optBoolean("darkIcons", true)
+                act.runOnUiThread { reply(id, JSONObject().put("inset", act.setStatusBar(c, dark, bmp))) }
+            }
             "pickFiles" -> act.runOnUiThread {
                 pickId = id
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")
