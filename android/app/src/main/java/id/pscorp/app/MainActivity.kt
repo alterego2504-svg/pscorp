@@ -45,6 +45,11 @@ class MainActivity : AppCompatActivity() {
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var loader: WebViewAssetLoader
     @Volatile private var insetTop = 0      // tinggi area jam/baterai (px layar)
+    @Volatile private var insetBottom = 0   // tinggi area tombol navigasi HP (px layar)
+    private var insetIme = 0                // tinggi keyboard, termasuk area tombol navigasi
+    private var insetLeft = 0
+    private var insetRight = 0
+    @Volatile private var edgeBottom = false   // web menggambar sampai ke belakang tombol navigasi HP
     @Volatile private var edge = false      // web menggambar sampai ke belakang jam/baterai
     private var statusDark = true
     private var navColor = Color.WHITE      // latar tombol navigasi HP (gelap di mode gelap)
@@ -95,14 +100,14 @@ class MainActivity : AppCompatActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         root.setBackgroundColor(Color.WHITE)
         rootView = root
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+        ViewCompat.setOnApplyWindowInsetsListener(root) { _, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
-            v.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
-            if (insetTop != bars.top) {
-                insetTop = bars.top
-                if (::bridge.isInitialized) bridge.emit("inset", "\"top\":" + insetTopDp())
-            }
+            insetLeft = bars.left; insetRight = bars.right; insetIme = ime.bottom
+            val changed = insetTop != bars.top || insetBottom != bars.bottom
+            insetTop = bars.top; insetBottom = bars.bottom
+            placeRoot()
+            if (changed && ::bridge.isInitialized) bridge.emit("inset", "\"top\":" + insetTopDp() + ",\"bottom\":" + insetBottomDp())
             placeWeb()
             WindowInsetsCompat.CONSUMED
         }
@@ -233,10 +238,13 @@ class MainActivity : AppCompatActivity() {
     fun navBarStyle() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.show(WindowInsetsCompat.Type.navigationBars())
-        if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = navColor   // API 35+: latar dari root (putih)
+        // edgeBottom: latar tombol navigasi digambar halaman web, jadi bilah bawaan HP dibuat bening. Android 7 tidak punya tombol gelap, jadi diberi bayangan tipis.
+        if (Build.VERSION.SDK_INT < 35) window.navigationBarColor = if (!edgeBottom) navColor else if (Build.VERSION.SDK_INT < 26) 0x66000000 else Color.TRANSPARENT
+        if (Build.VERSION.SDK_INT >= 29) window.isNavigationBarContrastEnforced = !edgeBottom
         if (::rootView.isInitialized) rootView.setBackgroundColor(navColor)
-        c.isAppearanceLightNavigationBars = androidx.core.graphics.ColorUtils.calculateLuminance(navColor) > 0.5
-        c.isAppearanceLightStatusBars = statusDark || (::lock.isInitialized && lock.showing())   // layar kunci berlatar putih
+        val locked = ::lock.isInitialized && lock.showing()   // layar kunci berlatar putih
+        c.isAppearanceLightNavigationBars = (edgeBottom && locked) || androidx.core.graphics.ColorUtils.calculateLuminance(navColor) > 0.5
+        c.isAppearanceLightStatusBars = statusDark || locked
     }
 
     /** Warna ikon jam/baterai mengikuti isi di belakangnya: true = gelap (latar terang), false = terang (latar gelap). */
@@ -248,6 +256,14 @@ class MainActivity : AppCompatActivity() {
     /** Dipanggil web saat dimuat: halaman digambar sampai ke belakang jam/baterai dan mengatur jaraknya sendiri. */
     fun useEdge() { edge = true; runOnUiThread { placeWeb() } }
     fun insetTopDp(): Double = insetTop / resources.displayMetrics.density.toDouble()
+    /** Sama untuk tombol navigasi HP (APK v2.4+). */
+    fun useEdgeBottom() { edgeBottom = true; runOnUiThread { placeRoot(); navBarStyle() } }
+    fun insetBottomDp(): Double = insetBottom / resources.displayMetrics.density.toDouble()
+    /** edgeBottom: area tombol navigasi ikut digambar web. Saat keyboard tampil, area itu tersembunyi di balik keyboard sehingga isi halaman tetap tepat di atasnya. */
+    private fun placeRoot() {
+        val bottom = if (edgeBottom) maxOf(0, insetIme - insetBottom) else maxOf(insetBottom, insetIme)
+        rootView.setPadding(insetLeft, 0, insetRight, bottom)
+    }
     private fun placeWeb() {
         val lp = web.layoutParams as FrameLayout.LayoutParams
         val m = if (edge) 0 else insetTop

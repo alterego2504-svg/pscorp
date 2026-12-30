@@ -31,6 +31,10 @@ class Bridge(private val act: MainActivity) {
     @JavascriptInterface
     fun edge(): Double { act.useEdge(); return act.insetTopDp() }
 
+    /** Web juga menggambar sampai ke belakang tombol navigasi HP; mengembalikan tinggi area itu (dp = px CSS). */
+    @JavascriptInterface
+    fun edgeBottom(): Double { act.useEdgeBottom(); return act.insetBottomDp() }
+
     @JavascriptInterface
     fun postMessage(json: String) {
         val m = try { JSONObject(json) } catch (e: Exception) { return }

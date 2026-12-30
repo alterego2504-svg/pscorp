@@ -85,25 +85,26 @@ var Theme = {
     Theme.icons();
   },
   _icons: null, _nav: '#ffffff',
-  /** APK v2.3+: latar tombol navigasi HP mengikuti menu bawah (mode gelap & warna momen); null = putih (layar pembuka/masuk). */
+  /** Warna di belakang tombol navigasi HP (menu bawah; null = putih, layar pembuka/masuk). APK v2.3: mewarnai latarnya; v2.4+: hanya menentukan tombol gelap/terang, latarnya digambar halaman. */
   nav: function (dark) {
     var c = '#ffffff';
-    if (dark !== null) { var m = getComputedStyle($('#bottomnav')).backgroundColor.match(/\d+/g) || [32, 45, 66]; c = '#' + m.slice(0, 3).map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join(''); }
+    if (dark !== null) { var m = getComputedStyle(Edge.bottom && (document.body.classList.contains('auth') || innerWidth >= 980) ? document.body : $('#bottomnav')).backgroundColor.match(/\d+/g) || [32, 45, 66]; c = '#' + m.slice(0, 3).map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join(''); }
     if (c === Theme._nav) return; Theme._nav = c;
-    Native.call('ui.navbar', { color: c }).catch(function () { /* APK lama */ });
+    var go = function () { Native.call('ui.navbar', { color: c }).catch(function () { /* APK lama */ }); };
+    if (Edge.bottom) Edge.painted(go); else go();
   },
   /** APK v2.2+: ikon jam/baterai terang atau gelap mengikuti isi yang sedang tampil di belakangnya. */
   icons: function () {
     if (!Edge.on) return;
     var B = $('#bumper'), bar = $('#topbar'), light;
-    Theme.nav((B && !/\b(out|gone)\b/.test(B.className)) || document.body.classList.contains('auth') ? null : true);
+    Theme.nav((B && !/\b(out|gone)\b/.test(B.className)) || (!Edge.bottom && document.body.classList.contains('auth')) ? null : true);
     if (B && !/\b(out|gone)\b/.test(B.className)) light = false;                 // layar pembuka putih
     else if (document.body.classList.contains('auth')) light = !!$('.lgp');       // halaman masuk: latar hitam
     else if (!bar.hidden && !document.body.classList.contains('nohdr') && bar.classList.contains('themed') && innerWidth < 980) light = !bar.classList.contains('tdark');
     else light = document.documentElement.classList.contains('dark');
     if (light === Theme._icons) return;
     Theme._icons = light;
-    Native.call('ui.statusbar', { darkIcons: !light }).catch(function () {});
+    Edge.painted(function () { Native.call('ui.statusbar', { darkIcons: !light }).catch(function () {}); });
   }
 };
 if (Edge.on && window.MutationObserver) (function () {

@@ -202,9 +202,14 @@ var Native = (function () {
 /* APK v2.2+: halaman digambar sampai ke belakang jam/baterai; --sat = tinggi area itu. APK lama & browser: --sat 0. */
 var Edge = {
   on: !!(window.PSAndroid && window.PSAndroid.edge),
+  bottom: !!(window.PSAndroid && window.PSAndroid.edgeBottom),   // APK v2.4+: sampai ke belakang tombol navigasi HP
+  setBottom: function (v) { document.documentElement.style.setProperty('--sab', (Number(v) || 0) + 'px'); },
+  /** Jalankan setelah tampilan baru benar-benar tergambar, supaya ikon bawaan HP berganti bersamaan dengan halaman. */
+  painted: function (fn) { requestAnimationFrame(function () { requestAnimationFrame(fn); }); },
   set: function (v) { document.documentElement.style.setProperty('--sat', (Number(v) || 0) + 'px'); }
 };
-if (Edge.on) { document.documentElement.classList.add('edge'); Edge.set(window.PSAndroid.edge()); Bus.on('native', function (m) { if (m.event === 'inset') Edge.set(m.top); }); }
+if (Edge.on) { document.documentElement.classList.add('edge'); Edge.set(window.PSAndroid.edge()); Bus.on('native', function (m) { if (m.event === 'inset') { Edge.set(m.top); if (Edge.bottom && m.bottom != null) Edge.setBottom(m.bottom); } }); }
+if (Edge.bottom) { document.documentElement.classList.add('edgeb'); Edge.setBottom(window.PSAndroid.edgeBottom()); }
 
 /* ================= Sesi & meta perangkat ================= */
 var S = { token: LS.get('token', null), device: LS.get('device', null), platform: Native.kind || 'web', fcm: '' };
