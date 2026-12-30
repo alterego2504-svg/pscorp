@@ -5,7 +5,7 @@
  * (Marketing pengirim + Admin UU + Direktur UU; juga tampil di detail pengajuan).
  * Penerima hanya melihat & mengunduh. Posting tersimpan selamanya sebagai histori.
  */
-const INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'];
+const INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu', 'dir_pst', 'fin_pst'];
 /** Unit Usaha hanya boleh mengirim ke internal: unit sendiri + induk / anak perusahaannya, tanpa "terkait pengajuan". */
 const INFO_INTERNAL = ['admin_uu', 'dir_uu'];
 function infoGroup_(u) {
@@ -17,8 +17,18 @@ function infoGroup_(u) {
 }
 const INFO_TARGETS = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal', request: 'Pengajuan' };
 
+/** Unit yang bisa dipilih sebagai sasaran: Unit Pusat → semua jenis unit; lainnya → Unit Usaha. */
+function infoUnits_(u, comps) {
+  const pst = R_PST.indexOf(u.role) >= 0, order = ['usaha', 'kerja', 'support', 'pusat'];
+  const name = {}; comps.forEach(function (c) { name[c.id] = c.name; });
+  return comps.filter(function (c) { return c.status !== 'disabled' && (pst ? order.indexOf(c.type) >= 0 : c.type === 'usaha'); })
+    .sort(function (a, b) { return pst ? order.indexOf(a.type) - order.indexOf(b.type) : 0; })
+    .map(function (c) { return { id: c.id, name: c.name, parent: c.parentId ? name[c.parentId] || '' : '' }; });
+}
+
 function infoFolderId_(u) {
-  if (u.companyId) { const c = unitInfo_(u.companyId); if (c && c.driveFolderId) return c.driveFolderId; }
+  // Unit Kerja / Support memakai folder unitnya; Unit Usaha & Unit Pusat memakai folder Informasi umum (folder keuangan Pusat tidak dipakai)
+  if (u.companyId) { const c = company_(u.companyId); if (c && (c.type === 'kerja' || c.type === 'support') && c.driveFolderId) return c.driveFolderId; }
   const props = PropertiesService.getScriptProperties();
   let id = props.getProperty('INFO_FOLDER_ID');
   if (!id) {
@@ -33,7 +43,7 @@ function infoFolderId_(u) {
 function isInfoStaff_(u, i) {
   if (u.role === 'superadmin') return true;
   if (i.createdBy === u.id) return true;
-  return !!i.ownerId && i.ownerId === u.companyId && ['admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'].indexOf(u.role) >= 0;
+  return !!i.ownerId && i.ownerId === u.companyId && ['admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu', 'dir_pst', 'fin_pst'].indexOf(u.role) >= 0;
 }
 
 function canSeeInfo_(u, i) {
@@ -112,7 +122,7 @@ function hInfoTargets_(p, ctx) {
     };
   }
   return {
-    companies: comps.filter(function (c) { return c.type === 'usaha' && c.status !== 'disabled'; }).map(function (c) { return { id: c.id, name: c.name, parent: c.parentId ? cname(c.parentId) : '' }; }),
+    companies: infoUnits_(u, comps),
     users: readAll_('Users').filter(function (x) { return x.status === 'active' && x.id !== u.id && x.role !== 'superadmin'; })
       .map(function (x) { return { id: x.id, name: x.name, role: (ROLE_INFO[x.role] || {}).label || x.role, company: cname(x.companyId) }; }),
     requests: readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r); }).sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }).slice(0, 1000)

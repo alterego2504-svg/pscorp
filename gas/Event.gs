@@ -1,6 +1,6 @@
 /**
  * Event.gs — Informasi Kegiatan: jadwal acara + kehadiran lewat scan QR.
- * Pembuat: Admin Unit Usaha & Admin Unit Kerja. Sasaran: semua akun · Unit Usaha · personal.
+ * Pembuat: Admin Finance Unit Usaha & Admin Unit Kerja. Sasaran: semua akun · Unit Usaha · personal.
  * Kalender hanya terlihat oleh yang diundang (+ pembuat & Superadmin).
  * QR: token rahasia, hanya pembuat yang bisa melihat/mencetak; berlaku untuk semua hari kegiatan
  * sampai dibuat ulang. Mengubah tanggal/jam → token baru otomatis (tanpa riwayat/catatan).
@@ -9,7 +9,7 @@
  * Rekap & unduh Excel: pembuat + Superadmin.
  * Tanggal disimpan sebagai angka yyyymmdd, jam sebagai angka HHmm (aman dari konversi otomatis Sheets).
  */
-const EVENT_CREATORS = ['admin_uu', 'admin_uk'];
+const EVENT_CREATORS = ['admin_uu', 'admin_uk', 'dir_pst', 'fin_pst'];
 const EVENT_TARGETS = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal' };
 
 function evOn_(e) { return !(e.deleted && String(e.deleted) !== 'false'); }
@@ -86,7 +86,7 @@ function hEventTargets_(p, ctx) {
   const comps = readAll_('Companies');
   const cname = function (id) { const c = comps.find(function (x) { return x.id === id; }); return c ? c.name : ''; };
   return {
-    companies: comps.filter(function (c) { return c.type === 'usaha' && c.status !== 'disabled'; }).map(function (c) { return { id: c.id, name: c.name, parent: c.parentId ? cname(c.parentId) : '' }; }),
+    companies: infoUnits_(u, comps),
     users: readAll_('Users').filter(function (x) { return x.status === 'active' && x.id !== u.id && x.role !== 'superadmin'; })
       .map(function (x) { return { id: x.id, name: x.name, role: (ROLE_INFO[x.role] || {}).label || x.role, company: cname(x.companyId) }; })
   };
@@ -115,7 +115,7 @@ function evWhen_(e) {
 /** Buat / ubah kegiatan (hanya pembuat). Ubah tanggal/jam → QR baru, tanpa riwayat. */
 function hEventSave_(p, ctx) {
   const u = ctx.user;
-  if (EVENT_CREATORS.indexOf(u.role) < 0) throw err_('Hanya Admin Unit Usaha dan Admin Unit Kerja yang bisa membuat kegiatan', 'FORBIDDEN');
+  if (EVENT_CREATORS.indexOf(u.role) < 0) throw err_('Hanya Admin Finance Unit Usaha, Admin Unit Kerja, dan Unit Pusat yang bisa membuat kegiatan', 'FORBIDDEN');
   return once_(p.opId, function () {
     const v = evClean_(p);
     let e, isNew = !p.id, reschedule = false, newPeople = [];

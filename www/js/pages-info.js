@@ -1,7 +1,8 @@
 /* PSCorp — menu Informasi: posting dokumen dari Unit Kerja / Unit Support / Superadmin.
  * Penerima hanya melihat & mengunduh. Data tersimpan di perangkat (bisa dibuka offline). */
 'use strict';
-var INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu'];
+var INFO_POSTERS = ['superadmin', 'admin_uk', 'dir_uk', 'admin_us', 'admin_uu', 'dir_uu', 'dir_pst', 'fin_pst'];
+var isPst = function () { return role() === 'dir_pst' || role() === 'fin_pst'; };   // akun Unit Pusat
 var INFO_INTERNAL = ['admin_uu', 'dir_uu'];
 var INFO_TARGET_LABEL = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal', request: 'Pengajuan' };
 var INFO_TARGET_IC = { all: 'users', company: 'building', users: 'user', request: 'clipboard' };
@@ -44,7 +45,7 @@ var PageInfo = {
     var st = v._st = v._st || { tab: 'all', q: '' };
     var can = INFO_POSTERS.indexOf(role()) >= 0;
     var list = (DB.infos || []).slice().sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); });
-    var tabs = role() === 'team_us' ? [['all', 'Semua'], ['general', 'Pengumuman']] : [['all', 'Semua'], ['request', 'Dokumen pengajuan'], ['general', 'Pengumuman']];
+    var tabs = role() === 'team_us' || isPst() ? [['all', 'Semua'], ['general', 'Pengumuman']] : [['all', 'Semua'], ['request', 'Dokumen pengajuan'], ['general', 'Pengumuman']];
     var q = st.q.toLowerCase();
     var shown = list.filter(function (i) {
       if (st.tab === 'request' && i.target !== 'request') return false;
@@ -105,7 +106,7 @@ var PageInfoNew = {
     var tIn = el('input', { maxlength: 150, placeholder: 'mis. Sertifikat ISO 9001 terbit / SOP Pemberkasan 2027', oninput: function (e) { f.title = e.target.value; } });
     var bIn = el('textarea', { rows: 4, maxlength: 3000, placeholder: 'Keterangan singkat (opsional)', oninput: function (e) { f.body = e.target.value; } });
     var tgSel = el('select', { onchange: function (e) { f.target = e.target.value; f.ids = []; drawTarget(); } },
-      (internal ? [['company', 'Unit sendiri / induk / anak perusahaan (semua akunnya)'], ['users', 'Personal (akun tertentu)']] : [['all', 'Semua akun (pemberitahuan umum)'], ['company', 'Unit Usaha tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)'], ['request', 'Terkait pengajuan tertentu']]).map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
+      (internal ? [['company', 'Unit sendiri / induk / anak perusahaan (semua akunnya)'], ['users', 'Personal (akun tertentu)']] : [['all', 'Semua akun (pemberitahuan umum)'], ['company', (isPst() ? 'Unit' : 'Unit Usaha') + ' tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)']].concat(isPst() ? [] : [['request', 'Terkait pengajuan tertentu']])).map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
     var tgBox = el('div');
     var hint = el('div', { class: 'help' });
     var fileList = el('div', { class: 'list' });
@@ -131,14 +132,14 @@ var PageInfoNew = {
     function drawTarget() {
       tgBox.innerHTML = '';
       hint.textContent = internal ? { company: 'Hanya internal: semua akun di unit yang dipilih (unit sendiri, induk, atau anak perusahaan).', users: 'Hanya internal: akun tertentu di unit sendiri, induk, atau anak perusahaan.' }[f.target] : { all: 'Semua akun aktif menerima notifikasi dan bisa mengunduh.', company: 'Semua akun di Unit Usaha yang dipilih (Marketing, Admin, Direktur).',
-        users: 'Hanya akun yang dipilih.', request: 'Marketing pengaju, Admin Unit Usaha, dan Direktur Unit Usaha pengajuan tersebut. Juga tampil di detail pengajuan (Tracking).' }[f.target];
+        users: 'Hanya akun yang dipilih.', request: 'Marketing pengaju, Admin Finance Unit Usaha, dan Direktur Unit Usaha pengajuan tersebut. Juga tampil di detail pengajuan (Tracking).' }[f.target];
       if (f.target === 'all') return;
       if (!T) { tgBox.append(el('p', { class: 'sm muted' }, 'Memuat daftar…')); return; }
       var kind = f.target === 'company' ? 'companies' : f.target === 'users' ? 'users' : 'requests';
       var btn = el('button', { type: 'button', class: 'psel' + (f.ids.length ? '' : ' ph') }, f.ids.length ? (f.target === 'request' ? label(kind, f.ids[0]) : f.ids.length + ' dipilih') : '— Pilih —');
       btn.onclick = function () {
         var items = (T[kind] || []).map(function (x) { return { value: x.id, label: label(kind, x.id) }; });
-        var o = { anchor: btn, title: f.target === 'company' ? (internal ? 'Pilih unit' : 'Pilih Unit Usaha') : f.target === 'users' ? 'Pilih akun' : 'Pilih pengajuan', items: items, selected: f.ids.slice(),
+        var o = { anchor: btn, title: f.target === 'company' ? (internal || isPst() ? 'Pilih unit' : 'Pilih Unit Usaha') : f.target === 'users' ? 'Pilih akun' : 'Pilih pengajuan', items: items, selected: f.ids.slice(),
           done: function (vs) { f.ids = vs.filter(String); drawTarget(); } };
         if (f.target === 'request') Pick.single(o); else Pick.multi(o);
       };

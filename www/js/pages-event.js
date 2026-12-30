@@ -1,7 +1,7 @@
 /* PSCorp — Informasi Kegiatan: kalender kegiatan, QR kehadiran (khusus pembuat), scan, rekap & unduh Excel.
- * Pembuat: Admin Unit Usaha & Admin Unit Kerja. Kalender hanya menampilkan kegiatan untuk yang diundang. */
+ * Pembuat: Admin Finance Unit Usaha & Admin Unit Kerja. Kalender hanya menampilkan kegiatan untuk yang diundang. */
 'use strict';
-var EVENT_CREATORS = ['admin_uu', 'admin_uk'];
+var EVENT_CREATORS = ['admin_uu', 'admin_uk', 'dir_pst', 'fin_pst'];
 var EV_TARGET = { all: 'Semua akun', company: 'Unit Usaha', users: 'Personal' };
 
 var EV = {
@@ -131,7 +131,7 @@ function evRow(e, today) {
 var PageEventForm = {
   live: false,
   render: function (v, params) {
-    if (EVENT_CREATORS.indexOf(role()) < 0) { v.innerHTML = emptyHtml('lock', 'Hanya Admin Unit Usaha dan Admin Unit Kerja yang bisa membuat kegiatan.'); return; }
+    if (EVENT_CREATORS.indexOf(role()) < 0) { v.innerHTML = emptyHtml('lock', 'Hanya Admin Finance Unit Usaha, Admin Unit Kerja, dan Unit Pusat yang bisa membuat kegiatan.'); return; }
     var editId = params && params[0], old = editId ? EV.find(editId) : null;
     if (editId && !(old && old.mine)) { v.innerHTML = emptyHtml('alert', 'Kegiatan tidak ditemukan. Buka lagi dari kalender.'); return; }
     var t0 = LV.todayLocal();
@@ -147,7 +147,7 @@ var PageEventForm = {
     var stI = el('input', { type: 'time', value: EV.hm(f.startTime), onchange: function (e) { f.startTime = EV.fromHm(e.target.value); } });
     var etI = el('input', { type: 'time', value: EV.hm(f.endTime), onchange: function (e) { f.endTime = EV.fromHm(e.target.value); } });
     var tgSel = el('select', { onchange: function (e) { f.target = e.target.value; f.ids = []; drawTarget(); } },
-      [['all', 'Semua akun'], ['company', 'Unit Usaha tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)']].map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
+      [['all', 'Semua akun'], ['company', (isPst() ? 'Unit' : 'Unit Usaha') + ' tertentu (semua akunnya)'], ['users', 'Personal (akun tertentu)']].map(function (o) { return el('option', { value: o[0], selected: o[0] === f.target }, o[1]); }));
     var tgBox = el('div'), hint = el('div', { class: 'help' });
     var lbl = function (t, req) { return el('label', { class: 'lbl' }, t, req ? el('span', { class: 'req' }, ' *') : null); };
     card.append(
@@ -174,7 +174,7 @@ var PageEventForm = {
       var kind = f.target === 'company' ? 'companies' : 'users';
       var btn = el('button', { type: 'button', class: 'psel' + (f.ids.length ? '' : ' ph') }, f.ids.length ? f.ids.length + ' dipilih' : '— Pilih —');
       btn.onclick = function () {
-        Pick.multi({ anchor: btn, title: f.target === 'company' ? 'Pilih Unit Usaha' : 'Pilih akun', selected: f.ids.slice(),
+        Pick.multi({ anchor: btn, title: f.target === 'company' ? (isPst() ? 'Pilih unit' : 'Pilih Unit Usaha') : 'Pilih akun', selected: f.ids.slice(),
           items: (T[kind] || []).map(function (x) { return { value: x.id, label: label(kind, x.id) }; }), done: function (vs) { f.ids = vs.filter(String); drawTarget(); } });
       };
       tgBox.append(el('div', { class: 'mt' }, btn));

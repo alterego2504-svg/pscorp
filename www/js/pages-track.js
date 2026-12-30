@@ -1012,7 +1012,7 @@ var PageDash = {
     var now = new Date();
     var st = v._st = v._st || { from: isoDate(new Date(now.getFullYear(), now.getMonth(), 1)), to: isoDate(new Date(now.getFullYear(), now.getMonth() + 1, 0)), preset: 'month', unit: '', q: '', cum: false, all: false, tab: 0, f: { basis: 'created', status: [], svc: [] } };
     if (!st.f) st.f = { basis: 'created', status: [], svc: [] };
-    var r = role(), isSo = r === 'admin_us', canTrack = !isSo && NAVS[r] && NAVS[r].some(function (n) { return n[0] === 'track'; });
+    var r = role(), isSo = r === 'admin_us', canTrack = !isSo && navOf(r) && navOf(r).some(function (n) { return n[0] === 'track'; });
     var from = new Date(st.from + 'T00:00:00').getTime(), to = new Date(st.to + 'T23:59:59').getTime();
     var inUnit = function (x) { return !st.unit || x.ownerId === st.unit || x.companyId === st.unit || x.supportId === st.unit || x.requesterCompanyId === st.unit; };
     var all = (isSo ? orderList() : reqList()).filter(function (x) { return !x.pending && inUnit(x); });
@@ -1133,7 +1133,7 @@ var PageDash = {
       modal({ sheet: true, title: 'Unit', body: body, actions: [{ label: 'Batal' }, { label: 'Terapkan', cls: 'primary', onClick: function (c) { st.unit = pick; c(); reRender(); } }] });
     };
     $('#flt', v).onclick = function () { dashFilterSheet(st, isSo, svcs, reRender); };
-    if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(NAVS[role()] && NAVS[role()].some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
+    if ($('#slaN', v)) $('#slaN', v).onclick = function () { Router.go(navOf(role()) && navOf(role()).some(function (n) { return n[0] === 'tasks'; }) ? 'tasks' : 'track'); };
     $('#cum', v).onclick = function () { st.cum = !st.cum; reRender(); };
     if ($('#all', v)) $('#all', v).onclick = function () { st.all = !st.all; reRender(); };
     $('#xls', v).onclick = function (e) {
@@ -1329,8 +1329,8 @@ function dashAvg(v, st) {
 }
 
 /* ================= MyTask (update-42) ================= */
-var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid' };
-var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
+var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid', tagihan: 'wallet' };
+var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['keu', 'Keuangan', ['tagihan'], 'info'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
 /** Tombol di kartu MyTask: label + aksi yang langsung dijalankan di halaman tujuan. */
 function taskAct(x) {
   var isReq = /^req\//.test(x.link || ''), isSo = /^so\//.test(x.link || '');
@@ -1343,6 +1343,7 @@ function taskAct(x) {
     case 'jadwal': return { label: 'Jadwalkan', act: isSo ? 'assign' : '' };
     case 'tugas': return { label: 'Buka' };
     case 'cuti': return { label: 'Tinjau' };
+    case 'tagihan': return { label: /^(\S+)/.exec(x.title)[1].replace('Persetujuan', 'Tinjau') };
     case 'terlambat': case 'rawat': return { label: 'Lihat' };
     default: return { label: 'Buka' };
   }

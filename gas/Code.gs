@@ -59,6 +59,8 @@ function routes_() {
     'company.save': { roles: R_SUPER, fn: hCompanySave_ },
     'user.list': { roles: R_SUPER, fn: hUserList_ },
     'user.save': { roles: R_SUPER, fn: hUserSave_ },
+    'user.sign': { roles: R_SUPER, fn: hSignSave_ },
+    'user.sign.get': { roles: R_SUPER, fn: hSignGet_ },
     'user.resetPassword': { roles: R_SUPER, fn: hUserResetPassword_ },
     'session.list': { roles: R_SUPER, fn: hSessionList_ },
     'session.revoke': { roles: R_SUPER, fn: hSessionRevoke_ },
@@ -124,6 +126,19 @@ function routes_() {
     'dk.proof': { roles: ['admin_uk', 'dir_uk'], fn: hDkProof_ },
     'dk.list': { roles: ['admin_uk', 'dir_uk'], fn: hDkList_ },
     'dk.export': { roles: ['admin_uk', 'dir_uk'], fn: hDkExport_ },
+    'bill.create': { roles: R_FINANCE, fn: billFn_(['admin'], hBillCreate_) },
+    'bill.revise': { roles: R_FINANCE, fn: billFn_(['admin'], hBillRevise_) },
+    'bill.settle': { roles: R_FINANCE, fn: billFn_(['admin'], hBillSettle_) },
+    'bill.verify': { roles: R_FINANCE, fn: billFn_(['pusat'], hBillVerify_) },
+    'bill.act': { roles: R_FINANCE, fn: billFn_(null, hBillAct_) },
+    'bill.proof': { roles: R_FINANCE, fn: billFn_(['admin'], hBillProof_) },
+    'bill.file': { roles: R_FINANCE, fn: billFn_(null, hBillFile_) },
+    'bill.unlock': { roles: R_FINANCE, fn: billFn_(['direktur'], hUnlock_) },
+    'bill.account': { roles: R_FINANCE, fn: billFn_(['pusat'], hAccountSave_) },
+    'bill.report': { roles: R_FINANCE, fn: billFn_(null, hBillReport_) },
+    'bill.export': { roles: R_FINANCE, fn: billFn_(null, hBillExport_) },
+    'bill.settings': { roles: R_FINANCE, fn: billFn_(['pusat'], hBillSettings_) },
+    'bill.settings.save': { roles: R_FINANCE, fn: billFn_(['pusat'], hBillSettingsSave_) },
     'remote.targets': { roles: ['superadmin', 'dir_uu', 'dir_uk'], fn: hRemoteTargets_ },
     'remote.start': { roles: ['superadmin', 'dir_uu', 'dir_uk'], fn: hRemoteStart_ },
     'remote.stop': { roles: R_ALL, fn: hRemoteStop_ },
@@ -214,6 +229,7 @@ function hSync_(p, ctx) {
   try { expireCycles_(false); } catch (e) { console.warn(e); }
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
+  out.me.keu = billOn_(u);   // modul Keuangan tampil untuk akun ini?
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Infos')) out.infos = infosFor_(u);
   if (changed('Holidays')) out.holidays = holidaysFor_(u);
@@ -250,6 +266,9 @@ function hSync_(p, ctx) {
   out.notifs = notifsOf_(u.id, since ? since - 60000 : 0);
   out.unread = readAll_('Notifications').filter(function (n) { return n.userId === u.id && !isTrue_(n.read); }).length;
   out.tasks = myTasks_(u);
+  if (R_FINANCE.indexOf(u.role) >= 0 && (changed('Requests') || changed('Companies') || changed('Users') || B_TABLES.some(changed))) {
+    try { out.keu = billSync_(u); } catch (e) { console.warn('keuangan: ' + e.message); }
+  }
   return out;
 }
 
@@ -342,6 +361,8 @@ function daily() {
     deleteRows_('Ops', readAll_('Ops').filter(function (o) { return Number(o.createdAt) < now - 30 * 864e5; }));
     deleteRows_('Uploads', readAll_('Uploads').filter(function (o) { return Number(o.createdAt) < now - 8 * 864e5; }));
   });
+  try { cleanCart_(); } catch (e) { console.warn(e); }
+  try { ensureMailer_(); } catch (e) { console.warn(e); }   // pengingat jatuh tempo memakai pekerjaan yang sama
   try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); }
   try { archiveReminder_(); } catch (e) { console.warn(e); }
   try { remindCycles_(); } catch (e) { console.warn(e); }

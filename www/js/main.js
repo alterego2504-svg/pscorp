@@ -3,21 +3,25 @@
 var NAVS = {
   // 4 menu pertama = menu utama (HP & laptop); sisanya masuk "Lainnya".
   marketing: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
-  admin_uu: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
-  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
-  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['dk', 'Dokumen Keluar', 'send'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
-  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Keuangan', 'wallet'], ['scan', 'Pindai QR', 'qr']],
+  admin_uu: [['home', 'Beranda', 'home'], ['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
+  dir_uu: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['mon', 'Monitoring', 'activity'], ['home', 'Beranda', 'home'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
+  dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['dk', 'Dokumen Keluar', 'send'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
+  admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
   superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']]
 };
+NAVS.fin_uk = [['keu', 'Catatan Unit', 'wallet'], ['track', 'Tracking', 'clipboard'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
+NAVS.dir_pst = NAVS.fin_pst = [['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']];
 var NAV_MAIN = 4;
+/** Menu peran ini; modul Keuangan ikut tampil setelah diatur Superadmin di Unit Pusat (update-82). */
+function navOf(r) { var n = NAVS[r]; return n && window.Bill ? Bill.nav(r, n) : n; }
 NAVS.admin_uk = NAVS.dir_uk;
 NAVS.marketing_uk = NAVS.marketing;   // Marketing Unit Kerja: sama seperti Marketing (mengajukan layanan Unit Kerja lain)
 
 var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v, ['support']); } };
 var ALL = null;
 var R = {
-  req: ['marketing', 'admin_uu', 'marketing_uk'], uu: ['marketing', 'admin_uu', 'dir_uu', 'marketing_uk'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'superadmin', 'marketing_uk'],
+  req: ['marketing', 'admin_uu', 'marketing_uk'], uu: ['marketing', 'admin_uu', 'dir_uu', 'marketing_uk'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'fin_uk', 'superadmin', 'marketing_uk'],
   uk: ['dir_uk', 'admin_uk'], us: ['admin_us', 'superadmin'], team: ['team_us'], builder: ['superadmin', 'dir_uk'], sup: ['superadmin']
 };
 function guard(page, roles) { page.roles = roles; return page; }
@@ -53,7 +57,19 @@ Router.add(/^notif$/, PageNotif);
 Router.add(/^account$/, PageAccount);
 Router.add(/^boni$/, PageBoni);
 Router.add(/^dk$/, guard(PageDK, R.uk));
-Router.add(/^keu$/, guard(PageKeu, ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us']));
+Router.add(/^keu$/, guard(PageKeu, ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'admin_us']));
+(function (P) {
+  var ALLF = ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'dir_pst', 'fin_pst'], AUK = ['fin_uk', 'admin_uk'], PST = ['dir_pst', 'fin_pst'];
+  Router.add(/^ready$/, guard(P.ready, AUK));
+  Router.add(/^open$/, guard(P.open, ['dir_uk']));
+  Router.add(/^billnew\/(.+)$/, guard(P.make, AUK));
+  Router.add(/^billrev\/(.+)$/, guard(P.revise, AUK));
+  Router.add(/^bills$/, guard(P.bills, ALLF));
+  Router.add(/^bill\/(.+)$/, guard(P.bill, ALLF));
+  Router.add(/^finrep$/, guard(P.report, ALLF));
+  Router.add(/^accounts$/, guard(P.accounts, PST));
+  Router.add(/^finset$/, guard(P.set, PST));
+})(Bill.pages);
 Router.add(/^ops$/, guard(PageOps, R.us));
 Router.add(/^res$/, guard(PageResources, R.us));
 Router.add(/^today$/, guard(PageToday, R.team));
@@ -138,14 +154,14 @@ var Pal = {
 Bus.on('show', function () { Pal.apply(); });
 
 var App = {
-  home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
+  home: function () { if (!S.token) return 'login'; var n = navOf(role()); return n ? n[0][0] : 'account'; },
   nav: function (path) {
     document.body.classList.toggle('boni-on', path === 'boni');   // Boni tampil layar penuh
     var u = DB.me;
     if (!u) return;
-    var top = path.split('/')[0], items = NAVS[u.role] || [];
+    var top = path.split('/')[0], items = navOf(u.role) || [];
     var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops' };
-    var cur = alias[top] || top;
+    var cur = Bill.alias(top) || alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
     if (top === 'svc' && /\/dk\//.test(path)) cur = 'dk';
     var link = function (n) {

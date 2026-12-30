@@ -6,13 +6,18 @@ const ROLE_INFO = {
   dir_uu: { label: 'Direktur Unit Usaha', type: 'usaha' },
   marketing: { label: 'Marketing', type: 'usaha' },
   marketing_uk: { label: 'Marketing Unit Kerja', type: 'kerja' },
-  admin_uu: { label: 'Admin Unit Usaha', type: 'usaha' },
+  admin_uu: { label: 'Admin Finance Unit Usaha', type: 'usaha' },
   dir_uk: { label: 'Direktur Unit Kerja', type: 'kerja' },
   admin_uk: { label: 'Admin Unit Kerja', type: 'kerja' },
+  fin_uk: { label: 'Admin Finance Unit Kerja', type: 'kerja' },
+  dir_pst: { label: 'Direktur Unit Pusat', type: 'pusat' },
+  fin_pst: { label: 'Admin Finance Unit Pusat', type: 'pusat' },
   admin_us: { label: 'Admin Unit Support', type: 'support' },
   team_us: { label: 'Tim Support', type: 'support' }
 };
 const SUB_ROLES = ['Messenger', 'Driver', 'Tim Backup'];
+const R_PST = ['dir_pst', 'fin_pst'];   // Unit Pusat: hak keduanya sama, hanya beda jabatan
+const R_FINANCE = ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'dir_pst', 'fin_pst'];   // pemegang data keuangan
 const R_UU = ['dir_uu', 'marketing', 'admin_uu'];
 const R_UK = ['dir_uk', 'admin_uk', 'marketing_uk'];
 
@@ -137,7 +142,7 @@ function hLogin_(p, ctx) {
     }
     if (m.device) { bindDevice_(m.device, u.id, m.platform, m.fcm); CacheService.getScriptCache().remove('pollok_' + str_(m.device, 80)); }
     log_(u.id, 'login', sess.platform + ' ' + sess.device);
-    return { token: sess.token, user: pubUser_(u) };
+    return { token: sess.token, user: Object.assign(pubUser_(u), { keu: billOn_(u) }) };
   });
 }
 

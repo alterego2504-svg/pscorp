@@ -242,7 +242,7 @@ var API = {
 /* ================= Data lokal (persistent cache) & sinkron delta ================= */
 function emptyDb() {
   return { uid: null, since: 0, v: 0, me: null, cfg: {}, companies: [], categories: [], services: [], favorites: [], cart: null, cartDocs: [], clients: [],
-    staff: [], vehicles: [], trips: [], requests: {}, orders: {}, cycles: [], notifs: [], unread: 0, tasks: [], rev: 0 };
+    staff: [], vehicles: [], trips: [], requests: {}, orders: {}, cycles: [], notifs: [], unread: 0, tasks: [], keu: null, rev: 0 };
 }
 var DB = LS.get('db', null) || emptyDb();
 var APP_VERSION = '1.0.0';
@@ -323,7 +323,7 @@ var Sync = {
   },
   merge: function (d) {
     if (d.photo !== undefined) DB.photo = d.photo;
-    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'trips', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays', 'themes'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
+    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'trips', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays', 'themes', 'keu'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
     if ((d.themes !== undefined || d.cfg !== undefined) && window.Theme) setTimeout(Theme.apply, 0);
     if (d.cart !== undefined && !Cart.dirty) DB.cart = d.cart;
     if (d.full) {

@@ -272,6 +272,49 @@ function saveB64Parts(parts, name, mime) {
   setTimeout(function () { URL.revokeObjectURL(url); }, 30000);
 }
 
+/** Foto tanda tangan + stempel → latar kertas diputihkan (bayangan dihilangkan), tepi kosong dipotong, JPEG kecil. */
+function compressSign(file) {
+  return new Promise(function (res, rej) {
+    var img = new Image(), url = URL.createObjectURL(file);
+    img.onerror = function () { rej(new Error('Gambar tidak valid')); };
+    img.onload = function () {
+      var s = Math.min(1, 1000 / Math.max(img.width, img.height)), w = Math.max(1, Math.round(img.width * s)), h = Math.max(1, Math.round(img.height * s));
+      var c = document.createElement('canvas'); c.width = w; c.height = h;
+      var g = c.getContext('2d', { willReadFrequently: true }); g.fillStyle = '#fff'; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h); URL.revokeObjectURL(url);
+      // warna kertas di sekitar tiap titik = titik paling terang per petak (termasuk petak tetangga)
+      var d = g.getImageData(0, 0, w, h), p = d.data, B = Math.max(24, Math.round(Math.max(w, h) / 14)), gx = Math.ceil(w / B), gy = Math.ceil(h / B), hist = [], i, x, y;
+      for (i = 0; i < gx * gy; i++) hist.push(new Uint16Array(256));
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) { i = (y * w + x) * 4; hist[Math.floor(y / B) * gx + Math.floor(x / B)][Math.round(p[i] * .3 + p[i + 1] * .59 + p[i + 2] * .11)]++; }
+      var top = hist.map(function (q) { var n = 0, k, sum = 0; for (k = 0; k < 256; k++) sum += q[k]; for (k = 255; k > 0; k--) { n += q[k]; if (n >= sum * .25) return k; } return 0; });
+      var paper = top.map(function (v, k) { var a = k % gx, b = Math.floor(k / gx), m = 0, da, db; for (db = -1; db <= 1; db++) for (da = -1; da <= 1; da++) { var X = a + da, Y = b + db; if (X >= 0 && Y >= 0 && X < gx && Y < gy) m = Math.max(m, top[Y * gx + X]); } return Math.max(60, m); });
+      var at = function (px, py) {   // haluskan antarpetak
+        var fx = Math.max(0, Math.min(gx - 1, px / B - .5)), fy = Math.max(0, Math.min(gy - 1, py / B - .5)), a = Math.floor(fx), b = Math.floor(fy), a2 = Math.min(gx - 1, a + 1), b2 = Math.min(gy - 1, b + 1), u = fx - a, v = fy - b;
+        return (paper[b * gx + a] * (1 - u) + paper[b * gx + a2] * u) * (1 - v) + (paper[b2 * gx + a] * (1 - u) + paper[b2 * gx + a2] * u) * v;
+      };
+      var x0 = w, y0 = h, x1 = 0, y1 = 0, rows = new Uint16Array(h), cols = new Uint16Array(w);
+      for (y = 0; y < h; y++) for (x = 0; x < w; x++) {
+        i = (y * w + x) * 4; var q = at(x, y), lo = 255, k;
+        for (k = 0; k < 3; k++) { var t = p[i + k] / q; t = t >= .86 ? 1 : t / .86; p[i + k] = Math.round(255 * t); lo = Math.min(lo, p[i + k]); }
+        if (lo < 150) { rows[y]++; cols[x]++; }
+      }
+      for (y = 0; y < h; y++) if (rows[y] > 1) { y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+      for (x = 0; x < w; x++) if (cols[x] > 1) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); }
+      if (x1 <= x0 || y1 <= y0) return rej(new Error('Tanda tangan tidak terbaca. Coba foto yang lebih jelas.'));
+      g.putImageData(d, 0, 0);
+      var m = Math.round(Math.max(w, h) * .015); x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(w - 1, x1 + m); y1 = Math.min(h - 1, y1 + m);
+      var cw = x1 - x0 + 1, ch = y1 - y0 + 1, out = '';
+      [[600, .85], [520, .8], [440, .78], [360, .75], [280, .7]].some(function (o) {
+        var z = Math.min(1, o[0] / Math.max(cw, ch)), r = document.createElement('canvas'); r.width = Math.max(1, Math.round(cw * z)); r.height = Math.max(1, Math.round(ch * z));
+        var e = r.getContext('2d'); e.fillStyle = '#fff'; e.fillRect(0, 0, r.width, r.height); e.imageSmoothingQuality = 'high'; e.drawImage(c, x0, y0, cw, ch, 0, 0, r.width, r.height); out = r.toDataURL('image/jpeg', o[1]);
+        return out.length <= 44000;
+      });
+      if (out.length > 44000) return rej(new Error('Gambar terlalu besar. Potong fotonya lebih dekat ke tanda tangan.'));
+      res(out);
+    };
+    img.src = url;
+  });
+}
+
 /** Logo: perkecil bertahap (WebP, transparansi tetap) sampai muat di satu sel Spreadsheet. */
 function compressLogo(file, maxChars) {
   maxChars = maxChars || 44000;

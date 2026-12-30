@@ -1,9 +1,11 @@
 /* PSCorp — Service Builder, Organisasi (akun & perusahaan), Pengaturan. */
 'use strict';
-var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Unit Usaha', 'usaha'],
-  ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support']];
-var CTYPES = [['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
-var COMPANY_LABEL = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support' };
+var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Finance Unit Usaha', 'usaha'],
+  ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['fin_uk', 'Admin Finance Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support'],
+  ['dir_pst', 'Direktur Unit Pusat', 'pusat'], ['fin_pst', 'Admin Finance Unit Pusat', 'pusat']];
+var SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // penanda tangan invoice (update-82)
+var CTYPES = [['pusat', 'Unit Pusat'], ['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
+var COMPANY_LABEL = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support', pusat: 'Unit Pusat' };
 var COLORS = ['blue', 'purple', 'green', 'orange', 'red', 'teal', 'slate', 'maroon', 'indigo', 'gold'];
 
 /* ================= Daftar layanan (builder) ================= */
@@ -448,7 +450,7 @@ var PageOrg = {
           var put = function (c) { order.push(c); ofType.filter(function (x) { return x.parentId === c.id; }).forEach(put); };
           ofType.filter(function (c) { return !c.parentId || ids.indexOf(c.parentId) < 0; }).forEach(put);
         });
-        var rank = function (r) { return r === 'superadmin' ? 0 : /^dir_/.test(r) ? 1 : /^admin_/.test(r) ? 2 : /^marketing/.test(r) ? 3 : 4; };
+        var rank = function (r) { return r === 'superadmin' ? 0 : /^dir_/.test(r) ? 1 : /^(admin|fin)_/.test(r) ? 2 : /^marketing/.test(r) ? 3 : 4; };
         var byRole = function (a, b) { return rank(a.role) - rank(b.role) || a.name.localeCompare(b.name); };
         var known = {}; order.forEach(function (c) { known[c.id] = 1; });
         var groups = order.map(function (c) { return { id: c.id, c: c, users: list.filter(function (u) { return u.companyId === c.id; }).sort(byRole) }; })
@@ -479,7 +481,7 @@ var PageOrg = {
           var list = st.comps.filter(function (c) { return c.type === t[0]; });
           return '<div class="card"><h3>' + t[1] + '</h3><div class="list">' + (list.length ? list.map(function (c) {
             return '<div class="li" data-c="' + c.id + '"><div class="unit" style="width:72px;height:50px;cursor:inherit">' + unitLogo(c, 'code') + '</div><div class="grow"><div class="t">' + esc(c.name) + ' <span class="muted sm">' + esc(c.code) + '</span>' + (c.status === 'disabled' ? ' <span class="st st-Dibatalkan">nonaktif</span>' : '') + '</div>' +
-              '<div class="s">' + (c.parentId ? 'Anak dari ' + esc(cname(c.parentId)) : c.type === 'usaha' ? 'Induk' : (c.sheetId ? 'Spreadsheet & folder unit terhubung' : '<span style="color:var(--err)">Belum ada ID Spreadsheet/Drive</span>')) + '</div></div>' + ic('right', 'sm') + '</div>';
+              '<div class="s">' + (c.parentId ? 'Anak dari ' + esc(cname(c.parentId)) : c.type === 'usaha' ? 'Induk' : (c.sheetId ? (c.type === 'pusat' ? 'Spreadsheet & folder keuangan terhubung' : 'Spreadsheet & folder unit terhubung') : '<span style="color:var(--err)">Belum ada ID Spreadsheet/Drive</span>')) + '</div></div>' + ic('right', 'sm') + '</div>';
           }).join('') : '<p class="muted">Belum ada.</p>') + '</div></div>';
         }).join('');
         bodyEl.onclick = function (e) { var t = e.target.closest('[data-c]'); if (t) editCompany(st.comps.find(function (c) { return c.id === t.dataset.c; })); };
@@ -497,9 +499,20 @@ var PageOrg = {
         list.forEach(function (c) { compSel.append(el('option', { value: c.id, selected: c.id === u.companyId }, c.name + (c.parentId ? ' (anak)' : ''))); });
         if (type && !list.some(function (c) { return c.id === u.companyId; })) u.companyId = list[0] ? list[0].id : '';
         compSel.value = u.companyId; compSel.disabled = !type;
-        subWrap.hidden = u.role !== 'team_us';
+        subWrap.hidden = u.role !== 'team_us'; signDraw();
         if (u.role === 'team_us' && !u.subRole) u.subRole = 'Messenger';
       }
+      // foto tanda tangan yang sudah distempel: tampil di invoice yang diproses akun ini
+      var sign = { old: '', cur: '', ready: !u.id }, signWrap = el('div', { class: 'fld' });
+      function signDraw() {
+        signWrap.hidden = SIGN_ROLES.indexOf(u.role) < 0; signWrap.innerHTML = '';
+        signWrap.append(el('label', { class: 'lbl' }, 'Tanda tangan & stempel (untuk invoice)'), el('div', { class: 'sg-box' }, sign.cur ? el('img', { src: sign.cur, alt: 'Tanda tangan ' + u.name }) : el('span', { class: 'sm muted' }, sign.ready ? 'Belum ada' : 'Memuat…')),
+          el('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, el('label', { class: 'btn soft sm', style: 'position:relative' }, sign.cur ? 'Ganti foto' : 'Unggah foto', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
+            var fl = e.target.files[0]; if (fl) compressSign(fl).then(function (d) { sign.cur = d; sign.ready = true; signDraw(); }).catch(function (er) { toast(er.message, 'err'); });
+          } })), sign.cur ? el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { sign.cur = ''; signDraw(); } }, 'Hapus') : null));
+      }
+      if (u.id && SIGN_ROLES.indexOf(u.role) >= 0) API.call('user.sign.get', { id: u.id }).then(function (r) { if (!sign.ready) { sign.old = sign.cur = r.data || ''; sign.ready = true; signDraw(); } }).catch(function () { sign.ready = true; signDraw(); });
+      else sign.ready = true;
       var f = el('div', null, el('div', { class: 'grid2' },
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama'), el('input', { value: u.name, oninput: function (e) { u.name = e.target.value; } })),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Username'), el('input', { value: u.username, autocapitalize: 'none', oninput: function (e) { u.username = e.target.value; } })),
@@ -508,7 +521,7 @@ var PageOrg = {
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email (opsional)'), el('input', { type: 'email', value: u.email, oninput: function (e) { u.email = e.target.value; } })),
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Status'), el('select', { onchange: function (e) { u.status = e.target.value; } }, el('option', { value: 'active', selected: u.status === 'active' }, 'Aktif'), el('option', { value: 'disabled', selected: u.status === 'disabled' }, 'Nonaktif (blokir login)'))),
         !u.id ? el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Password awal (kosong = acak)'), el('input', { oninput: function (e) { u.password = e.target.value; } })) : null),
-        null);
+        signWrap);
       fillComps();
       var acts = [{ label: 'Batal' }];
       if (u.id) {
@@ -535,7 +548,9 @@ var PageOrg = {
         if (u.sessions) acts.push({ label: 'Logout paksa', cls: 'danger', onClick: function (c) { c(); API.call('session.revoke', { userId: u.id }).then(function (r) { toast(r.revoked + ' sesi dikeluarkan', 'ok'); load(); }); } });
       }
       acts.push({ label: 'Simpan', cls: 'primary', onClick: function (c) {
-        API.call('user.save', u).then(function (r) { c(); if (r.tempPassword) showPw(r.user.username, r.tempPassword); else toast('Akun tersimpan', 'ok'); load(); }).catch(function (e) { toast(e.message, 'err'); });
+        API.call('user.save', u).then(function (r) {
+          return sign.cur !== sign.old && SIGN_ROLES.indexOf(u.role) >= 0 ? API.call('user.sign', { id: r.user.id, data: sign.cur }).then(function () { return r; }) : r;
+        }).then(function (r) { c(); if (r.tempPassword) showPw(r.user.username, r.tempPassword); else toast('Akun tersimpan', 'ok'); load(); }).catch(function (e) { toast(e.message, 'err'); });
       } });
       modal({ title: u.id ? 'Ubah akun' : 'Akun baru', body: f, actions: acts });
     }
@@ -549,6 +564,10 @@ var PageOrg = {
           st.comps.filter(function (x) { return x.type === 'usaha' && !x.parentId && x.id !== c.id; }).map(function (x) { return el('option', { value: x.id, selected: x.id === c.parentId }, x.name); }))),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Email perusahaan'),
             el('input', { type: 'email', value: c.email || '', placeholder: 'nama@perusahaan.co.id', oninput: function (e) { c.email = e.target.value; } })));
+        else if (c.type === 'pusat') storage.append(
+          el('h4', { style: 'margin:18px 0 4px' }, 'Penyimpanan keuangan'),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet keuangan'), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive keuangan'), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })));
         else storage.append(
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })),
@@ -581,7 +600,7 @@ var PageOrg = {
       modal({ title: c.id ? 'Ubah perusahaan' : 'Perusahaan / unit baru', body: f, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (close, ev) {
         var b = ev.currentTarget; busy(b, true);
         API.call('company.save', c).then(function (r) {
-          close(); toast(r.storage ? 'Tersimpan. Tab disiapkan di Spreadsheet unit.' : 'Tersimpan', 'ok'); load(); Sync.run(true).catch(function () {});
+          close(); toast(r.storage ? (c.type === 'pusat' ? 'Tersimpan. Penyimpanan keuangan terhubung.' : 'Tersimpan. Tab disiapkan di Spreadsheet unit.') : 'Tersimpan', 'ok'); load(); Sync.run(true).catch(function () {});
         }).catch(function (e) { busy(b, false); toast(e.message, 'err'); });
       } }] });
     }

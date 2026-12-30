@@ -1,7 +1,7 @@
 /**
- * Org.gs — perusahaan (Unit Usaha induk/anak, Unit Kerja, Unit Support) dan akun. Dikelola Superadmin.
+ * Org.gs — perusahaan (Unit Usaha induk/anak, Unit Kerja, Unit Support, Unit Pusat) dan akun. Dikelola Superadmin.
  */
-const COMPANY_TYPES = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support' };
+const COMPANY_TYPES = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support', pusat: 'Unit Pusat' };
 
 function companyOut_(c) {
   return { id: c.id, name: c.name, code: c.code, type: c.type, typeLabel: COMPANY_TYPES[c.type] || c.type, parentId: c.parentId || '', logo: c.logo || '', color: c.color || '', status: c.status || 'active',
@@ -45,6 +45,19 @@ function hCompanySave_(p, ctx) {
     if (dup) throw err_('Spreadsheet/folder ini sudah dipakai unit ' + dup.name, 'VALIDATION');
     storage = prepareUnitStorage_(p.type, sheetId, driveFolderId);
   }
+  if (p.type === 'pusat') {
+    if (readAll_('Companies').some(function (c) { return c.type === 'pusat' && c.id !== p.id; })) throw err_('Unit Pusat hanya boleh satu', 'VALIDATION');
+    // penyimpanan keuangan: boleh dikosongkan dulu, tetapi harus sepasang dan terpisah dari database lain
+    driveFolderId = idFrom_(p.driveFolderId); sheetId = idFrom_(p.sheetId);
+    if (!!driveFolderId !== !!sheetId) throw err_('Isi Spreadsheet dan folder Drive keuangan bersama-sama', 'VALIDATION');
+    if (sheetId) {
+      const sp = PropertiesService.getScriptProperties();
+      if (sheetId === sp.getProperty('DB_ID') || sheetId === sp.getProperty('MODULE_DB_ID')) throw err_('Spreadsheet keuangan harus terpisah dari database lain', 'VALIDATION');
+      const used = readAll_('Companies').find(function (c) { return c.id !== p.id && (c.sheetId === sheetId || c.driveFolderId === driveFolderId); });
+      if (used) throw err_('Spreadsheet/folder ini sudah dipakai unit ' + used.name, 'VALIDATION');
+      storage = prepareUnitStorage_(p.type, sheetId, driveFolderId);
+    }
+  }
   if (p.logo && (String(p.logo).length > 45000 || !/^data:image\/(png|jpeg|webp);base64,|^https:\/\//.test(p.logo))) throw err_('Logo tidak valid atau terlalu besar');
   if (p.logoDoc && (String(p.logoDoc).length > 45000 || !/^data:image\/(png|jpeg);base64,/.test(p.logoDoc))) throw err_('Logo untuk surat tidak valid atau terlalu besar');
   ensureHeader_('Companies');
@@ -61,6 +74,10 @@ function hCompanySave_(p, ctx) {
     if (ex && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId) &&
       (readAll_('Requests').some(function (r) { return r.ownerId === ex.id; }) || readAll_('SupportOrders').some(function (o) { return o.supportId === ex.id; }))) {
       throw err_('Unit ini sudah punya data. Mengganti Spreadsheet/folder akan memutus data lama — salin data secara manual lalu hubungi pengembang.', 'VALIDATION');
+    }
+    if (ex && ex.type === 'pusat' && ex.sheetId && ex.sheetId !== sheetId) {
+      let used = false; try { used = readAll_('Tagihan').length > 0; } catch (e) { used = false; }   // lembar lama sudah hilang → boleh diganti
+      if (used) throw err_('Penyimpanan keuangan sudah berisi tagihan. Mengganti Spreadsheet akan memutus data lama. Hubungi pengembang untuk memindahkannya.', 'VALIDATION');
     }
     if (ex && ex.type !== p.type && (ex.sheetId || readAll_('Services').some(function (x) { return x.ownerId === ex.id; }))) throw err_('Jenis unit tidak bisa diubah setelah dipakai');
     if (parentId && readAll_('Users').some(function (u) { return u.companyId === obj.id && u.role === 'dir_uu' && u.status === 'active'; })) {
@@ -90,7 +107,21 @@ function validateRoleCompany_(role, companyId) {
   return c.id;
 }
 
+/** Beri tahu akun Unit Pusat (selain `except`) tentang perubahan akun yang memegang data keuangan. */
+function pstAlert_(except, title, body) {
+  try { notifyUsers_(usersWhere_(function (x) { return R_PST.indexOf(x.role) >= 0 && x.id !== except; }), title, body, ''); } catch (e) { console.warn(e); }
+}
+
 function hUserSave_(p, ctx) {
+  const before = p.id ? (getUser_(p.id) || {}).role : '';
+  const out = userSave_(p, ctx);
+  // akun baru / yang diangkat ke Unit Pusat melihat keuangan semua unit → akun Pusat lain ikut tahu
+  if (R_PST.indexOf(out.user.role) >= 0 && before !== out.user.role) {
+    pstAlert_(out.user.id, 'Akun Unit Pusat ditambahkan', out.user.name + ' · ' + out.user.roleLabel + ' — oleh ' + ctx.user.name);
+  }
+  return out;
+}
+function userSave_(p, ctx) {
   const username = str_(p.username, 30).toLowerCase();
   if (!/^[a-z0-9._-]{3,30}$/.test(username)) throw err_('Username 3–30 karakter: huruf kecil, angka, titik, minus, underscore');
   const companyId = validateRoleCompany_(p.role, p.companyId);
@@ -122,7 +153,8 @@ function hUserSave_(p, ctx) {
 }
 
 function hUserResetPassword_(p, ctx) {
-  return withLock_(function () {
+  let reset = null;
+  const out = withLock_(function () {
     const u = getUser_(p.id);
     if (!u) throw err_('Akun tidak ditemukan');
     const pw = tempPassword_();
@@ -130,6 +162,12 @@ function hUserResetPassword_(p, ctx) {
     update_('Users', u);
     activeSessions_().filter(function (s) { return s.userId === u.id; }).forEach(revokeSession_);
     log_(ctx.user.id, 'user_reset_pw', u.username);
+    reset = u;
     return { tempPassword: pw };
   });
+  // akun pemegang keuangan direset → Unit Pusat diberi tahu
+  if (reset && R_FINANCE.indexOf(reset.role) >= 0) {
+    pstAlert_(reset.id, 'Password akun keuangan direset', reset.name + ' · ' + ROLE_INFO[reset.role].label + ' — oleh ' + ctx.user.name);
+  }
+  return out;
 }

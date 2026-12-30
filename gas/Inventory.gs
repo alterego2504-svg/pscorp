@@ -17,6 +17,19 @@ function invUnits_(u) {
   if (INV_ROLES.indexOf(u.role) < 0) return [];
   return [u.companyId];   // update-50: tiap unit hanya inventarisnya sendiri (unit lain: baca saja lewat pindai QR)
 }
+/** Unit yang inventarisnya boleh DILIHAT: Unit Pusat melihat semua unit (termasuk anak perusahaan), tanpa mengubah. */
+function invView_(u) {
+  if (R_PST.indexOf(u.role) < 0) return invUnits_(u);
+  const order = ['usaha', 'kerja', 'support'], all = readAll_('Companies').filter(function (c) { return c.status !== 'disabled' && order.indexOf(c.type) >= 0; });
+  const out = [];
+  order.forEach(function (t) {
+    all.filter(function (c) { return c.type === t && !c.parentId; }).forEach(function (c) {
+      out.push(c.id); all.filter(function (x) { return x.parentId === c.id; }).forEach(function (x) { out.push(x.id); });
+    });
+  });
+  all.forEach(function (c) { if (out.indexOf(c.id) < 0) out.push(c.id); });   // anak dari induk yang nonaktif
+  return out;
+}
 function invCan_(u, companyId) { return invUnits_(u).indexOf(companyId) >= 0; }
 function invManagers_(companyId) {
   return usersWhere_(function (u) {
@@ -43,7 +56,7 @@ function maintOut_(m) {
 /** Semua data inventaris satu unit (pengelola). */
 function hInvList_(p, ctx) {
   const u = ctx.user;
-  const units = invUnits_(u);
+  const units = invView_(u);
   if (!units.length) throw err_('Akses ditolak', 'FORBIDDEN');
   const want = str_(p.companyId, 40);   // pilihan unit lama yang tidak berlaku lagi → kembali ke unit sendiri
   const cid = want && units.indexOf(want) >= 0 ? want : (units.indexOf(u.companyId) >= 0 ? u.companyId : units[0]);
@@ -52,8 +65,8 @@ function hInvList_(p, ctx) {
   const aid = {}; assets.forEach(function (a) { aid[a.id] = 1; });
   const since = addDays_(todayNum_(), -400);
   return {
-    companyId: cid, today: todayNum_(), conditions: ASSET_COND,
-    units: units.map(function (id) { const c = company_(id) || {}; return { id: id, name: c.name || id }; }),
+    companyId: cid, canEdit: invCan_(u, cid), today: todayNum_(), conditions: ASSET_COND,
+    units: units.map(function (id) { const c = company_(id) || {}; return { id: id, name: (c.name || id) + (c.parentId && company_(c.parentId) ? ' (anak ' + company_(c.parentId).name + ')' : '') }; }),
     assets: assets.map(function (a) { return assetOut_(a, photos); }),
     maint: readAll_('AssetMaint').filter(function (m) { return aid[m.assetId] && m.status !== 'deleted'; }).map(maintOut_),
     items: readAll_('Items').filter(function (i) { return i.companyId === cid && !del_(i); })
@@ -118,11 +131,12 @@ function hAssetGet_(p, ctx) {
   const a = readAll_('Assets').find(function (x) { return (x.id === key || clean_(x.code) === key) && !del_(x); });
   if (!a) throw err_('Aset tidak ditemukan atau sudah dihapus', 'NOT_FOUND');
   // Unit lain hanya lewat label QR (berisi id acak), bukan kode aset yang diketik
-  if (a.id !== key && !invCan_(u, a.companyId)) throw err_('Aset unit lain hanya bisa dilihat dengan memindai label QR-nya', 'FORBIDDEN');
+  const canView = invView_(u).indexOf(a.companyId) >= 0;
+  if (a.id !== key && !canView) throw err_('Aset unit lain hanya bisa dilihat dengan memindai label QR-nya', 'FORBIDDEN');
   const ph = findBy_('AssetPhotos', 'assetId', a.id);
   const out = assetOut_(a, ph && ph.data ? (function () { const o = {}; o[a.id] = 1; return o; })() : {});
   const canEdit = invCan_(u, a.companyId);
-  if (!canEdit) { out.note = ''; out.serial = ''; }
+  if (!canEdit && !canView) { out.note = ''; out.serial = ''; }
   out.photo = ph && ph.data ? ph.data : '';
   out.unitName = (company_(a.companyId) || {}).name || '';
   out.canEdit = canEdit;

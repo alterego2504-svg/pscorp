@@ -1,7 +1,7 @@
 /* PSCorp — Catatan keuangan internal unit (update-43). Hanya Admin & Direktur unit; data di spreadsheet unit sendiri. */
 'use strict';
 var FIN_PAYS = [['dp', 'DP'], ['t2', 'Termin 2'], ['lunas', 'Pelunasan']];
-var FIN_ROLES = ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us'];
+var FIN_ROLES = ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'admin_us'];
 
 function rp(n) { return 'Rp ' + Math.round(Number(n) || 0).toLocaleString('id-ID'); }
 function rpShort(n) {
@@ -18,9 +18,9 @@ function finCan(kind, d) {
   var me = DB.me || {}, r = me.role;
   if (!d || FIN_ROLES.indexOf(r) < 0) return false;
   if (kind === 'so') return r === 'admin_us' && d.supportId === me.companyId;
-  if ((r === 'admin_uk' || r === 'dir_uk') && d.ownerId === me.companyId) return true;
+  if ((r === 'fin_uk' || r === 'admin_uk' || r === 'dir_uk') && d.ownerId === me.companyId) return true;
   if (r !== 'admin_us' && d.companyId === me.companyId && d.ownerId !== me.companyId) return true;
-  return r === 'dir_uu' && (comp(d.companyId) || {}).parentId === me.companyId;
+  return (r === 'dir_uu' || r === 'admin_uu') && (comp(d.companyId) || {}).parentId === me.companyId;
 }
 
 /** Lembar isian catatan keuangan. cb(hasil) setelah tersimpan. */
@@ -189,7 +189,7 @@ var PageKeu = {
       var t = e.target.closest('[data-t]');
       if (t) { st.tab = Number(t.dataset.t); pg.go(st.tab, true); mark(); return; }
       var c = e.target.closest('[data-catat]');
-      if (c) { finForm(c.dataset.k, c.dataset.catat, null, function () { PageKeu.render(v); }); return; }
+      if (c) { var cx = rows.find(function (x) { return x.id === c.dataset.catat && x.kind === c.dataset.k; }); finForm(c.dataset.k, c.dataset.catat, cx && cx.fin, function () { PageKeu.render(v); }); return; }
       var g = e.target.closest('[data-go]'); if (g) Router.go(g.dataset.go);
     };
   },
@@ -222,8 +222,8 @@ var PageKeu = {
   },
   card: function (x, sup) {
     var f = x.fin, go = (x.kind === 'so' ? 'so/' : 'req/') + x.id;
-    var meta = esc(x.code || '') + (x.unitName ? ' · ' + esc(x.unitName) : '') + (!sup && (DB.me.role === 'admin_uk' || DB.me.role === 'dir_uk') ? ' · ' + (x.side === 'penerima' ? 'Masuk' : 'Diajukan unit') : '');
-    var h = '<div class="tk-card kf-card" data-go="' + esc(go) + '"><div class="tk-top"><div class="grow" style="min-width:0"><div class="tk-t">' + esc(x.title || '-') + '</div><div class="tk-s">' + esc(x.sub || '') + (x.sub ? ' · ' : '') + meta + '</div></div>';
+    var meta = esc(x.code || '') + (x.unitName ? ' · ' + esc(x.unitName) : '') + (!sup && (DB.me.role === 'fin_uk' || DB.me.role === 'admin_uk' || DB.me.role === 'dir_uk') ? ' · ' + (x.side === 'penerima' ? 'Masuk' : 'Diajukan unit') : '');
+    var h = '<div class="tk-card kf-card" ' + (x.noOpen ? 'data-catat="' + esc(x.id) + '" data-k="' + x.kind + '"' : 'data-go="' + esc(go) + '"') + '><div class="tk-top"><div class="grow" style="min-width:0"><div class="tk-t">' + esc(x.title || '-') + '</div><div class="tk-s">' + esc(x.sub || '') + (x.sub ? ' · ' : '') + meta + '</div></div>';
     if (!f) return h + stChip(x.status) + '</div><div class="tk-row"><span class="tk-meta">' + fmtDate(x.createdAt) + '</span><button class="btn sm primary" type="button" data-catat="' + esc(x.id) + '" data-k="' + x.kind + '">Catat</button></div></div>';
     h += '<b class="kf-amt">' + rp(f.fee) + '</b></div>';
     if (sup) return h + (f.note ? '<div class="tk-s kf-n">' + esc(f.note) + '</div>' : '') + '</div>';

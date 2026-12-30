@@ -1,7 +1,7 @@
 /* PSCorp — Inventaris per unit: Aset tetap (perawatan, label QR, stok opname) & Barang habis pakai (masuk/keluar, stok opname) + Rekap.
  * Pindai QR: semua akun (baca-saja di luar unit pemilik). */
 'use strict';
-var INV_ROLES = ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us', 'superadmin'];
+var INV_ROLES = ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us', 'superadmin', 'dir_pst', 'fin_pst'];
 var INV_COND = ['Baik', 'Rusak ringan', 'Rusak berat', 'Tidak terpakai'];
 var INV_COND_CLS = { 'Baik': 'st-Selesai', 'Rusak ringan': 'st-Menunggu', 'Rusak berat': 'st-Ditolak', 'Tidak terpakai': 'st-TidakAktif' };
 function invOp() { return 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
@@ -82,7 +82,7 @@ var PageInv = {
       el('button', { class: 'btn primary sm', type: 'button', onclick: function () { assetForm(null, d, function () { PageInv.reload(PageInv._root || v); }); } }, icEl('plus', 'sm'), ' Aset'),
       el('button', { class: 'btn soft sm', type: 'button', disabled: !list.length, onclick: function () { printLabels(list, d); } }, icEl('printer', 'sm'), ' Label QR (' + list.length + ')'),
       el('button', { class: 'btn soft sm', type: 'button', disabled: !d.assets.length, onclick: function () { assetOpname(d, function () { PageInv.reload(PageInv._root || v); }); } }, icEl('list', 'sm'), ' Stok opname'));
-    v.append(tools);
+    if (d.canEdit !== false) v.append(tools);
     var qi = el('input', { type: 'search', placeholder: 'Cari nama, kode, merek, no. seri…', value: st.q, oninput: function (e) {
       st.q = e.target.value; PageInv.paint(PageInv._root || v, d); var x = $('.search input', PageInv._root || v); x.focus(); x.setSelectionRange(x.value.length, x.value.length);
     } });
@@ -91,7 +91,7 @@ var PageInv = {
       return el('button', { type: 'button', class: 'chip sm' + (st.cat === c ? ' on' : ''), onclick: function () { st.cat = c; PageInv.paint(PageInv._root || v, d); } }, c || 'Semua kategori');
     })));
     var card = el('div', { class: 'card' });
-    if (!list.length) card.append(el('div', { html: emptyHtml('box', d.assets.length ? 'Tidak ada aset yang cocok' : 'Belum ada aset. Ketuk "+ Aset" untuk mulai mencatat.') }));
+    if (!list.length) card.append(el('div', { html: emptyHtml('box', d.assets.length ? 'Tidak ada aset yang cocok' : d.canEdit === false ? 'Belum ada aset' : 'Belum ada aset. Ketuk "+ Aset" untuk mulai mencatat.') }));
     var ul = el('div', { class: 'list' });
     list.forEach(function (a) {
       var m = next[a.id];
@@ -108,7 +108,7 @@ var PageInv = {
 
   /* ---------- Barang habis pakai ---------- */
   bhp: function (v, d) {
-    v.append(el('div', { class: 'row mb', style: 'gap:8px;flex-wrap:wrap' },
+    if (d.canEdit !== false) v.append(el('div', { class: 'row mb', style: 'gap:8px;flex-wrap:wrap' },
       el('button', { class: 'btn primary sm', type: 'button', onclick: function () {
         formDlg('Barang habis pakai', [{ key: 'name', label: 'Nama barang', required: true }, { key: 'unit', label: 'Satuan (mis. rim, pcs, box)', required: true }], 'Simpan').then(function (r) {
           if (!r) return;
@@ -131,9 +131,9 @@ var PageInv = {
       ul.append(el('div', { class: 'li', style: 'cursor:default' },
         el('div', { class: 'ic', html: ic('stack2') }),
         el('div', { class: 'grow' }, el('div', { class: 't' }, i.name), el('div', { class: 's' }, 'Stok: ', el('b', null, String(i.stock)), ' ' + i.unit)),
-        el('button', { class: 'iconbtn', type: 'button', title: 'Keluar', html: ic('minus', 'sm'), onclick: function () { mv('out'); } }),
-        el('button', { class: 'iconbtn', type: 'button', title: 'Masuk', html: ic('plus', 'sm'), onclick: function () { mv('in'); } }),
-        el('button', { class: 'iconbtn', type: 'button', title: 'Ubah / hapus', html: ic('edit', 'sm'), onclick: function () {
+        d.canEdit === false ? null : el('button', { class: 'iconbtn', type: 'button', title: 'Keluar', html: ic('minus', 'sm'), onclick: function () { mv('out'); } }),
+        d.canEdit === false ? null : el('button', { class: 'iconbtn', type: 'button', title: 'Masuk', html: ic('plus', 'sm'), onclick: function () { mv('in'); } }),
+        d.canEdit === false ? null : el('button', { class: 'iconbtn', type: 'button', title: 'Ubah / hapus', html: ic('edit', 'sm'), onclick: function () {
           formDlg('Ubah barang', [{ key: 'name', label: 'Nama barang', value: i.name, required: true }, { key: 'unit', label: 'Satuan', value: i.unit, required: true }], 'Simpan').then(function (r) {
             if (!r) return;
             API.call('item.save', { id: i.id, name: r.name, unit: r.unit }).then(function () { PageInv.reload(PageInv._root || v); }).catch(function (e) { toast(e.message, 'err'); });
@@ -301,7 +301,7 @@ var PageAsset = {
     v.append(el('div', { class: 'head' }, el('button', { class: 'iconbtn', type: 'button', title: 'Kembali', html: ic('left', 'sm'), onclick: function () {
       // mundur (bukan menambah riwayat baru), agar tombol kembali HP tidak berputar ke Pindai QR
       var before = location.hash; history.back();
-      setTimeout(function () { if (location.hash === before) Router.go(a.canEdit ? 'inv' : App.home()); }, 300);
+      setTimeout(function () { if (location.hash === before) Router.go(a.canEdit || isPst() ? 'inv' : App.home()); }, 300);
     } }), el('h2', null, a.name), el('div', { class: 'grow' }),
       a.canEdit ? el('button', { class: 'iconbtn', type: 'button', title: 'Cetak label QR', html: ic('printer', 'sm'), onclick: function () { printLabels([a], { companyId: a.companyId, unitName: a.unitName }); } }) : null,
       a.canEdit ? el('button', { class: 'iconbtn', type: 'button', title: 'Ubah', html: ic('edit', 'sm'), onclick: function () { assetForm(a, null, reload); } }) : null));

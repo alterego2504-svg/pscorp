@@ -220,6 +220,7 @@ function docxBlob_(parts, image, name) {
   const drels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
     '<Relationship Id="rIdStyles" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
     '<Relationship Id="rIdFooter" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+    (parts.images || []).map(function (m) { return '<Relationship Id="' + m.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/' + m.rid + '.' + m.ext + '"/>'; }).join('') +
     (image ? '<Relationship Id="rIdLogo" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/logo.' + image.ext + '"/>' : '') + '</Relationships>';
   const styles = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
     '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="20"/><w:szCs w:val="20"/><w:lang w:val="id-ID"/></w:rPr></w:rPrDefault>' +
@@ -235,6 +236,7 @@ function docxBlob_(parts, image, name) {
     Utilities.newBlob(parts.footer, 'application/xml', 'word/footer1.xml')
   ];
   if (image) blobs.push(Utilities.newBlob(image.bytes, 'image/' + image.ext, 'word/media/logo.' + image.ext));
+  (parts.images || []).forEach(function (m) { blobs.push(Utilities.newBlob(m.bytes, 'image/' + m.ext, 'word/media/' + m.rid + '.' + m.ext)); });
   return Utilities.zip(blobs, name).setContentType('application/vnd.openxmlformats-officedocument.wordprocessingml.document');
 }
 

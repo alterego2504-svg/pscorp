@@ -14,7 +14,7 @@ function setup() {
   if (!ss) ss = SpreadsheetApp.create('DB - PSCorp');
   props.setProperty('DB_ID', ss.getId());
   _ss = ss;
-  Object.keys(SHEETS).filter(function (n) { return MODULE_TABLES.indexOf(n) < 0; }).forEach(function (name) {
+  Object.keys(SHEETS).filter(function (n) { return MODULE_TABLES.indexOf(n) < 0 && PST_TABLES.indexOf(n) < 0; }).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);
     const cols = SHEETS[name];

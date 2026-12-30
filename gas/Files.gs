@@ -182,6 +182,24 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
   return doc;
 }
 
+/** Harian (update-82): dokumen yang mengendap di keranjang lebih dari 7 hari dihapus; pemiliknya diingatkan 2 hari sebelumnya. */
+const CART_KEEP_DAYS = 7;
+function cleanCart_() {
+  const age = function (d) { return Math.floor((Date.now() - Number(d.createdAt)) / 864e5); };
+  const by = function (list) { const m = {}; list.forEach(function (d) { if (d.kind !== 'info') (m[d.cartUserId] = m[d.cartUserId] || []).push(d.name); }); return m; };
+  const say = function (l) { return l.slice(0, 3).join(', ') + (l.length > 3 ? ', dan ' + (l.length - 3) + ' lainnya' : ''); };
+  let gone = [];
+  withLock_(function () {
+    gone = readAll_('Documents').filter(function (d) { return d.cartUserId && Number(d.createdAt) && age(d) >= CART_KEEP_DAYS; });
+    gone.forEach(function (d) { try { DriveApp.getFileById(d.fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ } });
+    if (gone.length) deleteRows_('Documents', gone);
+  });
+  const g = by(gone), w = by(readAll_('Documents').filter(function (d) { return d.cartUserId && age(d) === CART_KEEP_DAYS - 2; }));
+  Object.keys(g).forEach(function (uid) { notifyUsers_([uid], 'Dokumen keranjang dihapus', g[uid].length + ' dokumen sudah lebih dari ' + CART_KEEP_DAYS + ' hari di keranjang: ' + say(g[uid]) + '. Unggah lagi bila masih diperlukan.', 'cart'); });
+  Object.keys(w).forEach(function (uid) { notifyUsers_([uid], 'Dokumen keranjang akan dihapus', w[uid].length + ' dokumen dihapus otomatis 2 hari lagi: ' + say(w[uid]) + '. Kirim pengajuannya sebelum itu.', 'cart'); });
+  return gone.length;
+}
+
 /** Hapus dokumen keranjang (belum terkirim). */
 function hDocDelete_(p, ctx) {
   return withLock_(function () {

@@ -209,7 +209,7 @@ var PageService = {
       jenis ? el('div', null, el('div', { class: 'muted sm' }, 'Jenis pengajuan'), el('div', { class: 'b', style: 'font-size:calc(17px*var(--fs))' }, jenis)) : null,
       s.description ? el('p', { class: 'sm', style: 'white-space:pre-line' }, s.description) : null,
       cycle ? el('div', { class: 'note mt' }, 'Pengajuan siklus berikutnya untuk ' + cycle.clientName + '. Data klien dikunci.') : null,
-      !orderable ? el('div', { class: 'note mt' }, s.kind === 'support' ? 'Layanan support dipesan oleh Marketing, Admin Unit Usaha, atau Admin Unit Kerja.' : 'Pengajuan dibuat oleh Marketing atau Admin Unit Usaha.') : null));
+      !orderable ? el('div', { class: 'note mt' }, s.kind === 'support' ? 'Layanan support dipesan oleh Marketing, Admin Finance Unit Usaha, atau Admin Unit Kerja.' : 'Pengajuan dibuat oleh Marketing atau Admin Finance Unit Usaha.') : null));
     var right = el('div');
     var grid = el('div', { class: 'svc-layout' }, left, mid, right);
     v.append(grid);

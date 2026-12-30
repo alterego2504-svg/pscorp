@@ -63,6 +63,7 @@ function queueMail_(to, subject, html, logoCompanyId) {
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
   try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68
+  try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); }
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('MAIL_PENDING')) return 0;
   let quota = 0;
@@ -223,10 +224,21 @@ function backupDb_(force) {
   const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
   const sources = [['DB Pusat', ss_().getId()]];
   if (props.getProperty('MODULE_DB_ID')) sources.push(['DB Modul', props.getProperty('MODULE_DB_ID')]);
-  readAll_('Companies').forEach(function (c) { if (c.sheetId) sources.push(['Unit ' + (c.code || c.name), c.sheetId]); });
+  readAll_('Companies').forEach(function (c) { if (c.sheetId && c.type !== 'pusat') sources.push(['Unit ' + (c.code || c.name), c.sheetId]); });
+  // data keuangan (tagihan & Catatan Unit milik Unit Usaha) dicadangkan ke folder keuangan Unit Pusat, bukan ke folder umum
+  if (pstReady_()) {
+    let fin = null;
+    try { fin = bFolder_('Backup'); } catch (e) { console.warn('backup keuangan: ' + e.message); }
+    if (fin) {
+      sources.push(['Keuangan', pstUnit_().sheetId, fin]);
+      readAll_('Companies').forEach(function (c) { const x = props.getProperty('FIN_SS_' + c.id); if (x) sources.push(['Catatan ' + (c.code || c.name), x, fin]); });
+    }
+  }
+  const general = folder;
   let n = 0;
   sources.forEach(function (s) {
     try {
+      const folder = s[2] || general;
       DriveApp.getFileById(s[1]).makeCopy('Backup ' + s[0] + ' — ' + stamp, folder); n++;
       // simpan 8 salinan terakhir per sumber
       const old = [], it = folder.getFiles();
@@ -243,7 +255,7 @@ function hUserTransfer_(p, ctx) {
   const from = getUser_(str_(p.fromId, 40)), to = getUser_(str_(p.toId, 40));
   if (!from || !to || from.id === to.id) throw err_('Pilih akun asal dan akun tujuan yang berbeda', 'VALIDATION');
   const REQ = ['marketing', 'admin_uu', 'marketing_uk'];
-  if (REQ.indexOf(from.role) < 0 || REQ.indexOf(to.role) < 0) throw err_('Pemindahan hanya untuk akun Marketing / Admin Unit Usaha', 'VALIDATION');
+  if (REQ.indexOf(from.role) < 0 || REQ.indexOf(to.role) < 0) throw err_('Pemindahan hanya untuk akun Marketing / Admin Finance Unit Usaha', 'VALIDATION');
   if (to.status !== 'active') throw err_('Akun tujuan tidak aktif', 'VALIDATION');
   const fc = company_(from.companyId) || {}, tc = company_(to.companyId) || {};
   const group = function (c) { return c.parentId || c.id; };

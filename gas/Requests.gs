@@ -16,7 +16,7 @@ function canSeeRequest_(u, r) {
     case 'marketing': case 'marketing_uk': return r.createdBy === u.id;
     case 'admin_uu': return r.companyId === u.companyId;
     case 'dir_uu': return r.companyId === u.companyId || r.approverId === u.companyId;
-    case 'dir_uk': case 'admin_uk': return r.ownerId === u.companyId || r.companyId === u.companyId;   // penerima kerja + sisi pengaju (Marketing UK)
+    case 'dir_uk': case 'admin_uk': case 'fin_uk': return r.ownerId === u.companyId || r.companyId === u.companyId;   // penerima kerja + sisi pengaju (Marketing UK)
     default: return false;
   }
 }
@@ -184,7 +184,7 @@ function nextCode_(prefix) {
  */
 function hCheckout_(p, ctx) {
   const u = ctx.user;
-  if (R_REQ.indexOf(u.role) < 0) throw err_('Hanya Marketing dan Admin Unit Usaha yang dapat mengajukan', 'FORBIDDEN');
+  if (R_REQ.indexOf(u.role) < 0) throw err_('Hanya Marketing dan Admin Finance Unit Usaha yang dapat mengajukan', 'FORBIDDEN');
   return once_(p.opId, function () {
     const clientName = str_(p.client && p.client.name, 150);
     if (!clientName) throw err_('Nama perusahaan klien wajib diisi', 'VALIDATION');

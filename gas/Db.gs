@@ -4,6 +4,16 @@
  */
 /** Database PUSAT: master data + indeks ringkas lintas unit (cepat untuk daftar, dashboard, sinkron). */
 const SHEETS = {
+  // modul Keuangan (spreadsheet Unit Pusat): Paket = pekerjaan yang ditagih bersama; Tagihan = satu penagihan (DP / Pelunasan)
+  Paket: ['id', 'ownerId', 'companyId', 'approverId', 'jobs', 'total', 'dpOn', 'dpAmount', 'dpNote', 'status', 'createdBy', 'createdByName', 'createdAt', 'updatedAt'],
+  Tagihan: ['id', 'code', 'no', 'packId', 'kind', 'ownerId', 'companyId', 'approverId', 'amount', 'taxes', 'taxTotal', 'total', 'status', 'rev', 'note', 'noteBy',
+    'createdByName', 'createdAt', 'updatedAt', 'verifiedAt', 'verifiedByName', 'dueDay', 'approvedAt', 'approvedByName', 'proofs', 'proofAt', 'proofByName', 'proofNote',
+    'returnNote', 'account', 'paidAt', 'paidByName', 'remindDay', 'history', 'files', 'signs'],
+  Rekening: ['companyId', 'bank', 'number', 'holder', 'updatedAt', 'updatedByName'],
+  BukaTagihan: ['requestId', 'ownerId', 'byId', 'byName', 'at'],
+  FinSettings: ['key', 'value'],
+  FinCounters: ['key', 'n'],
+  FinSigns: ['id', 'data'],
   Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt', 'address', 'phone', 'email', 'website', 'logoDoc', 'location'],
   Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt', 'remoteBy', 'remoteName', 'remoteUntil', 'remoteToken'],
   Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked', 'actorId', 'actorName'],
@@ -33,6 +43,7 @@ const SHEETS = {
   Ops: ['opId', 'userId', 'result', 'createdAt'],
   Uploads: ['id', 'userId', 'data', 'createdAt'],
   Avatars: ['userId', 'data', 'updatedAt'],
+  Signs: ['userId', 'data', 'updatedAt'],
   MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error'],
   Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted'],
   Chats: ['id', 'kind', 'refId', 'ownerId', 'userId', 'userName', 'userRole', 'text', 'docIds', 'mentions', 'createdAt', 'deleted'],
@@ -92,7 +103,7 @@ function moduleSs_() {
 function moduleReady_() { return !!PropertiesService.getScriptProperties().getProperty('MODULE_DB_ID'); }
 
 function sheet_(name) {
-  const book = MODULE_TABLES.indexOf(name) >= 0 ? moduleSs_() : ss_();
+  const book = MODULE_TABLES.indexOf(name) >= 0 ? moduleSs_() : PST_TABLES.indexOf(name) >= 0 ? pstSs_() : ss_();
   let sh = book.getSheetByName(name);
   if (!sh && SHEETS[name]) {
     // tabel baru dari pembaruan aplikasi: dibuat otomatis tanpa perlu menjalankan setup() lagi
@@ -142,7 +153,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes'];
+  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes', 'Tagihan', 'Paket', 'Rekening', 'BukaTagihan'];
 
 function bust_(name) {
   if (_lockOn) _lockTables[name] = 1;
@@ -426,7 +437,7 @@ function prepareUnitStorage_(type, sheetId, folderId) {
   if (b.ok && !b.canEdit) throw err_('Folder Drive unit hanya bisa dilihat. Bagikan sebagai Editor ke ' + owner, 'VALIDATION');
   try { ss = SpreadsheetApp.openById(sheetId); } catch (e) { throw err_('Spreadsheet tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
   try { folder = DriveApp.getFolderById(folderId); folder.getName(); } catch (e) { throw err_('Folder Drive tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
-  const tabs = UNIT_SHEETS[type];
+  const tabs = UNIT_SHEETS[type] || {};
   Object.keys(tabs).forEach(function (name) {
     let sh = ss.getSheetByName(name);
     if (!sh) sh = ss.insertSheet(name);

@@ -11,7 +11,7 @@
  */
 const FIN_TAB = 'Keuangan';
 const FIN_COLS = ['id', 'kind', 'refId', 'code', 'fee', 'dp', 'dpAt', 't2', 't2At', 'lunas', 'lunasAt', 'note', 'createdAt', 'updatedAt', 'updatedBy', 'updatedByName'];
-const FIN_ROLES = ['admin_uu', 'dir_uu', 'admin_uk', 'dir_uk', 'admin_us'];
+const FIN_ROLES = ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'admin_us'];
 const FIN_PAYS = [['dp', 'DP'], ['t2', 'Termin 2'], ['lunas', 'Pelunasan']];
 const _fin = {};
 
@@ -27,12 +27,14 @@ function finUnitFor_(u, kind, rec) {
   if (!finUserOk_(u) || !rec) return '';
   if (kind === 'so') return u.role === 'admin_us' && rec.supportId === u.companyId ? u.companyId : '';
   if (kind !== 'req') return '';
-  if ((u.role === 'admin_uk' || u.role === 'dir_uk') && rec.ownerId === u.companyId) return u.companyId;            // penerima
+  if ((u.role === 'fin_uk' || u.role === 'admin_uk' || u.role === 'dir_uk') && rec.ownerId === u.companyId) return u.companyId;            // penerima
   if (u.role === 'admin_us') return '';
   if (rec.companyId === u.companyId && rec.ownerId !== u.companyId) return u.companyId;                              // pengaju
-  if (u.role === 'dir_uu') { const c = company_(rec.companyId); if (c && c.parentId === u.companyId) return c.id; }  // anak perusahaan
+  if (u.role === 'dir_uu' || u.role === 'admin_uu') { const c = company_(rec.companyId); if (c && c.parentId === u.companyId) return c.id; }  // anak perusahaan
   return '';
 }
+/** Admin Finance Unit Usaha induk ikut mengurus catatan anak perusahaannya (detail pengajuannya sendiri tetap milik anak). */
+function finSee_(u, r) { return canSeeRequest_(u, r) || (u.role === 'admin_uu' && (company_(r.companyId) || {}).parentId === u.companyId); }
 function finSide_(companyId, kind, rec) { return kind === 'so' ? 'support' : (rec.ownerId === companyId ? 'penerima' : 'pengaju'); }
 
 /* ---------- penyimpanan per unit ---------- */
@@ -97,7 +99,7 @@ function finOut_(f) {
 /* ---------- data pengajuan / pesanan yang boleh dicatat ---------- */
 function finRecord_(u, kind, id) {
   const rec = kind === 'so' ? findBy_('SupportOrders', 'id', id) : findBy_('Requests', 'id', id);
-  if (!rec || (kind === 'so' ? !canSeeOrder_(u, rec) : !canSeeRequest_(u, rec))) throw err_('Data tidak ditemukan');
+  if (!rec || (kind === 'so' ? !canSeeOrder_(u, rec) : !finSee_(u, rec))) throw err_('Data tidak ditemukan');
   const unit = finUnitFor_(u, kind, rec);
   if (!unit) throw err_('Catatan keuangan hanya untuk Admin & Direktur unit terkait', 'FORBIDDEN');
   return { rec: rec, unit: unit };
@@ -182,7 +184,7 @@ function finRows_(u, p) {
     });
   } else {
     readAll_('Requests').forEach(function (r) {
-      if (!canSeeRequest_(u, r)) return;
+      if (!finSee_(u, r)) return;
       const inside = inRange(r.createdAt);
       if (!inside && !(p && p.carry)) return;   // update-61: di luar periode hanya untuk antrean Belum lunas
       const unit = finUnitFor_(u, 'req', r);
@@ -206,7 +208,7 @@ function finRows_(u, p) {
     if (cancelled && (it.kind === 'so' || !f || !f.paid)) return;   // dibatalkan tanpa pembayaran → tidak dihitung
     if (it.carry && (cancelled || !f || f.lunasDone)) return;   // dari periode lain: hanya yang tercatat & belum lunas
     out.push({
-      kind: it.kind, id: r.id, code: r.code, status: st, createdAt: Number(r.createdAt) || 0,
+      noOpen: it.kind === 'req' && !canSeeRequest_(u, r), kind: it.kind, id: r.id, code: r.code, status: st, createdAt: Number(r.createdAt) || 0,
       title: it.kind === 'so' ? (r.serviceName + (r.clientName ? ' · ' + r.clientName : '')) : r.clientName,
       sub: it.kind === 'so' ? soRoute_(r) : r.serviceName,
       side: finSide_(it.unit, it.kind, r), unitName: multi ? ((company_(it.unit) || {}).name || '') : '',

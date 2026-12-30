@@ -5,7 +5,7 @@
  * Setiap tindakan tercatat sebagai "Nama (oleh Direktur/Superadmin)".
  */
 const REMOTE_IDLE_MS = 30 * 60 * 1000;     // kunci berakhir sendiri bila 30 menit tidak ada aktivitas
-const REMOTE_BLOCKED = ['auth.changePassword', 'profile.photo', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save', 'event.scan'];
+const REMOTE_BLOCKED = ['auth.changePassword', 'profile.photo', 'remote.targets', 'remote.start', 'session.list', 'session.revoke', 'user.resetPassword', 'user.save', 'user.sign', 'user.sign.get', 'event.scan'];
 
 function remoteChildren_(companyId) {
   return [companyId].concat(readAll_('Companies').filter(function (c) { return c.parentId === companyId; }).map(function (c) { return c.id; }));
@@ -14,7 +14,7 @@ function remoteChildren_(companyId) {
 /** Akun yang boleh di-remote oleh pengguna ini. */
 function remoteAllowed_(actor, target) {
   if (!target || target.id === actor.id || target.status !== 'active') return false;
-  if (actor.role === 'superadmin') return target.role !== 'superadmin';
+  if (actor.role === 'superadmin') return target.role !== 'superadmin' && R_PST.indexOf(target.role) < 0;   // akun Unit Pusat (keuangan) tidak bisa dibuka Superadmin
   if (actor.role === 'dir_uu') return ['marketing', 'admin_uu'].indexOf(target.role) >= 0 && remoteChildren_(actor.companyId).indexOf(target.companyId) >= 0;
   if (actor.role === 'dir_uk') return target.role === 'marketing_uk' && target.companyId === actor.companyId;
   return false;
