@@ -1568,3 +1568,22 @@ html.dark .tk-search:focus-within{border-color:#8fb3ff}
   .ubanners .ub-name{max-width:100%}
   .ub-logo .code{font-size:calc(13px*var(--fs))}
 }
+
+/* ===== Bilah "berkas menunggu" & bilah perjalanan: di atas menu bawah, dan di atas bilah tombol (Kembali/Keranjang/Checkout) bila ada ===== */
+@media(max-width:979px){
+  .share-bar,.tp-bar{bottom:calc(env(safe-area-inset-bottom) + var(--bottom) + 10px)}
+  body:has(#views .view:not([hidden]) .actions-bar) .share-bar{bottom:calc(env(safe-area-inset-bottom) + var(--bottom) + 92px)}
+}
+
+/* ===== Bilah berkas menunggu: menyusut jadi bulatan mengambang yang bisa digeser ===== */
+.share-bar .sb-n{display:none}
+.share-bar .sb-min{background:none!important;padding:6px!important;display:grid;place-items:center}
+.share-bar.mini{left:auto;right:12px;bottom:auto;width:52px;height:52px;padding:0;border-radius:50%;justify-content:center;gap:0;touch-action:none;cursor:grab;user-select:none}
+.share-bar.mini.l{right:auto;left:12px}
+.share-bar.mini span,.share-bar.mini button{display:none}
+.share-bar.mini .i{width:22px;height:22px}
+.share-bar.mini .sb-n{display:grid;place-items:center;position:absolute;top:-4px;right:-4px;min-width:20px;height:20px;padding:0 5px;border-radius:10px;background:var(--brand);color:#fff;font-size:calc(11px*var(--fs));box-sizing:border-box;border:2px solid #fff}
+.share-bar.drag{cursor:grabbing;transition:none}
+.share-bar.anim{animation:sbIn .2s ease-out}
+@keyframes sbIn{from{opacity:.4;transform:scale(.9)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.share-bar.anim{animation:none}}

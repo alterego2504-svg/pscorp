@@ -231,15 +231,68 @@ var Share = {
   bar: function () {
     var b = document.getElementById('shareBar');
     var show = Share.forNew() && !/^#\/(share|cart|checkout)/.test(location.hash);
-    if (!show) { if (b) b.remove(); return; }
+    if (!show) { if (b) b.remove(); clearTimeout(Share._t); return; }
+    var fresh = !b;
     if (!b) {
       b = el('div', { id: 'shareBar', class: 'share-bar', role: 'status' });
       document.body.append(b);
+      Share.drag(b);
     }
     var n = Share.list().length;
     b.innerHTML = '';
-    b.append(icEl('clip', 'sm'), el('span', null, n + ' berkas menunggu dilampirkan ke pengajuan baru'),
-      el('button', { type: 'button', onclick: function () { confirmDlg('Batalkan lampiran dari aplikasi lain?', 'Batalkan lampiran').then(function (yes) { if (yes) Share.set([]); }); } }, 'Batalkan'));
+    b.append(icEl('clip', 'sm'), el('b', { class: 'sb-n' }, String(n)), el('span', null, n + ' berkas menunggu dilampirkan ke pengajuan baru'),
+      el('button', { type: 'button', onclick: function (e) { e.stopPropagation(); confirmDlg('Batalkan lampiran dari aplikasi lain?', 'Batalkan lampiran').then(function (yes) { if (yes) Share.set([]); }); } }, 'Batalkan'),
+      el('button', { type: 'button', class: 'sb-min', 'aria-label': 'Kecilkan', html: ic('down', 'sm'), onclick: function (e) { e.stopPropagation(); Share.mini(true); } }));
+    Share.place(b);
+    // bilah lengkap tampil sebentar, lalu menyusut menjadi bulatan mengambang
+    if (fresh && !Share._mini) { clearTimeout(Share._t); Share._t = setTimeout(function () { Share.mini(true); }, 3500); }
+  },
+  /** Bulatan mengambang: true = kecil, false = bilah lengkap. */
+  mini: function (on) {
+    Share._mini = on; clearTimeout(Share._t);
+    var b = document.getElementById('shareBar'); if (!b) return;
+    Share.place(b);
+    b.classList.remove('anim'); void b.offsetWidth; b.classList.add('anim');
+    if (!on) Share._t = setTimeout(function () { Share.mini(true); }, 5000);
+  },
+  place: function (b) {
+    var pos = LS.get('share_bubble') || {};
+    b.classList.toggle('mini', !!Share._mini);
+    b.classList.toggle('l', pos.side === 'l');
+    b.style.top = Share._mini ? Share.clampY(pos.y == null ? innerHeight * 0.55 : pos.y) + 'px' : '';
+  },
+  clampY: function (y) {
+    var cs = getComputedStyle(document.documentElement);
+    var top = (parseFloat(cs.getPropertyValue('--top')) || 64) + 8, bot = (parseFloat(cs.getPropertyValue('--bottom')) || 56) + 70;
+    return Math.max(top, Math.min(innerHeight - bot, y));
+  },
+  drag: function (b) {
+    var st = null;
+    b.addEventListener('pointerdown', function (e) {
+      if (!Share._mini) return;
+      st = { x: e.clientX, y: e.clientY, top: b.getBoundingClientRect().top, moved: false };
+      b.setPointerCapture(e.pointerId);
+    });
+    b.addEventListener('pointermove', function (e) {
+      if (!st) return;
+      var dx = e.clientX - st.x, dy = e.clientY - st.y;
+      if (!st.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+      st.moved = true; b.classList.add('drag');
+      b.style.top = Share.clampY(st.top + dy) + 'px';
+      b.style.left = Math.max(4, Math.min(innerWidth - 56, e.clientX - 26)) + 'px'; b.style.right = 'auto';
+    });
+    var end = function (e) {
+      if (!st) return;
+      var moved = st.moved; st = null; b.classList.remove('drag');
+      if (!moved) { Share.mini(false); return; }
+      // lepas: menempel ke tepi terdekat (kiri/kanan)
+      var r = b.getBoundingClientRect();
+      LS.set('share_bubble', { side: (r.left + r.width / 2) < innerWidth / 2 ? 'l' : 'r', y: r.top });
+      b.style.left = ''; b.style.right = '';
+      Share.place(b);
+    };
+    b.addEventListener('pointerup', end);
+    b.addEventListener('pointercancel', end);
   }
 };
 Bus.on('native', function (m) { if (m.event === 'share') Share.take(); if (m.event === 'resume') Share.take(); });
