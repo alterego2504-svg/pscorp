@@ -764,22 +764,49 @@ var ThemeAdmin = {
   draw: function (sb, list) {
     var t = Theme.today();
     sb.innerHTML = '';
-    var card = el('div', { class: 'card' }, el('div', { class: 'between mb' }, el('b', null, 'Tema header Beranda'),
+    sb.append(ThemeAdmin.colorCard());
+    var card = el('div', { class: 'card mt' }, el('div', { class: 'between mb' }, el('b', null, 'Tema header Beranda'),
       el('button', { class: 'btn primary sm', type: 'button', html: ic('plus', 'sm') + ' Tema', onclick: function () { ThemeAdmin.form(sb, null); } })));
     if (!list.length) card.append(el('div', { html: emptyHtml('image', 'Belum ada tema. Header Beranda tampil polos.') }));
     list.forEach(function (x) {
       var stt = x.end < t ? ['end', 'Selesai'] : x.start > t ? ['wait', 'Terjadwal'] : ['on', 'Berlaku'];
       card.append(el('button', { class: 'th-row', type: 'button', onclick: function () { ThemeAdmin.form(sb, x); } },
         el('span', { class: 'th-img', style: 'background-image:url("' + x.image + '")' }),
-        el('span', { class: 'grow' }, el('b', null, x.name), el('small', null, ThemeAdmin.dayTxt(x.start) + ' – ' + ThemeAdmin.dayTxt(x.end) + ' · ' + ThemeAdmin.scopeTxt(x.scope))),
+        el('span', { class: 'grow' }, el('b', null, x.name), el('small', null, ThemeAdmin.dayTxt(x.start) + ' – ' + ThemeAdmin.dayTxt(x.end) + ' · ' + ThemeAdmin.scopeTxt(x.scope) + (x.color ? ' · warna ' + Pal.name(x.color) : ''))),
         el('span', { class: 'th-tag ' + stt[0] }, stt[1])));
     });
     card.append(el('p', { class: 'help', style: 'margin:10px 0 0' }, 'Tampil di header Beranda pada HP. Tema Unit Usaha mengalahkan tema seluruh perusahaan; tanpa tema berlaku, header polos.'));
     sb.append(card);
   },
+  /** Kotak pilihan paket warna. onPick(kunci). withNone = tambah pilihan "Tidak diubah". */
+  swatches: function (cur, onPick, withNone) {
+    var g = el('div', { class: 'pal-grid' });
+    (withNone ? [['', 'Tidak diubah', '', '', '']] : []).concat(Pal.list).forEach(function (p) {
+      g.append(el('button', { type: 'button', class: 'pal' + (p[0] === cur ? ' on' : ''), 'data-k': p[0], 'aria-pressed': p[0] === cur ? 'true' : 'false', onclick: function () { g.pick(p[0]); onPick(p[0]); } },
+        el('span', { class: 'pal-s' + (p[0] ? '' : ' none'), style: p[0] ? 'background:' + p[2] : '' }, p[0] ? [el('i', { style: 'background:' + p[3] }), el('i', { style: 'background:' + p[4] })] : null), el('span', { class: 'pal-n' }, p[1])));
+    });
+    g.pick = function (k) { $$('.pal', g).forEach(function (b) { var on = b.dataset.k === k; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }); };
+    return g;
+  },
+  /** Warna aplikasi untuk semua pengguna: ketuk = contoh langsung di layar ini, simpan = berlaku untuk semua. */
+  colorCard: function () {
+    var base = Pal.base(), pick = base, act = el('div', { class: 'row mt', hidden: true });
+    var g = ThemeAdmin.swatches(base, function (k) { pick = k; Pal.set(k); act.hidden = pick === base; });
+    var themed = Pal.now() !== base ? Pal.name(Pal.now()) : '';
+    act.append(el('button', { class: 'btn', type: 'button', onclick: function () { pick = base; g.pick(base); act.hidden = true; Pal.apply(); } }, 'Batal'),
+      el('button', { class: 'btn primary', type: 'button', onclick: function (e) {
+        var b = e.currentTarget; busy(b, true);
+        API.call('settings.save', { appColor: pick }).then(function (cfg) { DB.cfg = cfg; base = pick; act.hidden = true; saveDb(); Pal.apply(); toast('Warna aplikasi disimpan', 'ok'); })
+          .catch(function (er) { toast(er.network ? 'Butuh sinyal untuk menyimpan' : er.message, 'err'); }).finally(function () { busy(b, false); });
+      } }, 'Pakai untuk semua'));
+    return el('div', { class: 'card' }, el('b', { style: 'display:block;margin-bottom:10px' }, 'Warna aplikasi'), g, act,
+      themed ? el('p', { class: 'help', style: 'margin:10px 0 0' }, 'Sedang memakai warna ' + themed + ' dari tema yang berlaku.') : null);
+  },
+  /** Momen umum: mengisi nama & saran warna. Tanggal tetap diisi sendiri (hari raya mengikuti ketetapan pemerintah). */
+  moments: [['Tahun Baru', 'tahun-baru'], ['Imlek', 'imlek'], ['Ramadan', 'ramadan'], ['Idul Fitri', 'ramadan'], ['Idul Adha', 'idul-adha'], ['HUT RI', 'hut-ri'], ['Natal', 'natal']],
   form: function (sb, x) {
     x = x || {};
-    var img = x.image || '', text = x.text || 'light';
+    var img = x.image || '', text = x.text || 'light', color = x.color || '';
     var units = DB.companies.filter(function (c) { return c.type === 'usaha'; });
     var prev = el('label', { class: 'th-prev' + (img ? '' : ' empty'), style: img ? 'background-image:url("' + img + '")' : '' },
       el('span', null, img ? 'Ketuk untuk ganti gambar' : 'Ketuk untuk pilih gambar (otomatis dikompres)'),
@@ -795,11 +822,17 @@ var ThemeAdmin = {
     var tx = el('div', { class: 'chips' }, [['light', 'Teks terang'], ['dark', 'Teks gelap']].map(function (o) {
       return el('button', { type: 'button', class: 'chip' + (text === o[0] ? ' on' : ''), onclick: function (e) { text = o[0]; $$('.chip', tx).forEach(function (c) { c.classList.toggle('on', c === e.currentTarget); }); } }, o[1]);
     }));
-    var body = el('div', null,
+    var cg = ThemeAdmin.swatches(color, function (k) { color = k; }, true);
+    var cf = el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Warna aplikasi selama tema ini'), cg);
+    var sync = function () { cf.hidden = sc.value !== 'all'; }; sc.onchange = sync; sync();
+    var mo = x.id ? null : el('div', { class: 'fld' }, el('div', { class: 'chips' }, ThemeAdmin.moments.map(function (m) {
+      return el('button', { type: 'button', class: 'chip', onclick: function (e) { nm.value = m[0]; color = m[1]; cg.pick(color); $$('.chip', mo).forEach(function (c) { c.classList.toggle('on', c === e.currentTarget); }); } }, m[0]);
+    })));
+    var body = el('div', null, mo,
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama tema'), nm),
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Gambar latar'), prev),
       el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Mulai'), d1), el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Selesai'), d2)),
-      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku untuk'), sc),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku untuk'), sc), cf,
       el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Warna teks di header'), tx, el('div', { class: 'help' }, 'Terang untuk gambar gelap, gelap untuk gambar terang.')));
     var num = function (v) { return Number(String(v || '').replace(/-/g, '')); };
     var acts = [{ label: 'Batal' }];
@@ -808,7 +841,7 @@ var ThemeAdmin = {
         API.call('theme.delete', { id: x.id }).then(function (l) { close(); toast('Tema dihapus', 'ok'); ThemeAdmin.draw(sb, l); Sync.run(); }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); }); });
     } });
     acts.push({ label: 'Simpan tema', cls: 'primary', onClick: function (close, ev) {
-      var b = ev.currentTarget, p = { id: x.id || '', name: nm.value.trim(), start: num(d1.value), end: num(d2.value), scope: sc.value, text: text, opId: 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+      var b = ev.currentTarget, p = { id: x.id || '', name: nm.value.trim(), start: num(d1.value), end: num(d2.value), scope: sc.value, text: text, color: sc.value === 'all' ? color : '', opId: 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
       if (img !== x.image) p.image = img;
       if (!p.name) return toast('Nama tema wajib diisi', 'err');
       if (!img) return toast('Pilih gambar latar', 'err');

@@ -43,6 +43,10 @@ class Bridge(private val act: MainActivity) {
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }
             "token.clear" -> { Prefs.setToken(act, null); reply(id, true) }
             "ui.statusbar" -> act.runOnUiThread { act.setStatusIcons(args.optBoolean("darkIcons", true)); reply(id, true) }
+            "ui.navbar" -> {
+                val c = try { android.graphics.Color.parseColor(args.optString("color", "#ffffff")) } catch (e: Exception) { android.graphics.Color.WHITE }
+                act.runOnUiThread { act.setNavColor(c); reply(id, true) }
+            }
             "pickFiles" -> act.runOnUiThread {
                 pickId = id
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")

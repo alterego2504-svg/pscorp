@@ -192,7 +192,7 @@ function doGet(e) {
 /* ---------- Sinkron delta ---------- */
 function publicSettings_() {
   const s = getSettings_();
-  return { appName: s.appName, appLogo: s.appLogo, pollSeconds: Number(s.pollSeconds) || 60, uploadMaxMB: Number(s.uploadMaxMB) || 200, dueSoonDays: Number(s.dueSoonDays) || 30, slaDays: Number(s.slaDays) || 3 };
+  return { appName: s.appName, appLogo: s.appLogo, appColor: appColor_(s.appColor), pollSeconds: Number(s.pollSeconds) || 60, uploadMaxMB: Number(s.uploadMaxMB) || 200, dueSoonDays: Number(s.dueSoonDays) || 30, slaDays: Number(s.slaDays) || 3 };
 }
 
 /**
@@ -295,6 +295,7 @@ function hSettingsSave_(p, ctx) {
     if (logo.length > 45000) throw err_('Logo terlalu besar. Gunakan gambar yang lebih kecil.', 'VALIDATION');
     obj.appLogo = logo; // kosong = kembali ke logo bawaan aplikasi
   }
+  if (obj.appColor !== undefined) obj.appColor = appColor_(obj.appColor);
   withLock_(function () { saveSettings_(obj); });
   log_(ctx.user.id, 'settings_save', Object.keys(obj).join(','));
   return publicSettings_();

@@ -81,21 +81,22 @@ var Theme = {
     bar.classList.toggle('themed', !!th);
     bar.classList.toggle('tdark', !!th && th.text === 'dark');
     if (th) bar.style.setProperty('--thimg', 'url("' + th.image + '")'); else bar.style.removeProperty('--thimg');
+    Pal.apply();
     Theme.icons();
   },
-  _icons: null, _nav: false,
-  /** APK v2.3+: latar tombol navigasi HP mengikuti menu bawah (gelap di mode gelap). */
+  _icons: null, _nav: '#ffffff',
+  /** APK v2.3+: latar tombol navigasi HP mengikuti menu bawah (mode gelap & warna momen); null = putih (layar pembuka/masuk). */
   nav: function (dark) {
-    if (dark === Theme._nav) return; Theme._nav = dark;
     var c = '#ffffff';
-    if (dark) { var m = getComputedStyle($('#bottomnav')).backgroundColor.match(/\d+/g) || [32, 45, 66]; c = '#' + m.slice(0, 3).map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join(''); }
+    if (dark !== null) { var m = getComputedStyle($('#bottomnav')).backgroundColor.match(/\d+/g) || [32, 45, 66]; c = '#' + m.slice(0, 3).map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join(''); }
+    if (c === Theme._nav) return; Theme._nav = c;
     Native.call('ui.navbar', { color: c }).catch(function () { /* APK lama */ });
   },
   /** APK v2.2+: ikon jam/baterai terang atau gelap mengikuti isi yang sedang tampil di belakangnya. */
   icons: function () {
     if (!Edge.on) return;
     var B = $('#bumper'), bar = $('#topbar'), light;
-    Theme.nav(!(B && !/\b(out|gone)\b/.test(B.className)) && document.documentElement.classList.contains('dark'));
+    Theme.nav((B && !/\b(out|gone)\b/.test(B.className)) || document.body.classList.contains('auth') ? null : true);
     if (B && !/\b(out|gone)\b/.test(B.className)) light = false;                 // layar pembuka putih
     else if (document.body.classList.contains('auth')) light = !!$('.lgp');       // halaman masuk: latar hitam
     else if (!bar.hidden && !document.body.classList.contains('nohdr') && bar.classList.contains('themed') && innerWidth < 980) light = !bar.classList.contains('tdark');
@@ -107,10 +108,33 @@ var Theme = {
 };
 if (Edge.on && window.MutationObserver) (function () {
   var o = new MutationObserver(function () { Theme.icons(); });
-  [document.documentElement, document.body, $('#bumper'), $('#topbar')].forEach(function (n) { if (n) o.observe(n, { attributes: true, attributeFilter: ['class', 'hidden'] }); });
+  [document.documentElement, document.body, $('#bumper'), $('#topbar')].forEach(function (n) { if (n) o.observe(n, { attributes: true, attributeFilter: ['class', 'hidden', 'data-pal'] }); });
   Theme.icons();
 })();
 setInterval(function () { if (window.Theme && DB.me) Theme.apply(); }, 30 * 60e3);   // pergantian hari
+
+/** Paket warna aplikasi (nilainya di app.css, html[data-pal]). Tema seluruh perusahaan yang sedang berlaku boleh membawa warnanya sendiri. */
+var Pal = {
+  // kunci, nama, latar, menu/tab aktif, tombol utama
+  list: [['biru', 'Biru PSCorp', '#eef3f8', '#1d4e89', '#1d4e89'], ['krem-marun', 'Krem Marun', '#f6f0e8', '#934541', '#934541'], ['krem-biru', 'Krem Marun Biru', '#f6f0e8', '#934541', '#1d4e89'],
+    ['tahun-baru', 'Tahun Baru', '#f9f0d8', '#c08a1e', '#85590a'], ['natal', 'Natal', '#fbeceb', '#a3182a', '#a3182a'], ['ramadan', 'Ramadan & Idul Fitri', '#ffffff', '#0b6b57', '#0b6b57'],
+    ['idul-adha', 'Idul Adha', '#f1f3e2', '#55611f', '#55611f'], ['imlek', 'Imlek', '#fbf1d9', '#e0a92e', '#b3161b'], ['hut-ri', 'HUT RI', '#ffffff', '#c8141c', '#c8141c']],
+  name: function (k) { var x = Pal.list.find(function (p) { return p[0] === k; }); return x ? x[1] : ''; },
+  base: function () { return (DB.cfg && DB.cfg.appColor) || 'biru'; },
+  /** Warna yang berlaku sekarang: dari tema seluruh perusahaan bila ada, selain itu warna aplikasi. */
+  now: function () {
+    var t = Theme.today();
+    var l = DB.me ? (DB.themes || []).filter(function (x) { return x.color && (x.scope || 'all') === 'all' && x.start <= t && x.end >= t; }) : [];
+    l.sort(function (a, b) { return b.start - a.start; });
+    return l[0] ? l[0].color : Pal.base();
+  },
+  set: function (k) { var h = document.documentElement; if (!k || k === 'biru') h.removeAttribute('data-pal'); else if (h.getAttribute('data-pal') !== k) h.setAttribute('data-pal', k); },
+  apply: function () {
+    var k = Pal.now(); Pal.set(k);
+    try { localStorage.setItem('ps_pal', k === 'biru' ? '' : k); } catch (e) { /* */ }
+  }
+};
+Bus.on('show', function () { Pal.apply(); });
 
 var App = {
   home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
@@ -139,7 +163,7 @@ var App = {
     var restBOn = restB.some(function (n) { return n[0] === top; }) || rest.some(function (n) { return n[0] === cur; });
     $('#topnav').innerHTML = main.map(link).join('') + moreHtml;
     $('#bottomnav').innerHTML = mainB.map(link).join('') + '<a href="#" data-more="b" id="navMore" class="' + (restBOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya" aria-haspopup="true">' + icNav('more') + '<span class="nl">Lainnya</span>' +
-      (restB.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '<span class="nav-dot" data-dot="unread" hidden></span></a>';
+      '<span class="nav-dot" data-dot="more" data-tasks="' + (restB.some(function (n) { return n[0] === 'tasks'; }) ? 1 : 0) + '" hidden></span></a>';   // cukup titik; angkanya ada di dalam menu
     $$('[data-more]').forEach(function (m) { m.onclick = function (e) { e.preventDefault(); App.moreSheet(m.dataset.more === 'b' ? restB : rest, cur, m); }; });
     App.header(path, items);
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
@@ -191,7 +215,7 @@ var App = {
     $('#btnCart').innerHTML = ic('cart') + '<span class="badge navy" id="cb" hidden></span>';
     set('#bb', DB.unread || 0); set('#cb', Cart.count()); set('[data-badge="tasks"]', (DB.tasks || []).length);
     set('[data-badge="unread"]', DB.unread || 0); set('[data-badge="cart"]', Cart.count());
-    $$('[data-dot="unread"]').forEach(function (d) { d.hidden = !DB.unread; });
+    $$('[data-dot="more"]').forEach(function (d) { d.hidden = !(DB.unread || (d.dataset.tasks === '1' && (DB.tasks || []).length)); });
   },
   loggedIn: function (r) {
     S.token = r.token; LS.set('token', r.token);
@@ -364,7 +388,7 @@ var UiUpdate = {
     } else {
       if (startPath && startPath !== 'login') App.pending = startPath;
       API.call('app.config').then(function (c) {
-        DB.cfg = c; saveDb();
+        DB.cfg = c; saveDb(); Pal.apply();
         var im = document.querySelector('#lf .logo img'); if (im) im.src = c.appLogo || 'img/logo.png';
       }).catch(function () {});
       Router.go('login');

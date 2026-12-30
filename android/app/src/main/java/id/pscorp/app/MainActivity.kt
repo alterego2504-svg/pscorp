@@ -47,6 +47,8 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var insetTop = 0      // tinggi area jam/baterai (px layar)
     @Volatile private var edge = false      // web menggambar sampai ke belakang jam/baterai
     private var statusDark = true
+    private var navColor = Color.WHITE      // latar tombol navigasi HP (gelap di mode gelap)
+    private lateinit var rootView: FrameLayout
     @Volatile private var webShown = false
     /* pembaruan tampilan tanpa keluar aplikasi */
     @Volatile private var uiPending = false
@@ -92,6 +94,7 @@ class MainActivity : AppCompatActivity() {
         // bar navigasi, poni kamera, dan keyboard supaya tampilan tetap seperti sebelumnya.
         WindowCompat.setDecorFitsSystemWindows(window, false)
         root.setBackgroundColor(Color.WHITE)
+        rootView = root
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
@@ -230,13 +233,17 @@ class MainActivity : AppCompatActivity() {
     fun navBarStyle() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.show(WindowInsetsCompat.Type.navigationBars())
-        if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = Color.WHITE   // API 35+: latar dari root (putih)
-        c.isAppearanceLightNavigationBars = true
+        if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = navColor   // API 35+: latar dari root (putih)
+        if (::rootView.isInitialized) rootView.setBackgroundColor(navColor)
+        c.isAppearanceLightNavigationBars = androidx.core.graphics.ColorUtils.calculateLuminance(navColor) > 0.5
         c.isAppearanceLightStatusBars = statusDark || (::lock.isInitialized && lock.showing())   // layar kunci berlatar putih
     }
 
     /** Warna ikon jam/baterai mengikuti isi di belakangnya: true = gelap (latar terang), false = terang (latar gelap). */
     fun setStatusIcons(dark: Boolean) { statusDark = dark; navBarStyle() }
+
+    /** Latar tombol navigasi HP mengikuti warna menu bawah (mode terang/gelap). */
+    fun setNavColor(color: Int) { navColor = color; navBarStyle() }
 
     /** Dipanggil web saat dimuat: halaman digambar sampai ke belakang jam/baterai dan mengatur jaraknya sendiri. */
     fun useEdge() { edge = true; runOnUiThread { placeWeb() } }
