@@ -594,11 +594,11 @@ var PageSettings = {
   keep: true, live: false,
   render: function (v) {
     var st = v._st = v._st || { tab: 'umum' };
-    var tabs = [['umum', 'Umum'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi'], ['log', 'Log']];
+    var tabs = [['umum', 'Umum'], ['tema', 'Tema'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi'], ['log', 'Log']];
     v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div>' + tabBarHtml(tabs, st.tab) + '<div id="sb">' + loadingHtml() + '</div>';
     var sb = $('#sb', v);
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; if (t.dataset.tab === 'libur') return Router.go('holidays'); st.tab = t.dataset.tab; PageSettings.render(v); };
-    tabSwipe(v, ['umum', 'kat', 'sesi', 'log'], st.tab, function (k) { st.tab = k; PageSettings.render(v); });
+    tabSwipe(v, ['umum', 'tema', 'kat', 'sesi', 'log'], st.tab, function (k) { st.tab = k; PageSettings.render(v); });
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
@@ -626,6 +626,7 @@ var PageSettings = {
       };
       sb.append(form);
     }).catch(fail);
+    if (st.tab === 'tema') return ThemeAdmin.render(sb);
     if (st.tab === 'kat') {
       var cats = DB.categories;
       sb.innerHTML = '<div class="card"><div class="between mb"><h3 style="margin:0">Kategori layanan</h3><button class="btn primary sm" id="ak" type="button">' + ic('plus', 'sm') + ' Kategori</button></div><div class="list">' +
@@ -747,5 +748,88 @@ var PageArchive = {
     card.append(box);
     v.append(card);
     upd();
+  }
+};
+
+
+/* ---------- Tema latar header Beranda (Superadmin) ---------- */
+var ThemeAdmin = {
+  dayIso: function (n) { n = String(n || ''); return n.length === 8 ? n.slice(0, 4) + '-' + n.slice(4, 6) + '-' + n.slice(6) : ''; },
+  dayTxt: function (n) { n = Number(n); var d = new Date(Date.UTC(Math.floor(n / 1e4), Math.floor(n / 100) % 100 - 1, n % 100)); return d.getUTCDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'][d.getUTCMonth()] + ' ' + d.getUTCFullYear(); },
+  scopeTxt: function (s) { if (!s || s === 'all') return 'Seluruh perusahaan'; var c = comp(s); return c ? c.name : 'Unit Usaha'; },
+  render: function (sb) {
+    sb.innerHTML = loadingHtml();
+    API.call('theme.list').then(function (l) { ThemeAdmin.draw(sb, l); }).catch(function (e) { sb.innerHTML = emptyHtml('alert', e.network ? 'Butuh sinyal untuk memuat tema' : e.message); });
+  },
+  draw: function (sb, list) {
+    var t = Theme.today();
+    sb.innerHTML = '';
+    var card = el('div', { class: 'card' }, el('div', { class: 'between mb' }, el('b', null, 'Tema header Beranda'),
+      el('button', { class: 'btn primary sm', type: 'button', html: ic('plus', 'sm') + ' Tema', onclick: function () { ThemeAdmin.form(sb, null); } })));
+    if (!list.length) card.append(el('div', { html: emptyHtml('image', 'Belum ada tema. Header Beranda tampil polos.') }));
+    list.forEach(function (x) {
+      var stt = x.end < t ? ['end', 'Selesai'] : x.start > t ? ['wait', 'Terjadwal'] : ['on', 'Berlaku'];
+      card.append(el('button', { class: 'th-row', type: 'button', onclick: function () { ThemeAdmin.form(sb, x); } },
+        el('span', { class: 'th-img', style: 'background-image:url("' + x.image + '")' }),
+        el('span', { class: 'grow' }, el('b', null, x.name), el('small', null, ThemeAdmin.dayTxt(x.start) + ' – ' + ThemeAdmin.dayTxt(x.end) + ' · ' + ThemeAdmin.scopeTxt(x.scope))),
+        el('span', { class: 'th-tag ' + stt[0] }, stt[1])));
+    });
+    card.append(el('p', { class: 'help', style: 'margin:10px 0 0' }, 'Tampil di header Beranda pada HP. Tema Unit Usaha mengalahkan tema seluruh perusahaan; tanpa tema berlaku, header polos.'));
+    sb.append(card);
+  },
+  form: function (sb, x) {
+    x = x || {};
+    var img = x.image || '', text = x.text || 'light';
+    var units = DB.companies.filter(function (c) { return c.type === 'usaha'; });
+    var prev = el('label', { class: 'th-prev' + (img ? '' : ' empty'), style: img ? 'background-image:url("' + img + '")' : '' },
+      el('span', null, img ? 'Ketuk untuk ganti gambar' : 'Ketuk untuk pilih gambar (otomatis dikompres)'),
+      el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
+        var fl = e.target.files[0]; if (!fl) return;
+        ThemeAdmin.compress(fl).then(function (u) { img = u; prev.style.backgroundImage = 'url("' + u + '")'; prev.classList.remove('empty'); prev.firstChild.textContent = 'Ketuk untuk ganti gambar'; })
+          .catch(function (er) { toast(er.message, 'err'); });
+      } }));
+    var nm = el('input', { value: x.name || '', maxlength: 80, placeholder: 'Mis. Akhir Tahun 2026' });
+    var d1 = el('input', { type: 'date', value: ThemeAdmin.dayIso(x.start) }), d2 = el('input', { type: 'date', value: ThemeAdmin.dayIso(x.end) });
+    var sc = el('select', null, el('option', { value: 'all' }, 'Seluruh perusahaan'), units.map(function (c) { return el('option', { value: c.id }, c.name); }));
+    sc.value = x.scope || 'all';
+    var tx = el('div', { class: 'chips' }, [['light', 'Teks terang'], ['dark', 'Teks gelap']].map(function (o) {
+      return el('button', { type: 'button', class: 'chip' + (text === o[0] ? ' on' : ''), onclick: function (e) { text = o[0]; $$('.chip', tx).forEach(function (c) { c.classList.toggle('on', c === e.currentTarget); }); } }, o[1]);
+    }));
+    var body = el('div', null,
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nama tema'), nm),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Gambar latar'), prev),
+      el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Mulai'), d1), el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Selesai'), d2)),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Berlaku untuk'), sc),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Warna teks di header'), tx, el('div', { class: 'help' }, 'Terang untuk gambar gelap, gelap untuk gambar terang.')));
+    var num = function (v) { return Number(String(v || '').replace(/-/g, '')); };
+    var acts = [{ label: 'Batal' }];
+    if (x.id) acts.unshift({ label: 'Hapus', cls: 'danger', onClick: function (close) {
+      confirmDlg('Hapus tema "' + x.name + '"?', 'Hapus tema').then(function (yes) { if (!yes) return;
+        API.call('theme.delete', { id: x.id }).then(function (l) { close(); toast('Tema dihapus', 'ok'); ThemeAdmin.draw(sb, l); Sync.run(); }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk menghapus' : e.message, 'err'); }); });
+    } });
+    acts.push({ label: 'Simpan tema', cls: 'primary', onClick: function (close, ev) {
+      var b = ev.currentTarget, p = { id: x.id || '', name: nm.value.trim(), start: num(d1.value), end: num(d2.value), scope: sc.value, text: text, opId: 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) };
+      if (img !== x.image) p.image = img;
+      if (!p.name) return toast('Nama tema wajib diisi', 'err');
+      if (!img) return toast('Pilih gambar latar', 'err');
+      if (!p.start || !p.end) return toast('Isi tanggal mulai dan selesai', 'err');
+      if (p.end < p.start) return toast('Tanggal selesai tidak boleh sebelum tanggal mulai', 'err');
+      busy(b, true);
+      API.call('theme.save', p).then(function (l) { close(); toast('Tema disimpan', 'ok'); ThemeAdmin.draw(sb, l); Sync.run(); })
+        .catch(function (e) { toast(e.network ? 'Butuh sinyal untuk menyimpan' : e.message, 'err'); }).finally(function () { busy(b, false); });
+    } });
+    modal({ title: x.id ? 'Ubah tema' : 'Tema baru', body: body, actions: acts });
+  },
+  /** Gambar header: WebP lebar, dikecilkan bertahap sampai muat di satu sel Spreadsheet. */
+  compress: function (file) {
+    var steps = [[1080, 0.75], [960, 0.7], [820, 0.65], [720, 0.6], [600, 0.55]];
+    function attempt(i) {
+      if (i >= steps.length) return Promise.reject(new Error('Gambar terlalu besar, coba gambar yang lebih sederhana'));
+      return compressImage(file, steps[i][0], steps[i][1], 'image/webp').then(function (u) {
+        if (!/^data:image\/webp/.test(u)) return compressImage(file, steps[i][0], steps[i][1], 'image/jpeg', '#ffffff');
+        return u;
+      }).then(function (u) { return u.length <= 47000 ? u : attempt(i + 1); });
+    }
+    return attempt(0);
   }
 };

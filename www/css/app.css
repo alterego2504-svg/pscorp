@@ -1587,3 +1587,37 @@ html.dark .tk-search:focus-within{border-color:#8fb3ff}
 .share-bar.anim{animation:sbIn .2s ease-out}
 @keyframes sbIn{from{opacity:.4;transform:scale(.9)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:reduce){.share-bar.anim{animation:none}}
+
+/* ===== HP: judul bagian (Minggu ini, Statistik periode terpilih, Grafik, ...) sejajar teks tab (16 dari tepi) ===== */
+@media(max-width:759px){
+  .tk-sec{padding:0 8px}
+  .card .tk-sec{padding:0}
+}
+
+/* ===== HP: header hanya di Beranda; latar header bertema ===== */
+.nav-dot{position:absolute;top:9px;left:calc(50% + 9px);width:9px;height:9px;border-radius:50%;background:#d92d20;border:2px solid var(--card)}
+.bottomnav a{position:relative}
+.sh-ic{position:relative}
+.sh-ic .badge{position:absolute;top:-5px;right:-6px}
+@media(max-width:979px){
+  body.nohdr .topbar{display:none}
+  body.nohdr{--top:0px}
+  .topbar.themed{background-color:#5a2421;background-image:var(--thimg);background-size:cover;background-position:center;border-bottom:0}
+  .topbar.themed:not(.tdark) .hello small,.topbar.themed:not(.tdark) .hello b{color:#fff}
+  .topbar.themed:not(.tdark) .brand img{filter:brightness(0) invert(1)}
+  .topbar.themed:not(.tdark) .ibtn{background:rgba(255,255,255,.14);border-color:rgba(255,255,255,.4)}
+  .topbar.themed:not(.tdark) .ibtn svg{fill:#fff}
+  .topbar.themed:not(.tdark) .avatar{box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+  .topbar.themed.tdark .ibtn{background:rgba(255,255,255,.55)}
+  .topbar.themed .ulg{background:#fff}
+}
+/* Pengaturan › Tema */
+.th-row{display:flex;gap:10px;align-items:center;width:100%;padding:10px 0;border:0;border-top:1px solid var(--line2);background:none;text-align:left;font:inherit;color:inherit;cursor:pointer}
+.card .th-row:nth-child(2){border-top:0}
+.th-img{width:76px;height:40px;border-radius:10px;flex:none;background:#ddd center/cover}
+.th-row b{display:block;font-size:calc(13px*var(--fs))}.th-row small{display:block;color:var(--muted);font-size:calc(11px*var(--fs))}
+.th-tag{flex:none;font-size:calc(10px*var(--fs));padding:2px 8px;border-radius:99px;font-weight:700}
+.th-tag.on{background:var(--ok-bg);color:var(--ok)}.th-tag.wait{background:var(--info-bg);color:var(--info)}.th-tag.end{background:var(--gray-bg);color:var(--muted)}
+.th-prev{position:relative;display:flex;align-items:flex-end;height:72px;border-radius:14px;background:#5a2421 center/cover;overflow:hidden;cursor:pointer}
+.th-prev span{flex:1;padding:6px 10px;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;font-size:calc(11px*var(--fs))}
+.th-prev.empty{background:var(--bg2);border:1px dashed var(--line2);align-items:center}.th-prev.empty span{background:none;color:var(--muted);text-align:center}

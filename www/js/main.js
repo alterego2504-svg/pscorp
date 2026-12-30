@@ -64,6 +64,56 @@ Router.add(/^org$/, guard(PageOrg, R.sup));
 Router.add(/^settings$/, guard(PageSettings, R.sup));
 Router.add(/^archive$/, guard(PageArchive, R.sup));
 
+/** Tema latar header Beranda (HP): dipilih otomatis menurut tanggal; tema Unit Usaha mengalahkan tema seluruh perusahaan. */
+var Theme = {
+  today: function () { var d = new Date(Date.now() + 7 * 3600e3); return d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 + d.getUTCDate(); },
+  active: function () {
+    var u = DB.me; if (!u) return null;
+    var c = comp(u.companyId), sc = ['all']; if (c) { sc.push(c.id); if (c.parentId) sc.push(c.parentId); }
+    var t = Theme.today();
+    var l = (DB.themes || []).filter(function (x) { return x.image && x.start <= t && x.end >= t && sc.indexOf(x.scope || 'all') >= 0; });
+    l.sort(function (a, b) { return ((b.scope !== 'all') - (a.scope !== 'all')) || (b.start - a.start); });
+    return l[0] || null;
+  },
+  apply: function () {
+    var bar = $('#topbar'); if (!bar) return;
+    var th = Theme.active();
+    bar.classList.toggle('themed', !!th);
+    bar.classList.toggle('tdark', !!th && th.text === 'dark');
+    if (th) bar.style.setProperty('--thimg', 'url("' + th.image + '")'); else bar.style.removeProperty('--thimg');
+    // APK v2.1+: area jam/baterai ikut warna tema saat header bertema tampil (HP)
+    var onHdr = th && !document.body.classList.contains('nohdr') && innerWidth < 980;
+    if (!onHdr) return Theme.bar('#ffffff', true);
+    Theme.tint(th).then(function (c) { Theme.bar(c, th.text === 'dark'); });
+  },
+  _tint: {},
+  /** Warna rata-rata tepi atas gambar tema (untuk area jam/baterai). */
+  tint: function (th) {
+    if (Theme._tint[th.id + th.updatedAt]) return Promise.resolve(Theme._tint[th.id + th.updatedAt]);
+    return new Promise(function (res) {
+      var im = new Image();
+      im.onload = function () {
+        try {
+          var cv = document.createElement('canvas'); cv.width = 16; cv.height = 4;
+          var g = cv.getContext('2d'); g.drawImage(im, 0, 0, im.width, Math.max(1, im.height * 0.15), 0, 0, 16, 4);
+          var d = g.getImageData(0, 0, 16, 4).data, r = 0, gg = 0, b = 0, n = d.length / 4;
+          for (var i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+          var hx = function (v) { return ('0' + Math.round(v / n).toString(16)).slice(-2); };
+          res(Theme._tint[th.id + th.updatedAt] = '#' + hx(r) + hx(gg) + hx(b));
+        } catch (e) { res('#ffffff'); }
+      };
+      im.onerror = function () { res('#ffffff'); };
+      im.src = th.image;
+    });
+  },
+  _last: '',
+  bar: function (color, darkIcons) {
+    var k = color + darkIcons; if (k === Theme._last || Native.kind !== 'android') return; Theme._last = k;
+    Native.call('ui.statusbar', { color: color, darkIcons: darkIcons }).catch(function () { /* APK lama */ });
+  }
+};
+setInterval(function () { if (window.Theme && DB.me) Theme.apply(); }, 30 * 60e3);   // pergantian hari
+
 var App = {
   home: function () { if (!S.token) return 'login'; var n = NAVS[role()]; return n ? n[0][0] : 'account'; },
   nav: function (path) {
@@ -83,9 +133,17 @@ var App = {
     var restOn = rest.some(function (n) { return n[0] === cur; });
     var moreHtml = rest.length ? '<a href="#" data-more="1" class="' + (restOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya" aria-haspopup="true">' + icNav('more') + '<span class="nl">Lainnya</span>' +
       (rest.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</a>' : '';
+    // HP: lonceng, keranjang & akun juga ada di "Lainnya" (header hanya tampil di Beranda)
+    var extras = [['notif', 'Notifikasi', 'bell', 'unread']];
+    if (REQUESTERS.indexOf(u.role) >= 0) extras.push(['cart', 'Keranjang', 'cart', 'cart']);
+    extras.push(['account', 'Akun', 'user']);
+    var mainB = items.length > NAV_MAIN ? items.slice(0, NAV_MAIN) : items, restB = extras.concat(items.slice(mainB.length));
+    var restBOn = restB.some(function (n) { return n[0] === top; }) || rest.some(function (n) { return n[0] === cur; });
     $('#topnav').innerHTML = main.map(link).join('') + moreHtml;
-    $('#bottomnav').innerHTML = main.map(link).join('') + moreHtml.replace('data-more="1"', 'data-more="1" id="navMore"');
-    $$('[data-more]').forEach(function (m) { m.onclick = function (e) { e.preventDefault(); App.moreSheet(rest, cur, m); }; });
+    $('#bottomnav').innerHTML = mainB.map(link).join('') + '<a href="#" data-more="b" id="navMore" class="' + (restBOn ? 'on' : '') + '" title="Lainnya" aria-label="Lainnya" aria-haspopup="true">' + icNav('more') + '<span class="nl">Lainnya</span>' +
+      (restB.some(function (n) { return n[0] === 'tasks'; }) ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '<span class="nav-dot" data-dot="unread" hidden></span></a>';
+    $$('[data-more]').forEach(function (m) { m.onclick = function (e) { e.preventDefault(); App.moreSheet(m.dataset.more === 'b' ? restB : rest, cur, m); }; });
+    App.header(path, items);
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
     $('#greet').textContent = greeting();
     $('#uname').textContent = u.name;
@@ -98,6 +156,14 @@ var App = {
     $('#btnCart').hidden = REQUESTERS.indexOf(u.role) < 0;
     App.badges();
   },
+  /** HP: header hanya di Beranda katalog (atau halaman pertama bila peran tanpa Beranda); halaman lain tanpa header. */
+  header: function (path, items) {
+    var top = String(path || '').split('/')[0];
+    var hasHome = (items || []).some(function (n) { return n[0] === 'home'; });
+    var show = top === 'home' || (!hasHome && top === App.home());
+    document.body.classList.toggle('nohdr', !show);
+    Theme.apply();
+  },
   /** Lembar "Lainnya" (HP): daftar menu sisa, muncul dari bawah. */
   moreSheet: function (rest, cur, anchor) {
     var close = function () { back.classList.remove('in'); setTimeout(function () { back.remove(); }, 200); };
@@ -105,7 +171,7 @@ var App = {
     var sh = el('div', { class: 'msheet', role: 'dialog', 'aria-label': 'Menu lainnya' }, el('div', { class: 'sh-grab' }), el('div', { class: 'sh-t' }, 'Menu lainnya'));
     var g = el('div', { class: 'sh-grid' });
     rest.forEach(function (n) {
-      g.append(el('a', { href: '#/' + n[0], class: 'sh-it' + (cur === n[0] ? ' on' : ''), html: '<span class="sh-ic">' + icNav(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : '') + '</span><span>' + esc(n[1]) + '</span>', onclick: close }));
+      g.append(el('a', { href: '#/' + n[0], class: 'sh-it' + (cur === n[0] ? ' on' : ''), html: '<span class="sh-ic">' + icNav(n[2]) + (n[0] === 'tasks' ? '<span class="badge navy" data-badge="tasks" hidden></span>' : n[3] ? '<span class="badge" data-badge="' + n[3] + '" hidden></span>' : '') + '</span><span>' + esc(n[1]) + '</span>', onclick: close }));
     });
     sh.append(g); back.append(sh); $('#modalRoot').append(back);
     // laptop: panel kecil tepat di bawah ikon Lainnya
@@ -126,6 +192,8 @@ var App = {
     $('#btnBell').innerHTML = ic('bell') + '<span class="badge" id="bb" hidden></span>';
     $('#btnCart').innerHTML = ic('cart') + '<span class="badge navy" id="cb" hidden></span>';
     set('#bb', DB.unread || 0); set('#cb', Cart.count()); set('[data-badge="tasks"]', (DB.tasks || []).length);
+    set('[data-badge="unread"]', DB.unread || 0); set('[data-badge="cart"]', Cart.count());
+    $$('[data-dot="unread"]').forEach(function (d) { d.hidden = !DB.unread; });
   },
   loggedIn: function (r) {
     S.token = r.token; LS.set('token', r.token);

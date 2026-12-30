@@ -64,6 +64,9 @@ function routes_() {
     'session.revoke': { roles: R_SUPER, fn: hSessionRevoke_ },
     'settings.get': { roles: R_SUPER, fn: hSettingsGet_ },
     'settings.save': { roles: R_SUPER, fn: hSettingsSave_ },
+    'theme.list': { roles: R_SUPER, fn: hThemeList_ },
+    'theme.save': { roles: R_SUPER, fn: hThemeSave_ },
+    'theme.delete': { roles: R_SUPER, fn: hThemeDelete_ },
     'logs.list': { roles: R_SUPER, fn: hLogs_ },
     'archive.list': { roles: R_SUPER, fn: hArchiveList_ },
     'archive.prepare': { roles: R_SUPER, fn: hArchivePrepare_ },
@@ -214,6 +217,7 @@ function hSync_(p, ctx) {
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Infos')) out.infos = infosFor_(u);
   if (changed('Holidays')) out.holidays = holidaysFor_(u);
+  if (changed('Themes')) out.themes = themesFor_(u);
   if (changed('Companies')) out.companies = publicCompanies_();
   if (changed('Categories')) out.categories = categories_();
   if (changed('Services')) out.services = servicesFor_(u);

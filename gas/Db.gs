@@ -28,6 +28,7 @@ const SHEETS = {
   Settings: ['key', 'value'],
   Logs: ['ts', 'userId', 'action', 'detail'],
   Holidays: ['id', 'day', 'name', 'type', 'unitIds', 'createdBy', 'createdAt', 'deleted'],
+  Themes: ['id', 'name', 'image', 'start', 'end', 'scope', 'text', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
   Actions: ['id', 'requestId', 'act', 'userId', 'userName', 'role', 'companyId', 'at'],
   Ops: ['opId', 'userId', 'result', 'createdAt'],
   Uploads: ['id', 'userId', 'data', 'createdAt'],
@@ -141,7 +142,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays'];
+  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes'];
 
 function bust_(name) {
   delete _mem[name];

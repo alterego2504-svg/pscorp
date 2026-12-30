@@ -309,7 +309,8 @@ var Sync = {
   },
   merge: function (d) {
     if (d.photo !== undefined) DB.photo = d.photo;
-    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'trips', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
+    ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'trips', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays', 'themes'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
+    if (d.themes !== undefined && window.Theme) setTimeout(Theme.apply, 0);
     if (d.cart !== undefined && !Cart.dirty) DB.cart = d.cart;
     if (d.full) {
       Object.keys(DB.requests).forEach(function (k) { if (!DB.requests[k].pending) delete DB.requests[k]; });
