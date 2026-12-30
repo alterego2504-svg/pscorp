@@ -46,13 +46,13 @@ function hUploadStart_(p, ctx) {
   const max = Number(getSettings_().uploadMaxMB || 200) * 1048576;
   if (size <= 0) throw err_('File kosong');
   const t = p.target || {};
-  let used = 0, folderId = '';
+  let used = 0, folderId = '', storeId = '', sub = '';
   if (t.type === 'request') {
     const r = getVisibleRequest_(u, t.requestId);
     if (!isRequesterSide_(u, r) && !isOwnerAdmin_(u, r)) throw err_('Anda tidak bisa mengunggah ke pengajuan ini', 'FORBIDDEN');
     used = readAll_('Documents').filter(function (d) { return d.kind !== 'checklist' && String(d.requestIds).split(',').indexOf(r.id) >= 0; })
       .reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
-    folderId = unitInfo_(r.ownerId).driveFolderId;
+    folderId = unitInfo_(r.ownerId).driveFolderId; storeId = r.ownerId;
     t.ownerId = r.ownerId;
   } else if (t.type === 'chat') {
     chatReady_();
@@ -60,10 +60,11 @@ function hUploadStart_(p, ctx) {
     if (ref.closed) throw err_('Chat sudah ditutup', 'VALIDATION');
     if (size > 25 * 1048576) throw err_('Lampiran chat maksimal 25 MB', 'VALIDATION');
     t.kind = ref.kind; t.refId = ref.id;
-    folderId = unitInfo_(ref.ownerId).driveFolderId;
+    folderId = unitInfo_(ref.ownerId).driveFolderId; storeId = ref.ownerId;
     t.ownerId = ref.ownerId;
   } else if (t.type === 'info') {
     if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Anda tidak bisa mengunggah informasi', 'FORBIDDEN');
+    if (storeOf_(u.companyId)) { storeId = u.companyId; if (company_(u.companyId).type === 'pusat') sub = 'Informasi'; }
     folderId = infoFolderId_(u);
     t.ownerId = u.role === 'superadmin' ? '' : (u.companyId || '');
   } else {
@@ -72,15 +73,21 @@ function hUploadStart_(p, ctx) {
     folderId = stagingFolder_();
     t.type = 'cart';
   }
-  t.folderId = folderId;
   if (used + size > max) throw err_('Melebihi batas ' + getSettings_().uploadMaxMB + ' MB per pengajuan (terpakai ' + Math.round(used / 1048576) + ' MB)', 'VALIDATION');
-  const res = UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,size,name', {
+  const fileName = Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd-HHmm') + '_' + u.username + '_' + name, unit = storeOf_(storeId);
+  let session = '';
+  if (unit) {   // sesi unggah dibuat akun unit, jadi berkasnya milik unit sejak awal
+    try { const s = store_(unit, 'start', { name: fileName, mime: mime, size: size, sub: sub }); session = s.session; folderId = s.folderId; }
+    catch (e) { console.warn('penyimpan ' + unit.code + ': ' + e.message); folderId = stagingFolder_(); t.held = '1'; }
+  }
+  t.folderId = folderId;
+  const res = session ? null : UrlFetchApp.fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,size,name', {
     method: 'post', contentType: 'application/json; charset=UTF-8', muteHttpExceptions: true,
     headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), 'X-Upload-Content-Type': mime, 'X-Upload-Content-Length': String(size) },
-    payload: JSON.stringify({ name: Utilities.formatDate(new Date(), tz_(), 'yyyyMMdd-HHmm') + '_' + u.username + '_' + name, parents: [folderId] })
+    payload: JSON.stringify({ name: fileName, parents: [folderId] })
   });
-  const session = headerOf_(res, 'Location');
-  if (res.getResponseCode() !== 200 || !session) throw err_('Gagal menyiapkan unggahan: ' + res.getContentText().slice(0, 200));
+  if (res) session = headerOf_(res, 'Location');
+  if (!session) throw err_('Gagal menyiapkan unggahan: ' + res.getContentText().slice(0, 200));
   const id = uid_('up');
   const data = JSON.stringify({ uid: u.id, name: name, mime: mime, size: size, session: session, target: t });
   CacheService.getScriptCache().put('up_' + id, data, 21600);
@@ -147,7 +154,7 @@ function commitUpload_(ctx, uploadId, t, fileId) {
 }
 function commitUploadOnce_(ctx, uploadId, t, fileId) {
   const u = ctx.user;
-  const f = DriveApp.getFileById(fileId);
+  const f = waitFile_(fileId);
   const folder = (t.target || {}).folderId;
   let inFolder = false;
   const it = f.getParents();
@@ -157,12 +164,13 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
   try { deleteRows_('Uploads', readAll_('Uploads').filter(function (r) { return r.id === uploadId; })); } catch (e) { /* abaikan */ }
   const target = t.target || {};
   let notice = null;
+  const held = target.held ? storeHold_() : '';
   const doc = withLock_(function () {
     const isChat = target.type === 'chat';
     const d = { id: uid_('d'), ownerId: target.ownerId || '', requestIds: target.type === 'request' ? target.requestId : isChat ? (target.kind === 'so' ? 'so:' : '') + target.refId : '',
       cartUserId: target.type === 'request' || isChat ? '' : u.id,
       name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : isChat ? 'chat' : 'awal',
-      docRequestId: str_(target.docRequestId, 40), uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
+      docRequestId: str_(target.docRequestId, 40), uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now(), held: held };
     insert_('Documents', d);
     if (target.type === 'request') {
       uInsert_(target.ownerId, 'Dokumen', d);
@@ -191,7 +199,7 @@ function cleanCart_() {
   let gone = [];
   withLock_(function () {
     gone = readAll_('Documents').filter(function (d) { return d.cartUserId && Number(d.createdAt) && age(d) >= CART_KEEP_DAYS; });
-    gone.forEach(function (d) { try { DriveApp.getFileById(d.fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ } });
+    gone.forEach(function (d) { if (d.kind === 'info') trashFile_(d.fileId); else killFile_(d.fileId); });
     if (gone.length) deleteRows_('Documents', gone);
   });
   const g = by(gone), w = by(readAll_('Documents').filter(function (d) { return d.cartUserId && age(d) === CART_KEEP_DAYS - 2; }));
@@ -205,7 +213,7 @@ function hDocDelete_(p, ctx) {
   return withLock_(function () {
     const d = findBy_('Documents', 'id', p.id);
     if (!d || d.cartUserId !== ctx.user.id) throw err_('Dokumen tidak ditemukan');
-    try { DriveApp.getFileById(d.fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ }
+    if (d.kind === 'info') trashFile_(d.fileId); else killFile_(d.fileId);
     deleteRows_('Documents', [d]);
     return true;
   });
@@ -225,7 +233,11 @@ function hFileRead_(p, ctx) {
   const res = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(d.fileId) + '?alt=media&supportsAllDrives=true', {
     muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + start + '-' + end }
   });
-  const code = res.getResponseCode();
+  const code = res.getResponseCode(), GONE = 'Berkas sudah dihapus oleh unit pemiliknya';
+  if (code === 404) throw err_(GONE, 'GONE');
+  if (!start && storeOf_(d.ownerId)) {   // unit membuangnya ke Sampah → anggap sudah dihapus
+    try { if (DriveApp.getFileById(d.fileId).isTrashed()) throw err_(GONE, 'GONE'); } catch (e) { if (e.code === 'GONE') throw e; }
+  }
   if (code !== 200 && code !== 206) throw err_('Gagal membaca file (' + code + ')');
   return { name: d.name, mime: d.mime, size: size, data: Utilities.base64Encode(res.getContent()), next: end + 1 < size ? end + 1 : null };
 }
@@ -235,8 +247,8 @@ function savePhoto_(b64, name, orderId, supportId) {
   if (!b64) return '';
   const bytes = Utilities.base64Decode(String(b64));
   if (bytes.length > 2 * 1048576) throw err_('Foto maksimal 2 MB');
-  const f = unitFolder_(supportId).createFile(Utilities.newBlob(bytes, 'image/jpeg', name || ('bukti_' + Date.now() + '.jpg')));
-  const d = { id: uid_('d'), ownerId: supportId, requestIds: 'so:' + orderId, cartUserId: '', name: f.getName(), mime: 'image/jpeg', size: bytes.length, fileId: f.getId(), kind: 'bukti', docRequestId: '', uploadedBy: '', uploadedByName: '', createdAt: Date.now() };
+  const nm = name || ('bukti_' + Date.now() + '.jpg'), f = storePut_(supportId, Utilities.newBlob(bytes, 'image/jpeg', nm), nm);
+  const d = { id: uid_('d'), ownerId: supportId, requestIds: 'so:' + orderId, cartUserId: '', name: nm, mime: 'image/jpeg', size: bytes.length, fileId: f.id, held: f.held, kind: 'bukti', docRequestId: '', uploadedBy: '', uploadedByName: '', createdAt: Date.now() };
   insert_('Documents', d);
   uInsert_(supportId, 'Dokumen', d);
   return d.id;

@@ -323,8 +323,8 @@ function hDkProof_(p, ctx) {
       const bytes = Utilities.base64Decode(String(p.photo));
       if (bytes.length > 2 * 1048576) throw err_('Foto maksimal 2 MB');
       const name = 'bukti_terima_' + r.code + '_' + (s.proof.length + 1) + '_' + Date.now() + '.jpg';
-      const f = unitFolder_(r.ownerId).createFile(Utilities.newBlob(bytes, 'image/jpeg', name));
-      const d = { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: name, mime: 'image/jpeg', size: bytes.length, fileId: f.getId(), kind: 'dkbukti', docRequestId: '',
+      const f = storePut_(r.ownerId, Utilities.newBlob(bytes, 'image/jpeg', name), name);
+      const d = { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: name, mime: 'image/jpeg', size: bytes.length, fileId: f.id, held: f.held, kind: 'dkbukti', docRequestId: '',
         uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now() };
       insert_('Documents', d);
       uInsert_(r.ownerId, 'Dokumen', d);

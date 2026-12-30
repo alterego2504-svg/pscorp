@@ -90,12 +90,13 @@ function hServiceVideo_(p, ctx) {
       const folderId = (unitInfo_(s.ownerId) || {}).driveFolderId;
       if (!folderId) throw err_('Folder Drive unit belum diatur di Organisasi', 'VALIDATION');
       const blob = Utilities.newBlob(bytes, mime, 'Video kartu - ' + s.name + (mime === 'video/webm' ? '.webm' : '.mp4'));
-      const f = DriveApp.getFolderById(folderId).createFile(blob);
-      s.videoId = f.getId(); s.videoSize = bytes.length; s.videoVer = Date.now();
+      const f = storePut_(s.ownerId, blob, blob.getName ? blob.getName() : 'Video kartu - ' + s.name);
+      if (f.held) { killFile_(f.id); throw err_('Penyimpan Unit tidak bisa dihubungi. Coba lagi nanti.', 'STORE'); }
+      s.videoId = f.id; s.videoSize = bytes.length; s.videoVer = Date.now();
     }
     s.updatedAt = Date.now();
     update_('Services', s);
-    if (old) { try { DriveApp.getFileById(old).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
+    if (old) trashFile_(old);
     log_(ctx.user.id, p.remove ? 'service_video_remove' : 'service_video', s.name);
     return serviceOut_(s);
   });
@@ -219,7 +220,7 @@ function hServiceDelete_(p, ctx) {
     if (!ex) return true;
     if (!canManageService_(ctx.user, ex.ownerId)) throw err_('Anda tidak berhak menghapus layanan ini', 'FORBIDDEN');
     deleteRows_('Services', [ex]);
-    if (ex.videoId) { try { DriveApp.getFileById(ex.videoId).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
+    if (ex.videoId) trashFile_(ex.videoId);
     log_(ctx.user.id, 'service_delete', ex.name);
     return true;
   });

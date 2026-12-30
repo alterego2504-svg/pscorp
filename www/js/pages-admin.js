@@ -481,7 +481,7 @@ var PageOrg = {
           var list = st.comps.filter(function (c) { return c.type === t[0]; });
           return '<div class="card"><h3>' + t[1] + '</h3><div class="list">' + (list.length ? list.map(function (c) {
             return '<div class="li" data-c="' + c.id + '"><div class="unit" style="width:72px;height:50px;cursor:inherit">' + unitLogo(c, 'code') + '</div><div class="grow"><div class="t">' + esc(c.name) + ' <span class="muted sm">' + esc(c.code) + '</span>' + (c.status === 'disabled' ? ' <span class="st st-Dibatalkan">nonaktif</span>' : '') + '</div>' +
-              '<div class="s">' + (c.parentId ? 'Anak dari ' + esc(cname(c.parentId)) : c.type === 'usaha' ? 'Induk' : (c.sheetId ? (c.type === 'pusat' ? 'Spreadsheet & folder keuangan terhubung' : 'Spreadsheet & folder unit terhubung') : '<span style="color:var(--err)">Belum ada ID Spreadsheet/Drive</span>')) + '</div></div>' + ic('right', 'sm') + '</div>';
+              '<div class="s">' + (c.parentId ? 'Anak dari ' + esc(cname(c.parentId)) : c.type === 'usaha' ? 'Induk' : (c.sheetId ? (c.type === 'pusat' ? 'Spreadsheet & folder keuangan terhubung' : 'Spreadsheet & folder unit terhubung') + (c.storeUrl ? ' · Penyimpan aktif' : ' · <span style="color:var(--err)">Penyimpan belum dipasang</span>') : '<span style="color:var(--err)">Belum ada ID Spreadsheet/Drive</span>')) + '</div></div>' + ic('right', 'sm') + '</div>';
           }).join('') : '<p class="muted">Belum ada.</p>') + '</div></div>';
         }).join('');
         bodyEl.onclick = function (e) { var t = e.target.closest('[data-c]'); if (t) editCompany(st.comps.find(function (c) { return c.id === t.dataset.c; })); };
@@ -556,8 +556,13 @@ var PageOrg = {
     }
     function showPw(user, pw) { modal({ title: 'Password sementara', body: '<p>Berikan kepada <b>@' + esc(user) + '</b>:</p><p style="font:700 22px ui-monospace,monospace;background:var(--bg);padding:12px;border-radius:12px;text-align:center">' + esc(pw) + '</p><p class="sm muted">Hanya tampil sekali. Minta pengguna menggantinya di menu Akun.</p>', actions: [{ label: 'OK', cls: 'primary' }] }); }
     function editCompany(c) {
-      c = c ? clone(c) : { name: '', code: '', type: 'kerja', parentId: '', color: '#8b2e2e', logo: '', status: 'active', driveFolderId: '', sheetId: '' };
+      c = c ? clone(c) : { name: '', code: '', type: 'kerja', parentId: '', color: '#8b2e2e', logo: '', status: 'active', driveFolderId: '', sheetId: '', storeUrl: '' };
       var storage = el('div'), parentWrap = el('div');
+      function storeFld() {
+        return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tautan Penyimpan Unit'),
+          el('input', { value: c.storeUrl || '', placeholder: 'https://script.google.com/macros/s/…/exec', oninput: function (e) { c.storeUrl = e.target.value; } }),
+          c.storeUrl && c.storeMail ? el('div', { class: 'sm muted', style: 'margin-top:6px' }, 'Berkas dimiliki ' + c.storeMail) : null);
+      }
       function drawExtra() {
         parentWrap.innerHTML = ''; storage.innerHTML = '';
         if (c.type === 'usaha') parentWrap.append(el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Induk perusahaan'), el('select', { onchange: function (e) { c.parentId = e.target.value; } }, el('option', { value: '' }, '— Ini perusahaan induk —'),
@@ -567,10 +572,10 @@ var PageOrg = {
         else if (c.type === 'pusat') storage.append(
           el('h4', { style: 'margin:18px 0 4px' }, 'Penyimpanan keuangan'),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet keuangan'), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
-          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive keuangan'), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })));
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive keuangan'), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })), storeFld());
         else storage.append(
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL Spreadsheet unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.sheetId, placeholder: 'https://docs.google.com/spreadsheets/d/…', oninput: function (e) { c.sheetId = e.target.value; } })),
-          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })),
+          el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'ID / URL folder Google Drive unit', el('span', { class: 'req' }, ' *')), el('input', { value: c.driveFolderId, placeholder: 'https://drive.google.com/drive/folders/…', oninput: function (e) { c.driveFolderId = e.target.value; } })), storeFld(),
           el('h4', { style: 'margin:18px 0 4px' }, 'Kop surat'),
                     el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Alamat'), el('textarea', { rows: 2, placeholder: 'Jl. …, Kel. …, Kec. …, Kota … Kode pos', oninput: function (e) { c.address = e.target.value; } }, c.address || '')),
           el('div', { class: 'grid2' },

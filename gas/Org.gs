@@ -14,7 +14,7 @@ function publicCompanies_() {
 }
 
 function hCompanyList_() {
-  return readAll_('Companies').map(function (c) { return Object.assign(companyOut_(c), { driveFolderId: c.driveFolderId || '', sheetId: c.sheetId || '' }); });
+  return readAll_('Companies').map(function (c) { return Object.assign(companyOut_(c), { driveFolderId: c.driveFolderId || '', sheetId: c.sheetId || '', storeUrl: c.storeUrl || '', storeMail: c.storeMail || '' }); });
 }
 
 function idFrom_(s) {
@@ -58,6 +58,13 @@ function hCompanySave_(p, ctx) {
       storage = prepareUnitStorage_(p.type, sheetId, driveFolderId);
     }
   }
+  const exs = p.id ? company_(p.id) : null;
+  let sUrl = p.type === 'usaha' || !driveFolderId ? '' : p.storeUrl === undefined ? (exs && exs.storeUrl) || '' : storeUrl_(p.storeUrl), sMail = (exs && exs.storeMail) || '';
+  if (!sUrl) sMail = '';
+  else {
+    if (readAll_('Companies').some(function (c) { return c.id !== p.id && c.storeUrl === sUrl; })) throw err_('Penyimpan Unit ini sudah dipakai unit lain', 'VALIDATION');
+    if (p.storeUrl !== undefined || exs.driveFolderId !== driveFolderId) sMail = storePair_(sUrl, driveFolderId);
+  }
   if (p.logo && (String(p.logo).length > 45000 || !/^data:image\/(png|jpeg|webp);base64,|^https:\/\//.test(p.logo))) throw err_('Logo tidak valid atau terlalu besar');
   if (p.logoDoc && (String(p.logoDoc).length > 45000 || !/^data:image\/(png|jpeg);base64,/.test(p.logoDoc))) throw err_('Logo untuk surat tidak valid atau terlalu besar');
   ensureHeader_('Companies');
@@ -68,7 +75,7 @@ function hCompanySave_(p, ctx) {
     if (ex && parentId && all.some(function (c) { return c.parentId === ex.id; })) throw err_('Perusahaan ini punya anak, tidak bisa dijadikan anak');
     if (ex && ex.type !== p.type && readAll_('Users').some(function (u) { return u.companyId === ex.id; })) throw err_('Jenis tidak bisa diubah karena sudah ada akun di perusahaan ini');
     const obj = { id: ex ? ex.id : uid_('c'), name: name, code: code, type: p.type, parentId: parentId, logo: p.logo === undefined && ex ? ex.logo : str_(p.logo, 45000),
-      color: str_(p.color, 20), status: p.status === 'disabled' ? 'disabled' : 'active', driveFolderId: driveFolderId, sheetId: sheetId, createdAt: ex ? ex.createdAt : Date.now(),
+      color: str_(p.color, 20), status: p.status === 'disabled' ? 'disabled' : 'active', driveFolderId: driveFolderId, sheetId: sheetId, storeUrl: sUrl, storeMail: sMail, createdAt: ex ? ex.createdAt : Date.now(),
       address: str_(p.address, 300), location: p.location === undefined && ex ? ex.location : JSON.stringify(locClean_(p.location) || ''), phone: str_(p.phone, 60), email: str_(p.email, 120), website: str_(p.website, 120),
       logoDoc: p.logoDoc === undefined && ex ? ex.logoDoc : (p.logo === '' ? '' : str_(p.logoDoc, 45000)) };
     if (ex && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId) &&
@@ -85,7 +92,7 @@ function hCompanySave_(p, ctx) {
     }
     if (ex) { Object.assign(ex, obj); update_('Companies', ex); } else insert_('Companies', obj);
     log_(ctx.user.id, 'company_save', obj.name);
-    return Object.assign(companyOut_(obj), { driveFolderId: driveFolderId, sheetId: sheetId, storage: storage });
+    return Object.assign(companyOut_(obj), { driveFolderId: driveFolderId, sheetId: sheetId, storeUrl: sUrl, storeMail: sMail, storage: storage });
   });
 }
 

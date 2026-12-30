@@ -545,6 +545,12 @@ function bFolder_(sub) {
   return it.hasNext() ? it.next() : root.createFolder(sub);
 }
 
+/** Simpan berkas keuangan di folder Unit Pusat (milik akun Pusat bila Penyimpan terpasang). Mengembalikan ID berkas. */
+function bStore_(blob, name, sub) {
+  const c = pstUnit_();
+  return c.storeUrl ? storePut_(c.id, blob, name, sub).id : bFolder_(sub).createFile(blob.setName(name)).getId();
+}
+
 /** payload: {opId, id, files: [{name, mime, data}], note} — maks. 3 berkas × 5 MB */
 function hBillProof_(p, ctx) {
   const u = ctx.user, files = (Array.isArray(p.files) ? p.files : []).slice(0, 3);
@@ -557,21 +563,21 @@ function hBillProof_(p, ctx) {
   });
   const id = once_(p.opId, function () {
     const chk = function () { const x = getBill_(u, p.id); need_(bPayerAdmin_(u, x), 'Hanya admin unit usaha yang bisa mengunggah bukti bayar'); inStatus_(x, BS.BAYAR); return x; };
-    const b0 = chk(), folder = bFolder_('Bukti Bayar'), up = [];
+    const b0 = chk(), up = [];
     // berkas disimpan ke Drive dulu, di luar giliran, supaya pengguna lain tidak ikut menunggu unggahan
     try {
-      saved.forEach(function (f) { up.push(folder.createFile(Utilities.newBlob(f.bytes, f.mime, b0.no.replace(/[\\/]/g, '-') + ' - ' + f.name))); });
+      saved.forEach(function (f) { const nm = b0.no.replace(/[\\/]/g, '-') + ' - ' + f.name; up.push(bStore_(Utilities.newBlob(f.bytes, f.mime, nm), nm, 'Bukti Bayar')); });
       return bLock_(function () {
         const b = chk();
         const now = Date.now();
-        const list = up.map(function (f, i) { return { id: f.getId(), name: saved[i].name, mime: saved[i].mime }; });
+        const list = up.map(function (f, i) { return { id: f, name: saved[i].name, mime: saved[i].mime }; });
         Object.assign(b, { status: BS.CEK, proofs: list, proofAt: now, proofByName: u.name, proofNote: str_(p.note, 500), returnNote: '', account: accountOf_(b.ownerId) || '', updatedAt: now });
         hist_(b, u, 'Bukti bayar diunggah', p.note);
         update_('Tagihan', b);
         bNotifyBill_(b, 'Bukti bayar masuk: ' + b.no, KIND_LABEL[b.kind] + ' ' + rp_(b.total) + '. Periksa rekening lalu nyatakan lunas.', ['owner'], u.id);
         return b.id;
       });
-    } catch (e) { up.forEach(function (f) { try { f.setTrashed(true); } catch (x) { /* abaikan */ } }); throw e; }
+    } catch (e) { up.forEach(trashFile_); throw e; }
   });
   return billOut_(getBill_(u, id), u);
 }
@@ -582,7 +588,10 @@ function hBillFile_(p, ctx) {
   if (p.fileId) {
     const f = parseJson_(b.proofs, []).find(function (x) { return x.id === p.fileId; });
     if (!f) throw err_('Berkas tidak ditemukan');
-    return { name: f.name, mime: f.mime, data: Utilities.base64Encode(DriveApp.getFileById(f.id).getBlob().getBytes()) };
+    let file = null;
+    try { file = DriveApp.getFileById(f.id); if (file.isTrashed()) file = null; } catch (e) { file = null; }
+    if (!file) throw err_('Berkas sudah dihapus dari Drive Unit Pusat', 'GONE');
+    return { name: f.name, mime: f.mime, data: Utilities.base64Encode(file.getBlob().getBytes()) };
   }
   if (!b.no || b.status === BS.VERIF || b.status === BS.REVISI || b.status === BS.BATAL) throw err_('Invoice tersedia setelah diverifikasi Pusat', 'STATE');
   return invoiceFile_(b, p.format === 'docx' ? 'docx' : 'pdf');
@@ -798,22 +807,23 @@ function invoiceFile_(b, fmt) {
   if (have.key === key && have[fmt]) {
     try { const f = DriveApp.getFileById(have[fmt]); if (!f.isTrashed()) { out.data = Utilities.base64Encode(f.getBlob().getBytes()); return out; } } catch (e) { /* buat ulang */ }
   }
-  const pk = findBy_('Paket', 'id', b.packId), logo = invoiceLogo_(), folder = bFolder_('Invoice');
+  const pk = findBy_('Paket', 'id', b.packId), logo = invoiceLogo_();
   const docx = docxBlob_(invoiceDocx_(b, pk, logo, sg), logo, base + '.docx');
   let blob = docx;
   if (fmt !== 'docx') {
-    try { blob = docxToPdf_(docx, folder.getId(), base); }
+    try { blob = docxToPdf_(docx, stagingFolder_(), base); }
     catch (e) { console.warn('docx→pdf: ' + e.message); blob = HtmlService.createHtmlOutput(invoiceHtml_(b, pk)).getAs('application/pdf'); }
   }
-  const file = folder.createFile(blob.setName(out.name));
-  out.data = Utilities.base64Encode(DriveApp.getFileById(file.getId()).getBlob().getBytes());
+  out.data = Utilities.base64Encode(blob.getBytes());
+  let file = '';
+  try { file = bStore_(blob, out.name, 'Invoice'); } catch (e) { console.warn('simpan invoice: ' + e.message); return out; }   // tetap bisa diunduh
   try {
     withLock_(function () {
       const row = findBy_('Tagihan', 'id', b.id);
-      if (!row || String(row.verifiedAt) !== String(b.verifiedAt) || String(row.approvedAt || 0) !== String(b.approvedAt || 0)) return file.setTrashed(true);
+      if (!row || String(row.verifiedAt) !== String(b.verifiedAt) || String(row.approvedAt || 0) !== String(b.approvedAt || 0)) return trashFile_(file);
       const cur = parseJson_(row.files, {}), nf = cur.key === key ? cur : { key: key };
-      if (cur !== nf) ['pdf', 'docx'].forEach(function (k) { if (cur[k]) try { DriveApp.getFileById(cur[k]).setTrashed(true); } catch (e) { /* sudah tidak ada */ } });   // versi sebelum tanda tangan lengkap
-      nf[fmt] = file.getId(); row.files = JSON.stringify(nf);
+      if (cur !== nf) ['pdf', 'docx'].forEach(function (k) { if (cur[k]) trashFile_(cur[k]); });   // versi sebelum tanda tangan lengkap
+      nf[fmt] = file; row.files = JSON.stringify(nf);
       sheet_('Tagihan').getRange(row._row, SHEETS.Tagihan.indexOf('files') + 1, 1, 1).setValues([[row.files]]);   // tanpa membangunkan semua aplikasi
     });
   } catch (e) { console.warn('simpan invoice: ' + e.message); }

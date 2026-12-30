@@ -254,7 +254,7 @@ function docxToPdf_(docx, folderId, name) {
   if (res.getResponseCode() >= 300) throw new Error('Konversi Google Docs gagal (' + res.getResponseCode() + '): ' + res.getContentText().slice(0, 200));
   const id = JSON.parse(res.getContentText()).id;
   try { return DriveApp.getFileById(id).getAs('application/pdf'); }
-  finally { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* abaikan */ } }
+  finally { killFile_(id); }
 }
 
 /** PDF cadangan langsung dari HTML (dipakai bila konversi Google Docs gagal). */
@@ -310,18 +310,18 @@ function createChecklistLetter_(r, det, items, result, note, u) {
   };
   const base = letterNo.replace(/\//g, '-') + '_' + r.code;
   const docx = docxBlob_(checklistDocx_(L), logo, base + '.docx');
-  const folder = unitFolder_(r.ownerId);
   let pdf;
-  try { pdf = docxToPdf_(docx, folder.getId(), base); }
+  try { pdf = docxToPdf_(docx, stagingFolder_(), base); }
   catch (e) { console.warn('docx→pdf: ' + e.message); pdf = HtmlService.createHtmlOutput(checklistHtml_(L)).getAs('application/pdf'); }
   pdf.setName(base + '.pdf');
-  const fPdf = folder.createFile(pdf), fDoc = folder.createFile(docx.setName(base + '.docx'));
-  const mk = function (f, name, mime) {
-    return { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: name, mime: mime, size: f.getSize(), fileId: f.getId(), kind: 'checklist',
+  const size = function (b) { return b.getBytes().length; };
+  const fPdf = storePut_(r.ownerId, pdf, base + '.pdf'), fDoc = storePut_(r.ownerId, docx, base + '.docx');
+  const mk = function (f, name, mime, bytes) {
+    return { id: uid_('d'), ownerId: r.ownerId, requestIds: r.id, cartUserId: '', name: name, mime: mime, size: bytes, fileId: f.id, held: f.held, kind: 'checklist',
       docRequestId: '', uploadedBy: u.id, uploadedByName: u.name, createdAt: now };
   };
-  const dPdf = mk(fPdf, 'Checklist ' + letterNo.replace(/\//g, '-') + '.pdf', 'application/pdf');
-  const dDoc = mk(fDoc, 'Checklist ' + letterNo.replace(/\//g, '-') + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+  const dPdf = mk(fPdf, 'Checklist ' + letterNo.replace(/\//g, '-') + '.pdf', 'application/pdf', size(pdf));
+  const dDoc = mk(fDoc, 'Checklist ' + letterNo.replace(/\//g, '-') + '.docx', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size(docx));
   insert_('Documents', dPdf); insert_('Documents', dDoc);
   uInsert_(r.ownerId, 'Dokumen', [dPdf, dDoc]);
   const c = { id: uid_('k'), requestId: r.id, version: version, items: JSON.stringify(items), result: result, checkerId: u.id, checkerName: u.name,

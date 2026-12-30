@@ -14,6 +14,7 @@ function archiveYears_() { return Number(getSettings_().archiveYears) || 3; }
 
 function archiveEligible_(r, now) {
   if (r.archiveState) return false;
+  if (storeOf_(r.ownerId)) return false;   // berkas milik unit tidak boleh dipindah ke Drive server (update-83)
   if (ARCHIVE_ACTIVE.indexOf(r.status) >= 0) return false;
   const last = Number(r.updatedAt || r.createdAt) || 0, created = Number(r.createdAt) || 0;
   if (ARCHIVE_CLOSED.indexOf(r.status) >= 0 && now - last > 30 * 864e5) return true;

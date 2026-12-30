@@ -15,7 +15,6 @@ function uDeleteWhere_(companyId, name, pred, dry) {
   delete _unit[companyId + ':' + name];
   return rows.length;
 }
-function trashFile_(id) { if (!id) return; try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* sudah tidak ada */ } }
 
 function purgeRequest_(r, dry) {
   const id = r.id, own = r.ownerId;

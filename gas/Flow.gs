@@ -62,6 +62,7 @@ function queueMail_(to, subject, html, logoCompanyId) {
 /** Dijalankan trigger tiap 5 menit. Bila antrean kosong langsung selesai (tanpa membuka Spreadsheet).
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
+  try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); }   // update-83
   try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68
   try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); }
   const props = PropertiesService.getScriptProperties();
@@ -239,11 +240,15 @@ function backupDb_(force) {
   sources.forEach(function (s) {
     try {
       const folder = s[2] || general;
-      DriveApp.getFileById(s[1]).makeCopy('Backup ' + s[0] + ' — ' + stamp, folder); n++;
+      const nm = 'Backup ' + s[0] + ' — ' + stamp, pst = s[2] ? storeOf_(pstUnit_().id) : null;
+      let own = false;
+      if (pst) { try { storeCopy_(pst, s[1], nm, 'Backup'); own = true; } catch (e) { console.warn('backup lewat penyimpan: ' + e.message); } }
+      if (!own) DriveApp.getFileById(s[1]).makeCopy(nm, folder);
+      n++;
       // simpan 8 salinan terakhir per sumber
       const old = [], it = folder.getFiles();
       while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf('Backup ' + s[0] + ' — ') === 0) old.push(f); }
-      old.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; }).slice(8).forEach(function (f) { f.setTrashed(true); });
+      old.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; }).slice(8).forEach(function (f) { trashFile_(f.getId()); });
     } catch (e) { console.warn('backup ' + s[0] + ': ' + e.message); }
   });
   log_('', 'backup_db', n + ' file');

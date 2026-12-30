@@ -179,7 +179,7 @@ function hInfoDelete_(p, ctx) {
     if (!i || !isInfoStaff_(u, i)) throw err_('Informasi tidak ditemukan', 'NOT_FOUND');
     i.deleted = Date.now(); update_('Infos', i);
     readAll_('Documents').filter(function (d) { return d.requestIds === 'info:' + i.id; }).forEach(function (d) {
-      try { DriveApp.getFileById(d.fileId).setTrashed(true); } catch (e) { /* sudah tidak ada */ }
+      trashFile_(d.fileId);
     });
   });
   log_(u.id, 'info_delete', p.id);

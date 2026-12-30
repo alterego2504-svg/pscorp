@@ -263,14 +263,16 @@ function hCheckout_(p, ctx) {
         const groups = {};
         x.ks.forEach(function (k) { const r = keyToReq[k]; (groups[r.ownerId] = groups[r.ownerId] || []).push(r.id); });
         const src = DriveApp.getFileById(x.d.fileId);
+        let keep = false;   // masih dipakai sebagai titipan untuk unit yang memakai Penyimpan
         Object.keys(groups).forEach(function (oid) {
-          const copy = src.makeCopy(x.d.name, unitFolder_(oid));
+          const hold = !!storeOf_(oid), copy = hold ? src : src.makeCopy(x.d.name, unitFolder_(oid));
+          if (hold) keep = true;
           const doc = { id: uid_('d'), ownerId: oid, requestIds: groups[oid].join(','), cartUserId: '', name: x.d.name, mime: x.d.mime, size: x.d.size,
-            fileId: copy.getId(), kind: 'awal', docRequestId: '', uploadedBy: x.d.uploadedBy, uploadedByName: x.d.uploadedByName, createdAt: x.d.createdAt };
+            fileId: hold ? x.d.fileId : copy.getId(), held: hold ? storeHold_() : '', kind: 'awal', docRequestId: '', uploadedBy: x.d.uploadedBy, uploadedByName: x.d.uploadedByName, createdAt: x.d.createdAt };
           insert_('Documents', doc);
           uInsert_(oid, 'Dokumen', doc);
         });
-        src.setTrashed(true);
+        if (!keep) killFile_(x.d.fileId);
       });
       deleteRows_('Documents', plan.map(function (x) { return x.d; }));
       if (cycle) {
