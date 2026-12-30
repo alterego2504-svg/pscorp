@@ -27,6 +27,10 @@ class Bridge(private val act: MainActivity) {
     private val pool = Executors.newFixedThreadPool(3)
     private var pickId: Int = 0
 
+    /** Web menggambar sampai ke belakang jam/baterai; mengembalikan tinggi area itu (dp = px CSS). */
+    @JavascriptInterface
+    fun edge(): Double { act.useEdge(); return act.insetTopDp() }
+
     @JavascriptInterface
     fun postMessage(json: String) {
         val m = try { JSONObject(json) } catch (e: Exception) { return }
@@ -38,15 +42,7 @@ class Bridge(private val act: MainActivity) {
             "token.get" -> reply(id, JSONObject().put("token", Prefs.token(act) ?: JSONObject.NULL))
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }
             "token.clear" -> { Prefs.setToken(act, null); reply(id, true) }
-            "ui.statusbar" -> {
-                val c = try { android.graphics.Color.parseColor(args.optString("color", "#ffffff")) } catch (e: Exception) { android.graphics.Color.WHITE }
-                val bmp = try {
-                    val b64 = args.optString("image").substringAfter("base64,", "")
-                    if (b64.isEmpty()) null else android.util.Base64.decode(b64, android.util.Base64.DEFAULT).let { android.graphics.BitmapFactory.decodeByteArray(it, 0, it.size) }
-                } catch (e: Exception) { null }
-                val dark = args.optBoolean("darkIcons", true)
-                act.runOnUiThread { reply(id, JSONObject().put("inset", act.setStatusBar(c, dark, bmp))) }
-            }
+            "ui.statusbar" -> act.runOnUiThread { act.setStatusIcons(args.optBoolean("darkIcons", true)); reply(id, true) }
             "pickFiles" -> act.runOnUiThread {
                 pickId = id
                 val i = Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*")

@@ -81,52 +81,27 @@ var Theme = {
     bar.classList.toggle('themed', !!th);
     bar.classList.toggle('tdark', !!th && th.text === 'dark');
     if (th) bar.style.setProperty('--thimg', 'url("' + th.image + '")'); else bar.style.removeProperty('--thimg');
-    // APK v2.1+: gambar tema menyambung sampai ke belakang jam/baterai saat header bertema tampil (HP)
-    var onHdr = th && !document.body.classList.contains('nohdr') && innerWidth < 980;
-    if (onHdr) Theme.strip(th); else Theme.plain();
+    Theme.icons();
   },
-  _last: '', _inset: 0, _old: false,
-  /** Kirim tampilan area jam/baterai ke APK; APK v2.0 ke bawah tidak mengenal perintah ini. */
-  bar: function (key, args) {
-    if (Native.kind !== 'android' || Theme._old) return Promise.resolve(0);
-    if (key === Theme._last && Theme._inset) return Promise.resolve(Theme._inset);
-    Theme._last = key;
-    return Native.call('ui.statusbar', args).then(function (r) { return (Theme._inset = Number(r && r.inset) || 0); })
-      .catch(function () { Theme._old = true; return 0; });
-  },
-  plain: function () { Theme.bar('plain', { color: '#ffffff', darkIcons: true }); },
-  /** Bagian atas gambar (setinggi area jam) digambar di sini lalu dikirim ke APK; header memakai sambungannya. */
-  strip: function (th) {
-    var bar = $('#topbar'), dark = th.text === 'dark', base = th.id + '|' + th.updatedAt + '|' + th.text;
-    if (Native.kind !== 'android' || Theme._old) return;
-    var draw = function (inset) {
-      if (!inset) return;
-      var im = new Image();
-      im.onload = function () {
-        if (Theme.active() !== th && (Theme.active() || {}).id !== th.id) return;
-        if (document.body.classList.contains('nohdr')) return;   // sudah pindah halaman
-        var w = bar.offsetWidth, h = bar.offsetHeight + inset;
-        if (!w || h <= inset) return;
-        var k = Math.max(w / im.width, h / im.height), iw = im.width * k, ih = im.height * k, x = (w - iw) / 2, y = (h - ih) / 2;
-        bar.style.setProperty('--thsize', iw + 'px ' + ih + 'px');
-        bar.style.setProperty('--thpos', x + 'px ' + (y - inset) + 'px');
-        var r = Math.min(3, window.devicePixelRatio || 1), cv = document.createElement('canvas');
-        cv.width = Math.round(w * r); cv.height = Math.round(inset * r);
-        var g = cv.getContext('2d'); g.scale(cv.width / w, cv.height / inset);
-        g.drawImage(im, x, y, iw, ih);
-        // lapisan yang sama dengan .topbar.themed di app.css
-        var c = dark ? '255,255,255' : '0,0,0', a = dark ? [0.72, 0.5] : [0.58, 0.36], lg = g.createLinearGradient(0, 0, w, 0);
-        lg.addColorStop(0, 'rgba(' + c + ',' + a[0] + ')'); lg.addColorStop(0.65, 'rgba(' + c + ',' + a[1] + ')'); lg.addColorStop(1, 'rgba(' + c + ',' + a[1] + ')');
-        g.fillStyle = lg; g.fillRect(0, 0, w, inset);
-        Theme.bar(base + '|' + w + 'x' + h, { color: dark ? '#ffffff' : '#5a2421', darkIcons: dark, image: cv.toDataURL('image/jpeg', 0.92) });
-      };
-      im.src = th.image;
-    };
-    if (Theme._inset) draw(Theme._inset);
-    else Theme.bar(base, { color: '#ffffff', darkIcons: true }).then(draw);
+  _icons: null,
+  /** APK v2.2+: ikon jam/baterai terang atau gelap mengikuti isi yang sedang tampil di belakangnya. */
+  icons: function () {
+    if (!Edge.on) return;
+    var B = $('#bumper'), bar = $('#topbar'), light;
+    if (B && !/\b(out|gone)\b/.test(B.className)) light = false;                 // layar pembuka putih
+    else if (document.body.classList.contains('auth')) light = !!$('.lgp');       // halaman masuk: latar hitam
+    else if (!bar.hidden && !document.body.classList.contains('nohdr') && bar.classList.contains('themed') && innerWidth < 980) light = !bar.classList.contains('tdark');
+    else light = document.documentElement.classList.contains('dark');
+    if (light === Theme._icons) return;
+    Theme._icons = light;
+    Native.call('ui.statusbar', { darkIcons: !light }).catch(function () {});
   }
 };
-window.addEventListener('resize', function () { clearTimeout(Theme._rz); Theme._rz = setTimeout(function () { if (DB.me) Theme.apply(); }, 200); });
+if (Edge.on && window.MutationObserver) (function () {
+  var o = new MutationObserver(function () { Theme.icons(); });
+  [document.documentElement, document.body, $('#bumper'), $('#topbar')].forEach(function (n) { if (n) o.observe(n, { attributes: true, attributeFilter: ['class', 'hidden'] }); });
+  Theme.icons();
+})();
 setInterval(function () { if (window.Theme && DB.me) Theme.apply(); }, 30 * 60e3);   // pergantian hari
 
 var App = {
@@ -241,7 +216,6 @@ var App = {
     API.call('auth.logout').catch(function () {}).then(function () { App.logoutLocal(false); });
   },
   logoutLocal: function (expired) {
-    Theme.plain();
     if (!S.token) return;
     S.token = null; LS.del('token'); LS.del('home'); LS.del('db_home'); Lock.hide(); LS.del('db');
     // sesi kedaluwarsa: antrean disimpan & dilanjutkan bila pengguna yang sama login lagi

@@ -70,13 +70,13 @@ class AppLock(private val act: MainActivity, root: FrameLayout, private val lega
     private fun needLock(): Boolean = Prefs.token(act) != null
     fun showing(): Boolean = overlay.visibility == View.VISIBLE
 
-    private fun unlock() { unlocked = true; overlay.visibility = View.GONE }
+    private fun unlock() { unlocked = true; overlay.visibility = View.GONE; act.navBarStyle() }
 
     fun onStop() { bgAt = System.currentTimeMillis() }
 
     /** Dipanggil dari onResume. */
     fun check() {
-        if (!needLock()) { unlocked = true; overlay.visibility = View.GONE; return }
+        if (!needLock()) { unlock(); return }
         if (unlocked && (bgAt == 0L || System.currentTimeMillis() - bgAt < 60_000)) return
         unlocked = false
         overlay.visibility = View.VISIBLE

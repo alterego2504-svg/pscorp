@@ -1602,8 +1602,8 @@ html.dark .tk-search:focus-within{border-color:#8fb3ff}
 @media(max-width:979px){
   body.nohdr .topbar{display:none}
   body.nohdr{--top:0px}
-  /* lapisan tipis di atas gambar agar sapaan & ikon selalu terbaca (nilai sama dengan Theme.strip di main.js) */
-  .topbar.themed{--scrim:linear-gradient(90deg,rgba(0,0,0,.58) 0,rgba(0,0,0,.36) 65%);background-color:#5a2421;background-image:var(--scrim),var(--thimg);background-size:100% 100%,var(--thsize,cover);background-position:0 0,var(--thpos,center);background-repeat:no-repeat;border-bottom:0}
+  /* lapisan tipis di atas gambar agar sapaan & ikon selalu terbaca */
+  .topbar.themed{--scrim:linear-gradient(90deg,rgba(0,0,0,.58) 0,rgba(0,0,0,.36) 65%);background-color:#5a2421;background-image:var(--scrim),var(--thimg);background-size:100% 100%,cover;background-position:0 0,center;background-repeat:no-repeat;border-bottom:0}
   .topbar.themed.tdark{--scrim:linear-gradient(90deg,rgba(255,255,255,.72) 0,rgba(255,255,255,.5) 65%);background-color:#fff}
   .topbar.themed:not(.tdark) .hello small,.topbar.themed:not(.tdark) .hello b{color:#fff}
   .topbar.themed:not(.tdark) .brand img{filter:brightness(0) invert(1)}
@@ -1623,3 +1623,16 @@ html.dark .tk-search:focus-within{border-color:#8fb3ff}
 .th-prev{position:relative;display:flex;align-items:flex-end;height:72px;border-radius:14px;background:#5a2421 center/cover;overflow:hidden;cursor:pointer}
 .th-prev span{flex:1;padding:6px 10px;background:linear-gradient(transparent,rgba(0,0,0,.55));color:#fff;font-size:calc(11px*var(--fs))}
 .th-prev.empty{background:var(--bg2);border:1px dashed var(--line2);align-items:center}.th-prev.empty span{background:none;color:var(--muted);text-align:center}
+
+/* ===== APK v2.2+ (html.edge): halaman sampai ke belakang jam/baterai (--sat) ===== */
+html.edge{--top:calc(76px + var(--sat,0px))}
+html.edge .topbar{padding-top:calc(10px + var(--sat,0px))}
+html.edge .boni-frame{top:var(--sat,0px);height:calc(100% - var(--sat,0px))}
+html.edge .lgp .copy{top:calc(26px + var(--sat,0px))}
+html.edge .modal{max-height:calc(92vh - var(--sat,0px))}
+@media(max-width:979px){
+  html.edge{--top:calc(64px + var(--sat,0px))}
+  html.edge body.nohdr{--top:var(--sat,0px)}
+  html.edge .topbar{padding-top:calc(8px + var(--sat,0px))}
+  html.edge body.nohdr::before{content:"";position:fixed;inset:0 0 auto 0;height:var(--sat,0px);background:var(--card);z-index:35}
+}

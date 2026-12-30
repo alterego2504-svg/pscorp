@@ -199,6 +199,13 @@ var Native = (function () {
   };
 })();
 
+/* APK v2.2+: halaman digambar sampai ke belakang jam/baterai; --sat = tinggi area itu. APK lama & browser: --sat 0. */
+var Edge = {
+  on: !!(window.PSAndroid && window.PSAndroid.edge),
+  set: function (v) { document.documentElement.style.setProperty('--sat', (Number(v) || 0) + 'px'); }
+};
+if (Edge.on) { document.documentElement.classList.add('edge'); Edge.set(window.PSAndroid.edge()); Bus.on('native', function (m) { if (m.event === 'inset') Edge.set(m.top); }); }
+
 /* ================= Sesi & meta perangkat ================= */
 var S = { token: LS.get('token', null), device: LS.get('device', null), platform: Native.kind || 'web', fcm: '' };
 if (!S.device) { S.device = (Native.kind || 'web') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); LS.set('device', S.device); }

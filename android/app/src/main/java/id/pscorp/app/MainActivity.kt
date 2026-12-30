@@ -44,7 +44,9 @@ class MainActivity : AppCompatActivity() {
     lateinit var bridge: Bridge
     private var fileCallback: ValueCallback<Array<Uri>>? = null
     private lateinit var loader: WebViewAssetLoader
-    private lateinit var statusBg: android.widget.ImageView
+    @Volatile private var insetTop = 0      // tinggi area jam/baterai (px layar)
+    @Volatile private var edge = false      // web menggambar sampai ke belakang jam/baterai
+    private var statusDark = true
     @Volatile private var webShown = false
     /* pembaruan tampilan tanpa keluar aplikasi */
     @Volatile private var uiPending = false
@@ -84,9 +86,6 @@ class MainActivity : AppCompatActivity() {
         web.overScrollMode = View.OVER_SCROLL_NEVER   // tarik-untuk-menyegarkan ditangani UI
         web.isVerticalScrollBarEnabled = false; web.isHorizontalScrollBarEnabled = false   // tanpa garis penunjuk gulir (rencana v2.1)
         val root = FrameLayout(this)
-        // latar area jam/baterai: putih, atau sambungan gambar tema header Beranda (diatur web lewat "ui.statusbar")
-        statusBg = android.widget.ImageView(this).apply { setBackgroundColor(Color.WHITE); scaleType = android.widget.ImageView.ScaleType.FIT_XY }
-        root.addView(statusBg, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, 0, android.view.Gravity.TOP))
         root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         setContentView(root)
         // Android 15+ (target API 35/36) selalu edge-to-edge: konten diberi jarak sebesar status bar,
@@ -97,9 +96,11 @@ class MainActivity : AppCompatActivity() {
             val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
             val ime = insets.getInsets(WindowInsetsCompat.Type.ime())
             v.setPadding(bars.left, 0, bars.right, maxOf(bars.bottom, ime.bottom))
-            (statusBg.layoutParams as FrameLayout.LayoutParams).height = bars.top
-            (web.layoutParams as FrameLayout.LayoutParams).topMargin = bars.top
-            statusBg.requestLayout(); web.requestLayout()
+            if (insetTop != bars.top) {
+                insetTop = bars.top
+                if (::bridge.isInitialized) bridge.emit("inset", "\"top\":" + insetTopDp())
+            }
+            placeWeb()
             WindowInsetsCompat.CONSUMED
         }
         lock = AppLock(this, root, legacyLock)
@@ -226,21 +227,24 @@ class MainActivity : AppCompatActivity() {
     /** Tombol navigasi bawaan HP tetap tampil (seperti Shopee/Tokopedia); menu aplikasi berada di atasnya.
      *  Latar bar dibuat putih dengan tombol gelap agar menyatu dengan menu bawah aplikasi. */
     @Suppress("DEPRECATION")
-    private fun navBarStyle() {
+    fun navBarStyle() {
         val c = WindowCompat.getInsetsController(window, window.decorView)
         c.show(WindowInsetsCompat.Type.navigationBars())
         if (android.os.Build.VERSION.SDK_INT < 35) window.navigationBarColor = Color.WHITE   // API 35+: latar dari root (putih)
         c.isAppearanceLightNavigationBars = true
-        c.isAppearanceLightStatusBars = true
+        c.isAppearanceLightStatusBars = statusDark || (::lock.isInitialized && lock.showing())   // layar kunci berlatar putih
     }
 
-    /** Area jam/baterai: warna polos atau potongan gambar tema; darkIcons = ikon gelap (untuk latar terang).
-     *  Mengembalikan tinggi area itu dalam satuan dp (= px CSS). */
-    fun setStatusBar(color: Int, darkIcons: Boolean, image: android.graphics.Bitmap?): Double {
-        statusBg.setBackgroundColor(color)
-        statusBg.setImageBitmap(image)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = darkIcons
-        return statusBg.layoutParams.height.coerceAtLeast(0) / resources.displayMetrics.density.toDouble()
+    /** Warna ikon jam/baterai mengikuti isi di belakangnya: true = gelap (latar terang), false = terang (latar gelap). */
+    fun setStatusIcons(dark: Boolean) { statusDark = dark; navBarStyle() }
+
+    /** Dipanggil web saat dimuat: halaman digambar sampai ke belakang jam/baterai dan mengatur jaraknya sendiri. */
+    fun useEdge() { edge = true; runOnUiThread { placeWeb() } }
+    fun insetTopDp(): Double = insetTop / resources.displayMetrics.density.toDouble()
+    private fun placeWeb() {
+        val lp = web.layoutParams as FrameLayout.LayoutParams
+        val m = if (edge) 0 else insetTop
+        if (lp.topMargin != m) { lp.topMargin = m; web.requestLayout() }
     }
 
     /** Aplikasi terlihat: hentikan pengirim latar belakang, JS mengambil hasilnya lalu melanjutkan sendiri. */

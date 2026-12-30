@@ -263,7 +263,7 @@ var Share = {
   },
   clampY: function (y) {
     var cs = getComputedStyle(document.documentElement);
-    var top = (parseFloat(cs.getPropertyValue('--top')) || 64) + 8, bot = (parseFloat(cs.getPropertyValue('--bottom')) || 56) + 70;
+    var top = (parseFloat(cs.getPropertyValue('--sat')) || 0) + 72, bot = (parseFloat(cs.getPropertyValue('--bottom')) || 56) + 70;
     return Math.max(top, Math.min(innerHeight - bot, y));
   },
   drag: function (b) {
