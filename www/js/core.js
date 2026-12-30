@@ -301,6 +301,8 @@ var Sync = {
   run: function (full) {
     if (!S.token) return Promise.resolve();
     if (Sync.running) return Sync.running;
+    // data tema belum pernah diterima (HP sempat sinkron memakai tampilan lama): ambil lengkap sekali
+    if (!full && DB.since && DB.themes === undefined && !Sync.healed) full = Sync.healed = true;
     Sync.setDot('busy');
     // tiap 30 menit (dan sekali saat aplikasi dibuka) cocokkan daftar ID dengan server
     var ids = !full && Date.now() - (Sync.idsAt || 0) > 30 * 60000;

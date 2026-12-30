@@ -1636,3 +1636,15 @@ html.edge .modal{max-height:calc(92vh - var(--sat,0px))}
   html.edge .topbar{padding-top:calc(8px + var(--sat,0px))}
   html.edge body.nohdr::before{content:"";position:fixed;inset:0 0 auto 0;height:var(--sat,0px);background:var(--card);z-index:35}
 }
+
+/* ===== Header bertema di mode gelap: logo tanpa kotak putih; tema "Teks gelap" tetap berteks gelap ===== */
+@media(max-width:979px){
+  html.dark .topbar.themed .brand,html.dark .topbar.themed .brand .logo,html.dark .topbar.themed .brand img{padding:0;border-radius:0;background:none;box-shadow:none;border-color:transparent}
+  html.dark .topbar.themed.tdark .hello b{color:#14233a}
+  html.dark .topbar.themed.tdark .hello small{color:#4a5769}
+  html.dark .topbar.themed.tdark .ibtn{background:rgba(255,255,255,.6);border-color:rgba(20,35,58,.18)}
+  html.dark .topbar.themed.tdark .ibtn svg{fill:#14233a}
+}
+
+/* HP: halaman langsung tampil utuh saat berpindah (tanpa efek memudar yang terlihat sebagai kedip di bawah jam) */
+@media(max-width:979px){.view{animation:none}}

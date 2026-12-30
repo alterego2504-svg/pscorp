@@ -83,11 +83,19 @@ var Theme = {
     if (th) bar.style.setProperty('--thimg', 'url("' + th.image + '")'); else bar.style.removeProperty('--thimg');
     Theme.icons();
   },
-  _icons: null,
+  _icons: null, _nav: false,
+  /** APK v2.3+: latar tombol navigasi HP mengikuti menu bawah (gelap di mode gelap). */
+  nav: function (dark) {
+    if (dark === Theme._nav) return; Theme._nav = dark;
+    var c = '#ffffff';
+    if (dark) { var m = getComputedStyle($('#bottomnav')).backgroundColor.match(/\d+/g) || [32, 45, 66]; c = '#' + m.slice(0, 3).map(function (x) { return ('0' + Number(x).toString(16)).slice(-2); }).join(''); }
+    Native.call('ui.navbar', { color: c }).catch(function () { /* APK lama */ });
+  },
   /** APK v2.2+: ikon jam/baterai terang atau gelap mengikuti isi yang sedang tampil di belakangnya. */
   icons: function () {
     if (!Edge.on) return;
     var B = $('#bumper'), bar = $('#topbar'), light;
+    Theme.nav(!(B && !/\b(out|gone)\b/.test(B.className)) && document.documentElement.classList.contains('dark'));
     if (B && !/\b(out|gone)\b/.test(B.className)) light = false;                 // layar pembuka putih
     else if (document.body.classList.contains('auth')) light = !!$('.lgp');       // halaman masuk: latar hitam
     else if (!bar.hidden && !document.body.classList.contains('nohdr') && bar.classList.contains('themed') && innerWidth < 980) light = !bar.classList.contains('tdark');
