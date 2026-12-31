@@ -199,16 +199,45 @@ function tkPane(tab, st) {
   pane.innerHTML = html + '<div class="tk-body' + (urgent.length ? ' two' : '') + '">' + b + '</div>';
   return { el: pane, all: all };
 }
+/**
+ * update-89: jaring pengaman geseran. Bila sentuhan diputus HP di tengah geseran (mis. tangkapan layar dengan usapan telapak),
+ * halaman bisa berhenti di antara dua tab → sesudah jari lepas dan diam, rapatkan ke halaman terdekat.
+ */
+function snapGuard(box) {
+  var down = false, t = null;
+  var check = function () {
+    clearTimeout(t);
+    t = setTimeout(function () {
+      var w = box.clientWidth; if (down || !w || !box.isConnected || box.scrollWidth <= w + 1) return;
+      var at = box.scrollLeft, x0 = box.children[0] ? box.children[0].offsetLeft : 0, to = at, near = Infinity;
+      Array.prototype.forEach.call(box.children, function (c) { if (!c.offsetWidth) return; var x = Math.min(c.offsetLeft - x0, box.scrollWidth - w); if (Math.abs(x - at) < near) { near = Math.abs(x - at); to = x; } });
+      if (Math.abs(box.scrollLeft - to) > 2) box.scrollTo({ left: to, behavior: 'smooth' });
+    }, 260);
+  };
+  box.addEventListener('touchstart', function () { down = true; }, { passive: true });
+  ['touchend', 'touchcancel'].forEach(function (e) { box.addEventListener(e, function (ev) { down = !!(ev.touches && ev.touches.length); check(); }, { passive: true }); });
+  box.addEventListener('scroll', check, { passive: true });
+  document.addEventListener('visibilitychange', function f() { if (!box.isConnected) return document.removeEventListener('visibilitychange', f); down = false; check(); });
+}
 /** Halaman berjejer yang bisa digeser (scroll) DAN dipilih lewat tombol. onChange(i) saat halaman aktif berganti. */
 function HPager(box, onChange) {
   var panes = function () { return Array.prototype.slice.call(box.children); };
   var cur = 0;
+  var leftOf = function (p) { return Math.min(p.offsetLeft - box.children[0].offsetLeft, Math.max(0, box.scrollWidth - box.clientWidth)); };
   var wide = function () { return getComputedStyle(box).overflowX === 'visible' || getComputedStyle(box).display === 'grid'; };
   var fit = function () {
     if (wide()) { box.style.height = ''; return; }
     var p = panes()[cur]; if (!p) return;
+    if (Math.abs(box.scrollLeft - leftOf(p)) > 2) return grow();   // masih bergeser: jangan memotong halaman sebelahnya
     var cs = getComputedStyle(box), extra = cs.boxSizing === 'border-box' ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0;
     box.style.height = (p.offsetHeight + extra) + 'px';
+  };
+  /** update-89: selama digeser, tinggi = halaman tertinggi dari yang sedang terlihat, supaya tidak ada yang terpotong. */
+  var grow = function () {
+    if (wide()) return;
+    var at = box.scrollLeft, w = box.clientWidth, cs = getComputedStyle(box), extra = cs.boxSizing === 'border-box' ? (parseFloat(cs.paddingTop) || 0) + (parseFloat(cs.paddingBottom) || 0) : 0, h = 0;
+    panes().forEach(function (p, i) { var x = leftOf(p); if (i === cur || (x < at + w - 1 && x + p.offsetWidth > at + 1)) h = Math.max(h, p.offsetHeight + extra); });
+    if (h > (parseFloat(box.style.height) || 0)) box.style.height = h + 'px';
   };
   var go = function (i, smooth) {
     cur = Math.max(0, Math.min(panes().length - 1, i));
@@ -217,6 +246,7 @@ function HPager(box, onChange) {
     fit();
   };
   box.addEventListener('scroll', function () {
+    grow();
     clearTimeout(box._hp);
     box._hp = setTimeout(function () {
       if (!box.isConnected) return;   // update-84: halaman sudah digambar ulang selama digeser; jangan mengubah tab yang baru
@@ -225,6 +255,7 @@ function HPager(box, onChange) {
       fit();
     }, 80);
   }, { passive: true });
+  snapGuard(box);
   if (window.ResizeObserver) { var ro = new ResizeObserver(function () { fit(); }); panes().forEach(function (p) { ro.observe(p); }); }
   return { go: go, fit: fit, cur: function () { return cur; } };
 }
