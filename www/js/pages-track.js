@@ -1664,7 +1664,7 @@ var PageLogin = {
     Bumper.whenGone(function () { requestAnimationFrame(function () { lg.classList.add('on'); }); });
     $('#lf', v).onsubmit = function (e) {
       e.preventDefault(); var b = $('#lb', v); busy(b, true);
-      API.call('auth.login', { username: e.target.u.value, password: e.target.p.value }).then(function (r) { return App.loggedIn(r); })
+      Demo.pick(e.target.u.value).then(function () { return API.call('auth.login', { username: e.target.u.value, password: e.target.p.value }); }).then(function (r) { return App.loggedIn(r); })
         .catch(function (er) { busy(b, false); toast(er.message, 'err'); });
     };
   }

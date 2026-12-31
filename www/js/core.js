@@ -216,6 +216,26 @@ var S = { token: LS.get('token', null), device: LS.get('device', null), platform
 if (!S.device) { S.device = (Native.kind || 'web') + '-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10); LS.set('device', S.device); }
 function meta() { return { device: S.device, platform: S.platform, fcm: S.fcm, ua: navigator.userAgent.slice(0, 180) }; }
 
+/* ================= Server contoh (update-91) =================
+ * Username berawalan "demo." (akun pemeriksa Google Play) memakai server contoh yang terpisah penuh dari data PSCorp.
+ * Berpindah server mengosongkan salinan data di perangkat, supaya data kedua server tidak pernah bercampur. */
+var DEMO_URL = 'https://script.google.com/macros/s/AKfycbwq4pp8n2YTMiWSTULo-RqhOYQH2ecscTuY_4c4ikgyh3h49Lwqzu9z1K_mcz-HG0jY/exec';
+var Demo = {
+  real: CFG.API_URL,
+  on: false,
+  pick: function (username) {
+    var want = !!DEMO_URL && /^demo\./i.test(String(username || '').trim());
+    if (want === Demo.on) return Promise.resolve();
+    Object.keys(localStorage).forEach(function (k) { if (/^ps_/.test(k) && k !== 'ps_device') localStorage.removeItem(k); });
+    Outbox.q = []; Outbox.map = {}; Outbox.failed = []; Outbox.save();
+    DB = emptyDb();
+    if (want) LS.set('demo', 1);
+    Demo.on = want; CFG.API_URL = want ? DEMO_URL : Demo.real;
+    return Promise.all([IDB.clear('files'), IDB.clear('docs')].map(function (p) { return p.catch(function () {}); }));
+  }
+};
+if (DEMO_URL && LS.get('demo', null)) { Demo.on = true; CFG.API_URL = DEMO_URL; }
+
 /* ================= API ke GAS ================= */
 var API = {
   /** ms: batas menunggu. Tanpa batas, jawaban yang hilang di jalan membuat tombol berputar terus (update-87). */
