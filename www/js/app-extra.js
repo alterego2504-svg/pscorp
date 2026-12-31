@@ -104,6 +104,14 @@ var Updater = {
   },
   /** manual: dari halaman Akun (selalu memberi jawaban). */
   check: function (manual) {
+    // update-90: dipasang dari Google Play → pembaruan hanya lewat Play Store, tidak pernah menawarkan APK
+    if (Native.kind === 'android') return Updater.info().then(function (i) {
+      if (!i || i.store !== 'play') return Updater.checkRelease(manual);
+      if (manual) Native.call('openExternal', { url: 'https://play.google.com/store/apps/details?id=id.pscorp.app' }).catch(function () { toast('Buka Google Play untuk memperbarui PSCorp'); });
+    });
+    return Updater.checkRelease(manual);
+  },
+  checkRelease: function (manual) {
     if (!Native.available) { if (manual) toast('Pembaruan otomatis hanya untuk aplikasi Android / Windows. Versi web selalu yang terbaru.'); return Promise.resolve(); }
     var last = Number(LS.get('upd_at', 0));
     if (!manual && Date.now() - last < 12 * 3600 * 1000) return Promise.resolve();

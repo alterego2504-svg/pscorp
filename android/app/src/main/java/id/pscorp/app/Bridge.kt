@@ -41,7 +41,7 @@ class Bridge(private val act: MainActivity) {
         val id = m.optInt("id")
         val args = m.optJSONObject("args") ?: JSONObject()
         when (m.optString("cmd")) {
-            "info" -> reply(id, JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME)
+            "info" -> reply(id, JSONObject().put("platform", "android").put("version", BuildConfig.VERSION_NAME).put("store", BuildConfig.STORE)
                 .put("fcm", Prefs.fcm(act) ?: "").put("deviceId", Prefs.deviceId(act)).put("ui", Ota.currentVersion(act)).put("caps", JSONArray().put("shareFile").put("boni.schedule").put("statusbar").put("camera")))
             "token.get" -> reply(id, JSONObject().put("token", Prefs.token(act) ?: JSONObject.NULL))
             "token.set" -> { Prefs.setToken(act, args.optString("token")); reply(id, true) }

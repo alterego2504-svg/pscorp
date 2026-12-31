@@ -28,17 +28,21 @@
 
   <div class="card">
     <h1>Kebijakan Privasi PSCorp</h1>
-    <p class="muted">Berlaku sejak 29 Desember 2026</p>
-    <p>PSCorp adalah aplikasi kerja internal untuk karyawan grup PSCorp: pengajuan layanan, pemantauan pekerjaan, pesanan Unit Support, informasi, dan administrasi pendukungnya. Aplikasi ini tidak untuk umum. Akun hanya dibuat oleh Superadmin PSCorp.</p>
+    <p class="muted">Berlaku sejak 1 Januari 2027</p>
+    <p>PSCorp adalah aplikasi kerja internal untuk karyawan grup PSCorp: pengajuan layanan, pemantauan pekerjaan, pesanan Unit Support, tugas harian, cuti, inventaris, keuangan antarunit, dan informasi. Aplikasi ini diterbitkan oleh <b>PT Optima Cipta Solusindo</b> ("kami"), Jl. Merpati Raya No. 26, Kota Depok 16432, Indonesia.</p>
+    <p>Aplikasi ini tidak untuk umum. Akun hanya dibuat oleh Superadmin PSCorp, dan pengguna tidak dapat mendaftar sendiri.</p>
   </div>
 
   <div class="card">
     <h2>Data yang kami simpan</h2>
     <ul>
-      <li><b>Data akun:</b> nama, nama pengguna, peran, unit kerja atau unit usaha, dan foto profil bila diunggah.</li>
-      <li><b>Data pekerjaan:</b> pengajuan, data klien yang diisi pengguna, checklist, dokumen yang diunggah, chat per pengajuan, catatan keuangan internal, pesanan Unit Support, cuti, inventaris, dan informasi.</li>
+      <li><b>Data akun:</b> nama, nama pengguna, alamat email bila diisi, peran, unit, dan foto profil bila diunggah.</li>
+      <li><b>Data pekerjaan:</b> pengajuan, data klien yang diisi pengguna, checklist, dokumen dan berkas yang diunggah, chat, pesanan Unit Support, permintaan Tim Kreatif, tugas dan laporan harian, inventaris, serta informasi.</li>
+      <li><b>Data klien:</b> nama perusahaan, nama dan nomor kontak penerima, alamat, serta dokumen klien yang diperlukan untuk mengerjakan layanan. Data ini diisi oleh karyawan.</li>
+      <li><b>Data keuangan perusahaan:</b> catatan harga dan pembayaran, tagihan antarunit, rekening perusahaan, invoice, bukti bayar, dan gambar tanda tangan penanda tangan invoice. Hanya dapat dibuka admin, peran keuangan, dan direktur unit yang berhak. Aplikasi tidak memproses pembayaran dan tidak meminta data kartu.</li>
+      <li><b>Kehadiran dan cuti:</b> tanggal cuti, izin sakit, izin khusus beserta catatannya, dan kehadiran kegiatan lewat pindai QR. Catatan izin sakit hanya dapat dibaca oleh pemiliknya, penyetujunya, dan Superadmin.</li>
       <li><b>Foto:</b> foto bukti serah terima atau tanda terima yang diambil petugas dan admin, serta foto laporan kebersihan dan kerusakan dari petugas GA. Foto laporan kebersihan dihapus otomatis setelah 7 hari.</li>
-      <li><b>Lokasi:</b> hanya saat Anda menekan "Pakai lokasi saya" untuk mengisi alamat dan menghitung estimasi jarak. Lokasi tidak dilacak di latar belakang.</li>
+      <li><b>Lokasi:</b> hanya saat Anda menekan "Pakai lokasi saya" dan memberi izin, untuk mengisi alamat dan menghitung estimasi jarak lewat layanan Google Maps. Lokasi tidak dilacak di latar belakang.</li>
       <li><b>Data perangkat:</b> jenis perangkat dan token notifikasi, untuk mengirim pemberitahuan dan mengelola sesi login.</li>
       <li><b>Catatan aktivitas:</b> riwayat tindakan di aplikasi (misalnya siapa menyetujui atau menyelesaikan pengajuan), untuk audit internal.</li>
     </ul>
@@ -46,16 +50,17 @@
 
   <div class="card">
     <h2>Untuk apa data digunakan</h2>
-    <p>Data hanya dipakai untuk menjalankan pekerjaan internal PSCorp: memproses pengajuan, mengirim notifikasi, menyusun rekap dan laporan, serta audit. Kami tidak menampilkan iklan, tidak menjual data, dan tidak membagikan data ke pihak lain di luar keperluan tersebut.</p>
+    <p>Data hanya dipakai untuk menjalankan pekerjaan internal PSCorp: memproses pengajuan, mengirim notifikasi, menyusun rekap dan laporan, serta audit. Kami tidak menampilkan iklan, tidak menjual data, dan tidak membagikan data ke pihak lain di luar keperluan tersebut. Bila Anda memilih membagikan berkas ke aplikasi lain, misalnya WhatsApp, berkas itu dikirim atas perintah Anda.</p>
   </div>
 
   <div class="card">
     <h2>Tempat penyimpanan</h2>
     <ul>
-      <li>Data dan berkas disimpan di Google Sheets dan Google Drive milik PSCorp, dan diproses oleh Google Apps Script.</li>
+      <li>Data disimpan di Google Sheets dan diproses oleh Google Apps Script pada akun Google perusahaan.</li>
+      <li>Dokumen disimpan di Google Drive unit yang bersangkutan. Pada unit yang memasang Penyimpan Unit, unit itulah pemilik berkasnya dan dapat menghapusnya. Berkas dapat dititipkan sementara di Drive akun server sebelum diserahkan ke unit.</li>
       <li>Notifikasi dikirim melalui Firebase Cloud Messaging (Google).</li>
-      <li>Tampilan aplikasi dimuat dari GitHub Pages.</li>
-      <li>Data permainan Boni dan sebagian data offline disimpan di perangkat Anda sendiri.</li>
+      <li>Pembaruan tampilan aplikasi diambil dari GitHub Pages. Data pekerjaan Anda tidak dikirim ke sana.</li>
+      <li>Sebagian data dan dokumen yang pernah dibuka disimpan di perangkat Anda supaya bisa dibuka tanpa sinyal. Data permainan Boni juga hanya ada di perangkat.</li>
     </ul>
     <p>Semua komunikasi memakai koneksi terenkripsi (HTTPS). Password disimpan dalam bentuk hash, bukan teks asli.</p>
   </div>
@@ -64,14 +69,15 @@
     <h2>Lama penyimpanan</h2>
     <ul>
       <li>Sesi login berakhir setelah tidak aktif sesuai pengaturan PSCorp.</li>
-      <li>Notifikasi dihapus otomatis setelah 90 hari.</li>
+      <li>Notifikasi dihapus otomatis setelah 90 hari, dan foto laporan kebersihan setelah 7 hari.</li>
+      <li>Dokumen yang diunggah tetapi tidak jadi dikirim dihapus setelah 7 hari.</li>
       <li>Data pengajuan dan dokumen disimpan sebagai arsip kerja perusahaan dan dapat dipindahkan ke penyimpanan arsip PSCorp.</li>
     </ul>
   </div>
 
   <div class="card">
     <h2>Hak Anda</h2>
-    <p>Anda dapat meminta perbaikan data atau penonaktifan dan penghapusan akun melalui Superadmin atau atasan Anda di PSCorp. Data pekerjaan yang wajib disimpan untuk keperluan perusahaan dapat tetap disimpan sesuai ketentuan internal.</p>
+    <p id="hapus-akun">Anda dapat meminta perbaikan data, penonaktifan, atau penghapusan akun melalui Superadmin, atau dengan mengirim email ke alamat di bawah dari email yang terdaftar. Sebutkan nama dan unit Anda. Data pekerjaan yang wajib disimpan untuk keperluan perusahaan dapat tetap disimpan sesuai ketentuan internal.</p>
   </div>
 
   <div class="card">

@@ -6,6 +6,8 @@ plugins {
 
 def pagesUrl = System.getenv("PAGES_URL") ?: (project.findProperty("PAGES_URL") ?: "")
 def ksFile = System.getenv("KEYSTORE_FILE")
+// "play" = berkas AAB untuk Google Play (pembaruan hanya lewat Play Store); "github" = APK yang dibagikan langsung
+def storeName = System.getenv("STORE") ?: "github"
 
 android {
     namespace 'id.pscorp.app'
@@ -19,6 +21,7 @@ android {
         versionName(System.getenv("VERSION_NAME") ?: "1.0.0")
         // URL GitHub Pages untuk pembaruan UI otomatis (OTA). Kosong = OTA nonaktif.
         buildConfigField "String", "PAGES_URL", "\"${pagesUrl}\""
+        buildConfigField "String", "STORE", "\"${storeName}\""
     }
 
     signingConfigs {
