@@ -78,10 +78,16 @@ var Clean = (function () {
     if (st.busy) return; st.busy = true;
     return API.call('clean.list').then(function (x) { st.busy = false; LS.set(KEY(), x); if (v.isConnected && !(d && JSON.stringify(d) === JSON.stringify(x))) paint(v, x); }).catch(function (e) { st.busy = false; fail(v, d, e); });
   }
-  var refresh = function () { return Promise.all([API.call('clean.list').then(function (x) { LS.set(KEY(), x); }), Sync.run()]).catch(function () {}); };
+  var reload = function () { return API.call('clean.list', {}, 60000).then(function (x) { LS.set(KEY(), x); }).catch(function () {}); };
+  var refresh = function () { return Promise.all([reload(), Sync.run()]).catch(function () {}); };
+  /** Penyegaran sesudah aksi: ditunggu sebentar saja, sisanya berjalan di belakang layar. */
+  var settle = function () { return Promise.race([refresh(), new Promise(function (ok) { setTimeout(ok, 6000); })]); };
+  /** Pasang jawaban server ke data tersimpan, supaya layar langsung benar tanpa menunggu muat ulang. */
+  var patch = function (k, r) { var d = data(); if (!d || !d[k] || !r || !r.id) return; d[k] = d[k].map(function (x) { return x.id === r.id ? Object.assign({}, x, r) : x; }); LS.set(KEY(), d); };
+  var PATCH = { 'damage.act': 'damages', 'clean.redo': 'logs' };
   var act = function (b, action, p, msg) {
     if (b) busy(b, true);
-    return API.call(action, Object.assign({ opId: 'cl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }, p)).then(function (r) { toast(msg, 'ok'); return refresh().then(function () { return r; }); })
+    return API.call(action, Object.assign({ opId: 'cl' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7) }, p), 60000).then(function (r) { toast(msg, 'ok'); if (PATCH[action]) { patch(PATCH[action], r); refresh(); return r; } return settle().then(function () { return r; }); })
       .catch(function (e) { if (b) busy(b, false); toast(e.network ? 'Butuh sinyal untuk mengirim' : e.message, 'err'); throw e; });
   };
   var quiet = function () {};
@@ -105,7 +111,7 @@ var Clean = (function () {
   function dmgHtml(d, st, ga) {
     var l = d.damages.filter(pick(st.dt));
     var h = l.length ? '<div class="tk-list">' + l.map(function (x) {
-      return card({ go: 'damage/' + x.id, icon: x.status === 'selesai' ? 'check' : 'wrench', tone: x.status === 'baru' ? 'warn' : x.status === 'proses' ? 'info' : 'ok', t: x.title, s: x.place + (ga ? '' : ' · ' + x.by), m: x.status === 'selesai' ? 'Selesai ' + agoText(x.doneAt) + ' · ' + x.doneNote : agoText(x.createdAt), r: chip(x.status), ph: x.photos });
+      return card({ go: 'damage/' + x.id, icon: x.status === 'selesai' ? 'check' : 'wrench', tone: x.status === 'baru' ? 'warn' : x.status === 'proses' ? 'info' : 'ok', t: x.title, s: x.place + (ga ? '' : ' · ' + x.by), m: x.status === 'selesai' ? 'Selesai ' + agoText(x.doneAt) + ' · ' + x.doneNote : x.status === 'proses' ? (ga ? 'Perlu ditangani · ' : 'Ditugaskan ke GA ') + agoText(x.takenAt) : agoText(x.createdAt), r: chip(x.status), ph: x.photos });
     }).join('') + '</div>' : emptyHtml('wrench', d.damages.length ? 'Tidak ada laporan dengan status ini' : 'Belum ada laporan kerusakan');
     return h;
   }
@@ -303,7 +309,7 @@ var Clean = (function () {
         if (sending) return; sending = true; var b = e.currentTarget; busy(b, true);
         f.op = f.op || 'cs' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
         IDB.put('files', key, f).catch(quiet).then(function () { return API.call('clean.send', { opId: f.op, id: r.id, items: f.items, photos: f.photos }); }).then(function () {
-          IDB.del('files', key); toast('Laporan terkirim', 'ok'); return refresh().then(function () { Router.go('tasks'); });
+          IDB.del('files', key); toast('Laporan terkirim', 'ok'); return settle().then(function () { Router.go('tasks'); });
         }).catch(function (er) { sending = false; busy(b, false); toast(er.network ? 'Belum terkirim. Isian tersimpan di HP, kirim lagi saat ada sinyal.' : er.message, 'err'); if (!er.network && er.code === 'VALIDATION') refresh(); });
       }
     };
@@ -324,17 +330,20 @@ var Clean = (function () {
       var id = params[0], find = function () { var d = data(); return d && d.damages.find(function (x) { return x.id === id; }); };
       var show = function () { var r = find(); if (r) one(v, r, data().edit); else v.innerHTML = emptyHtml('wrench', 'Laporan tidak ditemukan'); };
       if (find()) return show();
-      v.innerHTML = loadingHtml(); return refresh().then(show);
+      v.innerHTML = loadingHtml(); return reload().then(show);
     }
   };
   function one(v, r, edit) {
     v.innerHTML = '';
     var re = function () { PageDamage.render(v, [r.id]); }, B = [];
-    if (edit && r.status === 'baru') B.push(el('button', { class: 'btn block', type: 'button', onclick: function (e) { act(e.currentTarget, 'damage.act', { id: r.id, act: 'take' }, 'Pelapor diberi tahu').then(re).catch(quiet); } }, icEl('wrench', 'sm'), ' Tangani'));
-    if (edit && r.status !== 'selesai') B.unshift(el('button', { class: 'btn primary block', type: 'button', onclick: function (e) {
-      var b = e.currentTarget; formDlg('Selesaikan ' + r.title, [{ key: 'note', label: 'Catatan perbaikan', type: 'textarea', required: true, placeholder: 'mis. Freon diisi teknisi' }], 'Selesai').then(function (o) { if (o) act(b, 'damage.act', { id: r.id, act: 'done', note: o.note }, 'Kerusakan selesai').then(re).catch(quiet); });
+    // gagal atau jawabannya tidak sampai: tampilkan keadaan sebenarnya di server
+    var go = function (b, p, msg) { act(b, 'damage.act', Object.assign({ id: r.id }, p), msg).then(re).catch(function () { reload().then(function () { if (v.isConnected) re(); }); }); };
+    if (edit && r.status === 'baru') B.push(el('button', { class: 'btn primary block', type: 'button', onclick: function (e) { go(e.currentTarget, { act: 'take' }, 'Tim GA diberi tahu'); } }, icEl('wrench', 'sm'), ' Tangani'));
+    if (isGA() && r.status === 'proses') B.push(el('button', { class: 'btn primary block', type: 'button', onclick: function (e) {
+      var b = e.currentTarget; formDlg('Selesaikan ' + r.title, [{ key: 'note', label: 'Catatan perbaikan', type: 'textarea', required: true, placeholder: 'mis. Freon diisi teknisi, AC sudah dingin' }], 'Selesaikan').then(function (o) { if (o) go(b, { act: 'done', note: o.note }, 'Kerusakan selesai'); });
     } }, icEl('check', 'sm'), ' Selesaikan'));
-    var info = dtCard('Laporan'); info.append(dtKv([['Lokasi', r.place], ['Pelapor', r.by], r.takenBy ? ['Ditangani', r.takenBy + ', ' + fmtDate(r.takenAt, true), true] : null, r.doneBy ? ['Selesai', r.doneBy + ', ' + fmtDate(r.doneAt, true), true] : null, r.note ? ['Keterangan', r.note, true] : null, r.doneNote ? ['Catatan perbaikan', r.doneNote, true] : null]));
+    var info = dtCard('Laporan'); info.append(dtKv([['Lokasi', r.place], ['Pelapor', r.by], r.note ? ['Keterangan', r.note, true] : null, r.takenBy ? ['Ditugaskan', r.takenBy + ', ' + fmtDate(r.takenAt, true), true] : null,
+      r.doneBy ? ['Ditangani', el('span', null, r.doneBy + ', ' + fmtDate(r.doneAt, true), el('span', { class: 'cl-tn' }, r.doneNote)), true] : null]));
     v.append(hero({ code: 'Laporan kerusakan', badge: chip(r.status), title: r.title, sub: fmtDate(r.createdAt, true) }), el('div', { class: 'dt-col cl-col' }, pad(dtCard('Foto', r.photos.length || null), photoGrid('dmg', r)), info, B));
   }
   function newDamage(v) {
@@ -342,7 +351,7 @@ var Clean = (function () {
     v.innerHTML = '';
     var send = el('button', { class: 'btn primary block', type: 'button', disabled: true, onclick: function (e) {
       var b = e.currentTarget; busy(b, true); op = op || 'dm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
-      API.call('damage.create', Object.assign({ opId: op }, f)).then(function () { toast('Laporan terkirim ke Admin unit', 'ok'); return refresh().then(back('tasks')); }).catch(function (er) { busy(b, false); toast(er.network ? 'Butuh sinyal untuk mengirim' : er.message, 'err'); });
+      API.call('damage.create', Object.assign({ opId: op }, f)).then(function () { toast('Laporan terkirim ke Admin unit', 'ok'); return settle().then(back('tasks')); }).catch(function (er) { busy(b, false); toast(er.network ? 'Butuh sinyal untuk mengirim' : er.message, 'err'); });
     } }, 'Kirim laporan');
     var tick = function () { op = ''; send.disabled = !(f.photos.length && f.place.trim() && f.title.trim()); };
     var fld = function (k, label, ph, area, last) { return el('div', { class: 'fld', style: last ? 'margin:0' : '' }, el('label', { class: 'lbl' }, label, k === 'note' ? null : el('span', { class: 'req' }, ' *')), el(area ? 'textarea' : 'input', { placeholder: ph, maxlength: area ? 500 : 100, rows: area ? 3 : null, oninput: function (e) { f[k] = e.target.value; tick(); } })); };
@@ -355,7 +364,7 @@ var Clean = (function () {
     live: false,
     render: function (v, params) {
       var d = data(), id = params[0];
-      if (!d || !d.units) { v.innerHTML = loadingHtml(); return refresh().then(function () { if (data() && data().units) PageArea.render(v, params); else Router.go('clean'); }); }
+      if (!d || !d.units) { v.innerHTML = loadingHtml(); return reload().then(function () { if (data() && data().units) PageArea.render(v, params); else Router.go('clean'); }); }
       var a = id === 'new' ? { id: '', companyId: (d.units.find(function (u) { return u.staff.length; }) || d.units[0]).id, name: '', staffId: '', days: [1, 2, 3, 4, 5], due: '', min: 1, items: [''] } : clone(d.areas.find(function (x) { return x.id === id; }) || {});
       if (!a.days) return Router.go('clean');
       var st = el('select', { onchange: function (e) { a.staffId = e.target.value; } });

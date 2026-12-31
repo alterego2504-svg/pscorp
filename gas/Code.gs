@@ -137,7 +137,7 @@ function routes_() {
     'clean.recap': { roles: ['admin_uk', 'admin_uu', 'dir_uk', 'dir_uu'], fn: hCleanRecap_ },
     'clean.export': { roles: ['admin_uk', 'admin_uu', 'dir_uk', 'dir_uu'], fn: hCleanExport_ },
     'damage.create': { roles: R_GA, fn: hDamageCreate_ },
-    'damage.act': { roles: R_CLEAN_ADM, fn: hDamageAct_ },
+    'damage.act': { roles: R_CLEAN_ADM.concat(R_GA), fn: hDamageAct_ },
     'bill.create': { roles: R_FINANCE, fn: billFn_(['admin'], hBillCreate_) },
     'bill.revise': { roles: R_FINANCE, fn: billFn_(['admin'], hBillRevise_) },
     'bill.settle': { roles: R_FINANCE, fn: billFn_(['admin'], hBillSettle_) },

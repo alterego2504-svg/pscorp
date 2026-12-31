@@ -1796,3 +1796,6 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):
 .dt-evn .maplink,.dt-kv .maplink{overflow-wrap:anywhere}
 .bld-info{grid-template-columns:minmax(0,1fr)!important}.bld-info>div:first-child{width:100%;max-width:300px;margin:0 auto}
 @media(min-width:980px){.bld-info{grid-template-columns:minmax(0,300px) minmax(0,1fr)!important}.kr-grid{grid-template-columns:repeat(3,1fr)}}
+
+/* update-87: catatan penanganan kerusakan, di bawah tanggalnya */
+.cl-tn{display:block;margin-top:4px;font-weight:400;white-space:pre-line;overflow-wrap:anywhere}

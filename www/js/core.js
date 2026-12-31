@@ -218,14 +218,17 @@ function meta() { return { device: S.device, platform: S.platform, fcm: S.fcm, u
 
 /* ================= API ke GAS ================= */
 var API = {
-  post: function (body) {
+  /** ms: batas menunggu. Tanpa batas, jawaban yang hilang di jalan membuat tombol berputar terus (update-87). */
+  post: function (body, ms) {
     if (!CFG.API_URL || CFG.API_URL.indexOf('__') === 0) return Promise.reject(Object.assign(new Error('URL API belum diatur (config.js)'), { network: true }));
-    return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow' })
+    var ac = window.AbortController ? new AbortController() : null, tm = ac && setTimeout(function () { ac.abort(); }, ms || 180000);
+    return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac ? ac.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-      .catch(function (e) { var x = new Error('Tidak ada koneksi ke server'); x.network = true; x.cause = e; throw x; });
+      .then(function (j) { clearTimeout(tm); return j; })
+      .catch(function (e) { clearTimeout(tm); var x = new Error('Tidak ada koneksi ke server'); x.network = true; x.cause = e; throw x; });
   },
-  call: function (action, payload) {
-    return API.post({ action: action, token: S.token, payload: payload || {}, meta: meta() }).then(function (r) {
+  call: function (action, payload, ms) {
+    return API.post({ action: action, token: S.token, payload: payload || {}, meta: meta() }, ms).then(function (r) {
       if (r && r.ok) return r.data;
       var e = new Error((r && r.error) || 'Terjadi kesalahan'); e.code = r && r.code; e.data = r && r.data;
       if (e.code === 'REMOTE_LOCK') Lock.show(e);
@@ -311,7 +314,7 @@ var Sync = {
     Sync.setDot('busy');
     // tiap 30 menit (dan sekali saat aplikasi dibuka) cocokkan daftar ID dengan server
     var ids = !full && Date.now() - (Sync.idsAt || 0) > 30 * 60000;
-    Sync.running = API.call('sync', { since: full ? 0 : DB.since, ids: ids ? 1 : 0 }).then(function (d) {
+    Sync.running = API.call('sync', { since: full ? 0 : DB.since, ids: ids ? 1 : 0 }, 120000).then(function (d) {
       if (ids) Sync.idsAt = Date.now();
       Sync.merge(d); Sync.setDot(''); $('#offline').hidden = true; Lock.hide();
     }).catch(function (e) {

@@ -37,7 +37,7 @@ function cleanWeekday_(day) { return dayDate_(day).getUTCDay(); }
 function cleanNow_() { return Utilities.formatDate(new Date(), tz_(), 'HH:mm'); }
 
 /* ---------- ringkasan hari ini di cache, supaya sinkron tidak membaca seluruh catatan ---------- */
-function cleanBust_() { CacheService.getScriptCache().removeAll(['clean_day', 'clean_dmg']); }
+function cleanBust_() { CacheService.getScriptCache().removeAll(['clean_day', 'clean_dmg2']); }
 function cleanDay_() {
   const c = CacheService.getScriptCache(), today = todayNum_();
   try { const v = JSON.parse(c.get('clean_day') || 'null'); if (v && v.day === today) return v.logs; } catch (e) { /* baca ulang */ }
@@ -48,9 +48,9 @@ function cleanDay_() {
 }
 function cleanDmg_() {
   const c = CacheService.getScriptCache();
-  try { const v = JSON.parse(c.get('clean_dmg') || 'null'); if (v) return v; } catch (e) { /* baca ulang */ }
-  const list = readAll_('Damages').filter(function (d) { return d.status === 'baru'; }).map(function (d) { return { id: d.id, c: d.companyId, t: d.title, p: d.place, b: d.byName, at: d.createdAt }; });
-  try { c.put('clean_dmg', JSON.stringify(list), 1800); } catch (e) { /* terlalu besar */ }
+  try { const v = JSON.parse(c.get('clean_dmg2') || 'null'); if (v) return v; } catch (e) { /* baca ulang */ }
+  const list = readAll_('Damages').filter(function (d) { return d.status === 'baru' || d.status === 'proses'; }).map(function (d) { return { id: d.id, st: d.status, c: d.companyId, t: d.title, p: d.place, b: d.byName, at: d.createdAt }; });
+  try { c.put('clean_dmg2', JSON.stringify(list), 1800); } catch (e) { /* terlalu besar */ }
   return list;
 }
 
@@ -60,13 +60,13 @@ function cleanTasks_(u) {
   if (R_GA.indexOf(u.role) >= 0) {
     return cleanDay_().filter(function (l) { return l.s === u.id && (l.st === 'belum' || l.st === 'ulang'); }).map(function (l) {
       return { type: 'bersih', title: (l.st === 'ulang' ? 'Ulangi: ' : '') + l.n, sub: l.st === 'ulang' ? l.note : l.k + ' pekerjaan' + (l.due ? ' · sebelum ' + l.due.replace(':', '.') : ''), link: 'clean/' + l.id, at: 0 };
-    });
+    }).concat(cleanDmg_().filter(function (d) { return d.st === 'proses' && dmgTeam_(u, d.c); }).map(function (d) { return { type: 'rusak', title: 'Tangani: ' + d.t, sub: d.p, link: 'damage/' + d.id, at: Number(d.at) || 0 }; }));
   }
   if (R_CLEAN_ADM.indexOf(u.role) < 0) return [];
   const ids = cleanScope_(u), out = [], away = cleanAway_(todayNum_()), by = {};
   cleanDay_().forEach(function (l) { if (ids.indexOf(l.c) >= 0 && l.st === 'belum' && away[l.s]) by[l.s] = (by[l.s] || 0) + 1; });
   Object.keys(by).forEach(function (id) { out.push({ type: 'bersih', title: 'Alihkan ' + by[id] + ' area kebersihan', sub: (getUser_(id) || {}).name + ' · ' + away[id], link: 'clean', at: 0 }); });
-  cleanDmg_().filter(function (d) { return ids.indexOf(d.c) >= 0; }).forEach(function (d) { out.push({ type: 'rusak', title: 'Kerusakan: ' + d.t, sub: d.p + ' · ' + d.b, link: 'damage/' + d.id, at: Number(d.at) || 0 }); });
+  cleanDmg_().filter(function (d) { return d.st === 'baru' && ids.indexOf(d.c) >= 0; }).forEach(function (d) { out.push({ type: 'rusak', title: 'Kerusakan: ' + d.t, sub: d.p + ' · ' + d.b, link: 'damage/' + d.id, at: Number(d.at) || 0 }); });
   return out;
 }
 
@@ -177,7 +177,7 @@ function hCleanList_(p, ctx) {
   const ids = cleanScope_(u), away = cleanAway_(today), old = Date.now() - 30 * 864e5;
   const out = { today: today, workday: isWorkDay_(today, u.companyId), edit: R_CLEAN_ADM.indexOf(u.role) >= 0,
     logs: readAll_('CleanLogs').filter(function (l) { return Number(l.day) === today && (ga ? l.staffId === u.id : ids.indexOf(l.companyId) >= 0); }).map(function (l) { return cleanLogOut_(l, away); }).sort(cleanSort_),
-    damages: readAll_('Damages').filter(function (d) { return (ga ? d.byId === u.id : ids.indexOf(d.companyId) >= 0) && (d.status !== 'selesai' || Number(d.doneAt) > old); }).map(cleanDmgOut_).sort(function (a, b) { return b.createdAt - a.createdAt; }) };
+    damages: readAll_('Damages').filter(function (d) { return (ga ? d.byId === u.id || dmgTeam_(u, d.companyId) : ids.indexOf(d.companyId) >= 0) && (d.status !== 'selesai' || Number(d.doneAt) > old); }).map(cleanDmgOut_).sort(function (a, b) { return b.createdAt - a.createdAt; }) };
   if (!ga) {
     out.units = ids.map(function (id) { return { id: id, name: (company_(id) || {}).name || '', staff: cleanStaff_(id).map(function (s) { return { id: s.id, name: s.name, away: away[s.id] || '' }; }) }; });
     out.areas = readAll_('CleanAreas').filter(function (a) { return !isTrue_(a.deleted) && ids.indexOf(a.companyId) >= 0; }).map(cleanAreaOut_).sort(function (a, b) { return a.name.localeCompare(b.name); });
@@ -194,7 +194,7 @@ function hCleanGet_(p, ctx) {
   if (!l || !cleanSee_(u, l)) throw err_('Laporan tidak ditemukan');
   return Object.assign(cleanLogOut_(l, cleanAway_(Number(l.day))), { today: todayNum_(), edit: cleanCan_(u, l.companyId) });
 }
-function cleanSee_(u, l) { return R_GA.indexOf(u.role) >= 0 ? (l.staffId || l.byId) === u.id : cleanScope_(u).indexOf(l.companyId) >= 0; }
+function cleanSee_(u, l) { return R_GA.indexOf(u.role) >= 0 ? (l.staffId || l.byId) === u.id || (!!l.byId && dmgTeam_(u, l.companyId)) : cleanScope_(u).indexOf(l.companyId) >= 0; }
 function hCleanPhoto_(p, ctx) {
   const r = findBy_(p.kind === 'dmg' ? 'Damages' : 'CleanLogs', 'id', str_(p.id, 60));
   if (!r || !cleanSee_(ctx.user, r)) throw err_('Foto tidak ditemukan');
@@ -333,22 +333,33 @@ function hDamageCreate_(p, ctx) {
   notifyUsers_(cleanManagers_(out.companyId), 'Laporan kerusakan: ' + title, place + ' · ' + u.name, 'damage/' + out.id);
   return out;
 }
+/** update-87: Admin menekan Tangani = perintah ke tim GA unit itu; GA yang menulis catatan perbaikan dan menyelesaikan. */
+function dmgTeam_(u, companyId) { return R_GA.indexOf(u.role) >= 0 && (u.companyId === companyId || u.companyId === (company_(companyId) || {}).parentId); }
 function hDamageAct_(p, ctx) {
-  const u = ctx.user, note = str_(p.note, 300);
+  const u = ctx.user, note = str_(p.note, 500);
+  let fresh = false;
   const out = once_(p.opId, function () {
     return withLock_(function () {
-      const d = findBy_('Damages', 'id', str_(p.id, 40));
-      if (!d || !cleanCan_(u, d.companyId)) throw err_('Laporan tidak ditemukan', 'FORBIDDEN');
-      if (p.act === 'take' && d.status === 'baru') { d.status = 'proses'; d.takenBy = u.name; d.takenAt = Date.now(); }
-      else if (p.act === 'done' && d.status !== 'selesai') {
+      const d = findBy_('Damages', 'id', str_(p.id, 40)), adm = !!d && cleanCan_(u, d.companyId), team = !!d && dmgTeam_(u, d.companyId);
+      if (!adm && !team) throw err_('Laporan tidak ditemukan', 'FORBIDDEN');
+      if (p.act === 'take') {
+        if (!adm) throw err_('Hanya Admin yang bisa menugaskan', 'FORBIDDEN');
+        if (d.status !== 'baru') throw err_('Status laporan sudah berubah. Muat ulang halaman ini.', 'VALIDATION');
+        Object.assign(d, { status: 'proses', takenBy: u.name, takenAt: Date.now() });
+      } else if (p.act === 'done') {
+        if (!team) throw err_('Perbaikan diselesaikan oleh tim GA', 'FORBIDDEN');
+        if (d.status !== 'proses') throw err_(d.status === 'baru' ? 'Tunggu perintah Tangani dari Admin' : 'Sudah diselesaikan ' + d.doneBy, 'VALIDATION');
         if (!note) throw err_('Catatan perbaikan wajib diisi', 'VALIDATION');
-        d.status = 'selesai'; d.doneBy = u.name; d.doneAt = Date.now(); d.doneNote = note;
-      } else throw err_('Status laporan sudah berubah. Muat ulang halaman ini.', 'VALIDATION');
+        Object.assign(d, { status: 'selesai', doneBy: u.name, doneAt: Date.now(), doneNote: note });
+      } else throw err_('Aksi tidak dikenal');
       update_('Damages', d); cleanBust_();
+      fresh = true;
       return cleanDmgOut_(d);
     });
   });
-  notifyUsers_([out.byId], (out.status === 'proses' ? 'Sedang ditangani: ' : 'Sudah diperbaiki: ') + out.title, out.status === 'selesai' ? out.doneNote : out.place, 'damage/' + out.id);
+  if (!fresh) return out;   // perintah yang sama terkirim ulang: jangan memberi tahu dua kali
+  if (out.status === 'proses') notifyUsers_(cleanStaff_(out.companyId).map(function (x) { return x.id; }), 'Tangani kerusakan: ' + out.title, out.place, 'damage/' + out.id);
+  else notifyUsers_(cleanManagers_(out.companyId).concat(out.byId === u.id ? [] : [out.byId]), 'Sudah diperbaiki: ' + out.title, u.name + ' — ' + out.doneNote, 'damage/' + out.id);
   return out;
 }
 
