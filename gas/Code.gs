@@ -126,6 +126,18 @@ function routes_() {
     'dk.proof': { roles: ['admin_uk', 'dir_uk'], fn: hDkProof_ },
     'dk.list': { roles: ['admin_uk', 'dir_uk'], fn: hDkList_ },
     'dk.export': { roles: ['admin_uk', 'dir_uk'], fn: hDkExport_ },
+    'clean.list': { roles: R_CLEAN, fn: hCleanList_ },
+    'clean.get': { roles: R_CLEAN, fn: hCleanGet_ },
+    'clean.photo': { roles: R_CLEAN, fn: hCleanPhoto_ },
+    'clean.send': { roles: R_GA, fn: hCleanSend_ },
+    'clean.redo': { roles: R_CLEAN_ADM, fn: hCleanRedo_ },
+    'clean.assign': { roles: R_CLEAN_ADM, fn: hCleanAssign_ },
+    'clean.area.save': { roles: R_CLEAN_ADM, fn: hCleanAreaSave_ },
+    'clean.area.delete': { roles: R_CLEAN_ADM, fn: hCleanAreaDelete_ },
+    'clean.recap': { roles: ['admin_uk', 'admin_uu', 'dir_uk', 'dir_uu'], fn: hCleanRecap_ },
+    'clean.export': { roles: ['admin_uk', 'admin_uu', 'dir_uk', 'dir_uu'], fn: hCleanExport_ },
+    'damage.create': { roles: R_GA, fn: hDamageCreate_ },
+    'damage.act': { roles: R_CLEAN_ADM, fn: hDamageAct_ },
     'bill.create': { roles: R_FINANCE, fn: billFn_(['admin'], hBillCreate_) },
     'bill.revise': { roles: R_FINANCE, fn: billFn_(['admin'], hBillRevise_) },
     'bill.settle': { roles: R_FINANCE, fn: billFn_(['admin'], hBillSettle_) },
@@ -367,6 +379,7 @@ function daily() {
   try { archiveReminder_(); } catch (e) { console.warn(e); }
   try { remindCycles_(); } catch (e) { console.warn(e); }
   try { slaDigest_(); } catch (e) { console.warn(e); }
+  try { cleanDaily_(); } catch (e) { console.warn(e); }
   try { remindMaint_(); } catch (e) { console.warn(e); }
   try { backupDb_(false); } catch (e) { console.warn(e); }
   try { withLock_(function () { deleteRows_('MailQueue', readAll_('MailQueue').filter(function (m) { return m.sentAt && Number(m.sentAt) < Date.now() - 30 * 864e5; })); }); } catch (e) { console.warn(e); }

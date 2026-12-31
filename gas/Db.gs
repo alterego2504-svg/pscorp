@@ -56,6 +56,9 @@ const SHEETS = {
   StockMoves: ['id', 'itemId', 'companyId', 'type', 'qty', 'before', 'after', 'day', 'byName', 'at', 'note'],
   Events: ['id', 'ownerId', 'title', 'location', 'startDay', 'endDay', 'startTime', 'endTime', 'target', 'targetIds', 'token', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'deleted'],
   Attendance: ['id', 'eventId', 'userId', 'userName', 'companyId', 'day', 'at'],
+  CleanAreas: ['id', 'companyId', 'name', 'staffId', 'days', 'dueTime', 'minPhoto', 'items', 'createdBy', 'createdAt', 'updatedAt', 'deleted'],
+  CleanLogs: ['id', 'areaId', 'companyId', 'day', 'areaName', 'staffId', 'staffName', 'status', 'items', 'photos', 'photoN', 'minPhoto', 'dueTime', 'sentAt', 'late', 'redoNote', 'redoBy', 'redoAt', 'redoN', 'createdAt'],
+  Damages: ['id', 'companyId', 'place', 'title', 'note', 'photos', 'byId', 'byName', 'status', 'createdAt', 'takenBy', 'takenAt', 'doneBy', 'doneAt', 'doneNote'],
   Trips: ['id', 'supportId', 'orderIds', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stops', 'status', 'estLegs', 'createdBy', 'createdByName', 'createdAt', 'updatedAt']
 };
 
@@ -92,7 +95,7 @@ function ss_() {
 
 /** Tabel modul tambahan (Cuti, Inventaris, dan modul berikutnya) disimpan di spreadsheet terpisah
  *  dari database proses kerja. ID diisi Superadmin di Pengaturan (Script Property MODULE_DB_ID). */
-const MODULE_TABLES = ['Chats', 'Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves', 'Events', 'Attendance'];
+const MODULE_TABLES = ['Chats', 'Leaves', 'Assets', 'AssetPhotos', 'AssetMaint', 'AssetOpname', 'Items', 'StockMoves', 'Events', 'Attendance', 'CleanAreas', 'CleanLogs', 'Damages'];
 let _mss = null;
 function moduleSs_() {
   if (_mss) return _mss;
@@ -120,7 +123,7 @@ function sheet_(name) {
  * Kolom yang menyimpan tanggal ISO atau jam dikembalikan ke teks aslinya saat dibaca; kolom waktu lain tetap milidetik.
  */
 const ISO_DATE_COLS = ['dueDate', 'validUntil', 'needDate', 'schedDate'];
-const TIME_COLS = ['schedTime', 'startTime', 'endTime'];
+const TIME_COLS = ['schedTime', 'startTime', 'endTime', 'dueTime'];
 function sheetTz_(sh) { try { return sh.getParent().getSpreadsheetTimeZone() || tz_(); } catch (e) { return tz_(); } }
 function cellVal_(col, v, tz) {
   if (!(v instanceof Date)) return v;
@@ -153,7 +156,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes', 'Tagihan', 'Paket', 'Rekening', 'BukaTagihan'];
+  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes', 'CleanLogs', 'Damages', 'Tagihan', 'Paket', 'Rekening', 'BukaTagihan'];
 
 function bust_(name) {
   if (_lockOn) _lockTables[name] = 1;

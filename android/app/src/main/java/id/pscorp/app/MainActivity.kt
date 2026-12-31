@@ -67,6 +67,33 @@ class MainActivity : AppCompatActivity() {
         fileCallback?.onReceiveValue(WebChromeClient.FileChooserParams.parseResult(res.resultCode, res.data))
         fileCallback = null
     }
+    /** update-84: isian foto dengan capture → langsung kamera (bukan galeri). Tidak butuh izin CAMERA karena memakai aplikasi kamera HP. */
+    private var cameraFile: java.io.File? = null
+    private val takePhoto = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { res ->
+        val f = cameraFile
+        val ok = res.resultCode == Activity.RESULT_OK && f != null && f.length() > 0
+        fileCallback?.onReceiveValue(if (ok) arrayOf(androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f!!)) else null)
+        fileCallback = null
+        cameraFile = null
+    }
+    private fun openCamera(): Boolean {
+        return try {
+            val dir = java.io.File(cacheDir, "camera").apply { mkdirs() }
+            dir.listFiles()?.forEach { if (System.currentTimeMillis() - it.lastModified() > 3600_000L) it.delete() }
+            val f = java.io.File(dir, "foto_" + System.currentTimeMillis() + ".jpg")
+            val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+            val i = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).putExtra(android.provider.MediaStore.EXTRA_OUTPUT, uri)
+            i.clipData = android.content.ClipData.newRawUri("", uri)
+            i.addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            cameraFile = f
+            takePhoto.launch(i)
+            true
+        } catch (e: Exception) {
+            cameraFile = null
+            android.widget.Toast.makeText(this, "Aplikasi kamera tidak ditemukan di HP ini", android.widget.Toast.LENGTH_LONG).show()
+            false
+        }
+    }
     private val askNotif = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
     /** Izin lokasi untuk isian "Pakai lokasi saya" (diminta hanya saat tombol itu ditekan). */
     private var geoPending: Pair<String, GeolocationPermissions.Callback>? = null
@@ -162,6 +189,10 @@ class MainActivity : AppCompatActivity() {
             override fun onShowFileChooser(view: WebView, cb: ValueCallback<Array<Uri>>, params: FileChooserParams): Boolean {
                 fileCallback?.onReceiveValue(null)
                 fileCallback = cb
+                if (params.isCaptureEnabled && params.acceptTypes.any { it.startsWith("image") }) {
+                    if (!openCamera()) { fileCallback?.onReceiveValue(null); fileCallback = null }
+                    return true
+                }
                 return try { pickForInput.launch(params.createIntent()); true } catch (e: Exception) { fileCallback = null; false }
             }
         }

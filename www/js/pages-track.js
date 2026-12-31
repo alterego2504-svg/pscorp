@@ -216,6 +216,7 @@ function HPager(box, onChange) {
   box.addEventListener('scroll', function () {
     clearTimeout(box._hp);
     box._hp = setTimeout(function () {
+      if (!box.isConnected) return;   // update-84: halaman sudah digambar ulang selama digeser; jangan mengubah tab yang baru
       var w = box.clientWidth || 1, i = Math.round(box.scrollLeft / w);
       if (i !== cur) { cur = i; onChange(i); }
       fit();
@@ -356,7 +357,7 @@ function purgeDialog(d, btn) {
       el('div', { class: 'list mt' }, el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'grow' },
         el('div', { class: 't' }, x.code + ' · ' + (x.clientName || '-')),
         el('div', { class: 's' }, x.serviceName + ' · ' + x.status + ' · dibuat ' + (x.createdByName || '-') + ', ' + fmtDate(x.createdAt))))),
-      el('div', { class: 'b mt', style: 'font-size:calc(12px*var(--fs))' }, 'Yang ikut terhapus:'),
+      el('div', { class: 'b mt', style: 'font-size:var(--t-sub)' }, 'Yang ikut terhapus:'),
       el('ul', { class: 'sm', style: 'margin:4px 0 0;padding-left:18px;line-height:1.7' },
         el('li', null, 'Riwayat aktivitas: ' + x.history + ' catatan'),
         el('li', null, 'Dokumen: ' + x.documents + ' file → dipindah ke Sampah Google Drive (bisa dipulihkan 30 hari)'),
@@ -498,7 +499,7 @@ function soPurgeDialog(d, btn) {
       el('div', { class: 'list mt' }, el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'grow' },
         el('div', { class: 't' }, x.code + ' · ' + x.serviceName + (x.clientName ? ' · ' + x.clientName : '')),
         el('div', { class: 's' }, x.status + ' · dipesan ' + (x.requesterName || '-') + ', ' + fmtDate(x.createdAt))))),
-      el('div', { class: 'b mt', style: 'font-size:calc(12px*var(--fs))' }, 'Yang ikut terhapus:'),
+      el('div', { class: 'b mt', style: 'font-size:var(--t-sub)' }, 'Yang ikut terhapus:'),
       el('ul', { class: 'sm', style: 'margin:4px 0 0;padding-left:18px;line-height:1.7' },
         el('li', null, 'Catatan progres: ' + x.logs),
         el('li', null, 'Foto bukti & lampiran: ' + x.documents + ' file → dipindah ke Sampah Google Drive (bisa dipulihkan 30 hari)'),
@@ -1329,8 +1330,8 @@ function dashAvg(v, st) {
 }
 
 /* ================= MyTask (update-42) ================= */
-var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid', tagihan: 'wallet' };
-var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['keu', 'Keuangan', ['tagihan'], 'info'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
+var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid', tagihan: 'wallet', bersih: 'broom', rusak: 'wrench' };
+var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas'], 'info'], ['keu', 'Keuangan', ['tagihan'], 'info'], ['ga', 'Kebersihan', ['bersih', 'rusak'], 'warn'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
 /** Tombol di kartu MyTask: label + aksi yang langsung dijalankan di halaman tujuan. */
 function taskAct(x) {
   var isReq = /^req\//.test(x.link || ''), isSo = /^so\//.test(x.link || '');
@@ -1342,7 +1343,8 @@ function taskAct(x) {
     case 'kirim': return /^Minta/.test(x.title) ? { label: 'Minta kirim', act: 'dkAsk' } : { label: 'Kirim', act: 'dkShip' };   // update-61
     case 'jadwal': return { label: 'Jadwalkan', act: isSo ? 'assign' : '' };
     case 'tugas': return { label: 'Buka' };
-    case 'cuti': return { label: 'Tinjau' };
+    case 'cuti': case 'rusak': return { label: 'Tinjau' };
+    case 'bersih': return { label: 'Alihkan' };
     case 'tagihan': return { label: /^(\S+)/.exec(x.title)[1].replace('Persetujuan', 'Tinjau') };
     case 'terlambat': case 'rawat': return { label: 'Lihat' };
     default: return { label: 'Buka' };
@@ -1397,6 +1399,8 @@ var PageTasks = {
 /* ================= Notifikasi (update-42) ================= */
 function notifIcon(n) {
   var t = (n.title + ' ' + n.body).toLowerCase();
+  if (/kerusakan|sedang ditangani|sudah diperbaiki/.test(t)) return ['wrench', /diperbaiki/.test(t) ? 'ok' : 'warn'];
+  if (/^(diminta ulang|sudah diulang|tugas tambahan)/.test(t)) return ['broom', 'info'];
   return /batal|tolak|hold|terlambat|lewat/.test(t) ? ['alert', 'err'] : /perbaikan|belum lengkap|perlu/.test(t) ? ['alert', 'warn'] : /selesai|disetujui|persetujuan diberikan|diterima|lengkap/.test(t) ? ['check', 'ok'] :
     /support|pesanan|jadwal|titik|tugas/.test(t) ? ['truck', 'info'] : /cuti/.test(t) ? ['calendar', 'ok'] : /dokumen|susulan|unggah|informasi/.test(t) ? ['file', 'info'] : ['bell', 'warn'];
 }
@@ -1496,7 +1500,7 @@ var PageAccount = {
     v.innerHTML = '<div class="head"><h2>Akun</h2></div><div class="grid2"><div class="card"><div class="row"><div class="av-edit">' +
       '<button type="button" class="avatar big" id="avb" title="' + (u.remote ? 'Foto profil' : 'Ganti foto profil') + '">' + avatarHtml(u.name, DB.photo) + '</button>' +
       (u.remote ? '' : '<span class="av-cam" aria-hidden="true">' + ic('camera', 'sm') + '</span>') + '</div>' +
-      '<div><div class="b" style="font-size:calc(19px*var(--fs))">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
+      '<div><div class="b" style="font-size:var(--t-num)">' + esc(u.name) + '</div><div class="muted">@' + esc(u.username) + ' · ' + esc(u.roleLabel) + (u.subRole ? ' (' + esc(u.subRole) + ')' : '') + '</div><div class="muted">' + esc(u.companyName || '') + '</div></div></div>' +
       '<dl class="kv mt"><dt>Perangkat</dt><dd>' + plat + '</dd><dt>Versi</dt><dd title="' + build + '"><span id="appv">' + APP_VERSION + '</span> <span class="muted xs">(' + build + ')</span>' + (Native.available ? ' <button type="button" class="linkbtn" id="updc">Periksa pembaruan</button>' : '') + '</dd><dt>Notifikasi</dt><dd>' + (S.platform === 'android' ? (S.fcm ? 'Push aktif (FCM)' : 'Token FCM belum ada') : S.platform === 'windows' ? 'Tray Windows' : 'Di dalam aplikasi') + '</dd>' +
       '<dt>Antrean offline</dt><dd>' + Outbox.pending() + ' item</dd><dt>Dokumen offline</dt><dd id="dcu">…</dd>' +
       '<dt>Privasi</dt><dd><a class="linkbtn" href="privacy.html">Kebijakan privasi</a></dd></dl>' +
@@ -1579,7 +1583,7 @@ var PageAccount = {
         var list = all.filter(function (t) { return !q || (t.name + ' ' + t.username + ' ' + t.roleLabel + ' ' + t.companyName).toLowerCase().indexOf(q) >= 0; });
         box.innerHTML = list.length ? '' : '<p class="muted">Tidak ada akun.</p>';
         list.slice(0, 80).forEach(function (t) {
-          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:calc(12px*var(--fs));border-width:2px', html: avatarHtml(t.name, t.photo) }),
+          box.append(el('div', { class: 'li', style: 'cursor:default' }, el('div', { class: 'avatar', style: 'width:38px;height:38px;display:grid;place-items:center;font-size:var(--t-sub);border-width:2px', html: avatarHtml(t.name, t.photo) }),
             el('div', { class: 'grow' }, el('div', { class: 't' }, t.name), el('div', { class: 's' }, t.roleLabel + ' · ' + (t.companyName || '-') + (t.remoteBy && !t.remoteMine ? ' · sedang dibuka ' + t.remoteBy : ''))),
             el('button', { class: 'btn sm ' + (t.remoteMine ? 'primary' : 'soft'), type: 'button', disabled: !!(t.remoteBy && !t.remoteMine), onclick: function (e) {
               var b = e.currentTarget;

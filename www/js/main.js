@@ -12,11 +12,16 @@ var NAVS = {
 };
 NAVS.fin_uk = [['keu', 'Catatan Unit', 'wallet'], ['track', 'Tracking', 'clipboard'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 NAVS.dir_pst = NAVS.fin_pst = [['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']];
+NAVS.ga_uk = NAVS.ga_uu = [['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 var NAV_MAIN = 4;
 /** Menu peran ini; modul Keuangan ikut tampil setelah diatur Superadmin di Unit Pusat (update-82). */
 function navOf(r) { var n = NAVS[r]; return n && window.Bill ? Bill.nav(r, n) : n; }
 NAVS.admin_uk = NAVS.dir_uk;
 NAVS.marketing_uk = NAVS.marketing;   // Marketing Unit Kerja: sama seperti Marketing (mengajukan layanan Unit Kerja lain)
+['admin_uk', 'dir_uk', 'admin_uu', 'dir_uu'].forEach(function (r) {   // update-84: Kebersihan (GA) setelah Inventaris
+  var n = NAVS[r], i = n.findIndex(function (x) { return x[0] === 'inv'; });
+  if (!n.some(function (x) { return x[0] === 'clean'; })) n.splice(i + 1, 0, ['clean', 'Kebersihan', 'broom']);
+});
 
 var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v, ['support']); } };
 var ALL = null;
@@ -40,7 +45,11 @@ Router.add(/^trip\/(.+)$/, guard(PageTrip, ['admin_us', 'team_us', 'superadmin']
 Router.add(/^mon$/, guard(PageMonitoring, R.track));
 Router.add(/^cyc\/(.+)$/, guard(PageCycle, R.track));
 Router.add(/^dash$/, guard(PageDash, R.track.concat(['admin_us'])));
-Router.add(/^tasks$/, PageTasks);
+Router.add(/^tasks$/, { keep: true, render: function (v) { return isGA() ? Clean.ga.render(v) : PageTasks.render(v); }, onShow: function (v) { if (isGA()) Clean.ga.render(v); } });
+Router.add(/^clean$/, Object.assign(guard(Clean.main, ['admin_uk', 'dir_uk', 'admin_uu', 'dir_uu']), { keep: true, onShow: function (v) { Clean.main.render(v); } }));
+Router.add(/^clean\/(.+)$/, guard(Clean.one, ['ga_uk', 'ga_uu', 'admin_uk', 'dir_uk', 'admin_uu', 'dir_uu']));
+Router.add(/^damage\/(.+)$/, guard(Clean.damage, ['ga_uk', 'ga_uu', 'admin_uk', 'dir_uk', 'admin_uu', 'dir_uu']));
+Router.add(/^cleanarea\/(.+)$/, guard(Clean.area, ['admin_uk', 'admin_uu']));
 Router.add(/^info$/, PageInfo);
 Router.add(/^leave$/, PageLeave);
 Router.add(/^inv$/, PageInv);
@@ -160,7 +169,8 @@ var App = {
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = navOf(u.role) || [];
-    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops' };
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean' };
+    if (isGA()) alias.clean = alias.damage = 'tasks';
     var cur = Bill.alias(top) || alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
     if (top === 'svc' && /\/dk\//.test(path)) cur = 'dk';
@@ -186,7 +196,7 @@ var App = {
     $('#topbar').hidden = false; $('#bottomnav').hidden = false;
     $('#greet').textContent = greeting();
     $('#uname').textContent = u.name;
-    $('#urole').innerHTML = '<b style="font-size:14px">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
+    $('#urole').innerHTML = '<b style="font-size:var(--t-head)">' + esc(u.roleLabel) + '</b><small>' + esc(u.companyName || DB.cfg.appName || 'PSCorp') + '</small>';
     $('#btnAvatar').innerHTML = avatarHtml(u.name, DB.photo);
     Remote.banner();
     $('#appLogo').innerHTML = '<img src="' + esc(DB.cfg.appLogo || 'img/logo.png') + '" alt="PSCorp">';

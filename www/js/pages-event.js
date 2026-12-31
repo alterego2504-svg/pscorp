@@ -85,7 +85,7 @@ var PageEvents = {
     var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; st.sel = 0; PageEvents.render(v); };
     cal.append(el('div', { class: 'between mb' },
       el('button', { class: 'iconbtn', type: 'button', title: 'Bulan sebelumnya', html: ic('left', 'sm'), onclick: function () { go(-1); } }),
-      el('div', { class: 'b', style: 'font-size:calc(15px*var(--fs))' }, LV_BULAN[m - 1] + ' ' + y),
+      el('div', { class: 'b', style: 'font-size:var(--t-head)' }, LV_BULAN[m - 1] + ' ' + y),
       el('button', { class: 'iconbtn', type: 'button', title: 'Bulan berikutnya', html: ic('right', 'sm'), onclick: function () { go(1); } })));
     var grid = el('div', { class: 'lv-grid' });
     ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (h, i) { grid.append(el('div', { class: 'lv-h' + (i > 4 ? ' we' : '') }, h)); });
@@ -232,7 +232,7 @@ var PageEvent = {
         });
       } }) : null));
     v.append(el('div', { class: 'card' },
-      el('div', { class: 'b', style: 'font-size:calc(18px*var(--fs))' }, e.title),
+      el('div', { class: 'b', style: 'font-size:var(--t-num)' }, e.title),
       el('dl', { class: 'kv mt', html: '<dt>Waktu</dt><dd>' + esc(EV.when(e)) + '</dd><dt>Lokasi</dt><dd>' + esc(e.location) + '</dd><dt>Dari</dt><dd>' + esc((e.ownerName ? e.ownerName + ' · ' : '') + e.createdByName) + '</dd>' +
         (e.manage ? '<dt>Undangan</dt><dd>' + esc((EV_TARGET[e.target] || '') + (e.target !== 'all' ? ': ' + e.targetLabel : '')) + '</dd>' : '') }),
       (e.myDays || []).length ? el('div', { class: 'note ok mt' }, 'Kehadiran Anda tercatat: ' + e.myDays.map(LV.label).join(', ')) :
@@ -348,7 +348,7 @@ var PageHadir = {
       box.innerHTML = '';
       box.append(el('div', { class: 'inv-scan-ic ok', html: ic('check') }),
         el('h3', null, r.already ? 'Kehadiran sudah tercatat' : 'Kehadiran tercatat'),
-        el('div', { class: 'b', style: 'font-size:calc(17px*var(--fs))' }, r.title),
+        el('div', { class: 'b', style: 'font-size:var(--t-num)' }, r.title),
         el('p', { class: 'muted', style: 'margin:4px 0 0' }, LV.label(r.day) + ' · ' + EV.clock(r.at) + ' · ' + r.location),
         !r.invited ? el('div', { class: 'note mt' }, 'Anda tidak ada di daftar undangan; nama Anda ditambahkan ke rekap.') : '');
     }).catch(function (er) {

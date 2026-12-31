@@ -13,7 +13,9 @@ const ROLE_INFO = {
   dir_pst: { label: 'Direktur Unit Pusat', type: 'pusat' },
   fin_pst: { label: 'Admin Finance Unit Pusat', type: 'pusat' },
   admin_us: { label: 'Admin Unit Support', type: 'support' },
-  team_us: { label: 'Tim Support', type: 'support' }
+  team_us: { label: 'Tim Support', type: 'support' },
+  ga_uk: { label: 'GA Unit Kerja', type: 'kerja' },
+  ga_uu: { label: 'GA Unit Usaha', type: 'usaha' }
 };
 const SUB_ROLES = ['Messenger', 'Driver', 'Tim Backup'];
 const R_PST = ['dir_pst', 'fin_pst'];   // Unit Pusat: hak keduanya sama, hanya beda jabatan

@@ -2,6 +2,7 @@
 'use strict';
 var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Finance Unit Usaha', 'usaha'],
   ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['fin_uk', 'Admin Finance Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support'],
+  ['ga_uk', 'GA Unit Kerja', 'kerja'], ['ga_uu', 'GA Unit Usaha', 'usaha'],
   ['dir_pst', 'Direktur Unit Pusat', 'pusat'], ['fin_pst', 'Admin Finance Unit Pusat', 'pusat']];
 var SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // penanda tangan invoice (update-82)
 var CTYPES = [['pusat', 'Unit Pusat'], ['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
@@ -310,7 +311,7 @@ var PageBuilder = {
       body.append(box);
     }
     function drawPreview() {
-      var phone = el('div', { class: 'phone' }), formBox = el('div'), out = el('pre', { class: 'sm', style: 'white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:10px' });
+      var phone = el('div', { class: 'phone' }), formBox = el('div'), out = el('pre', { class: 'sm', style: 'white-space:pre-wrap;background:var(--bg);padding:10px;border-radius:12px' });
       var reqBox = el('div', { class: 'reqbox mt' });
       var upd = function (vals) { var l = lgRequirements_(svc.requirements, svc.fields, vals); reqBox.innerHTML = '<h4>Daftar persyaratan</h4>' + (l.length ? '<ul>' + l.map(function (q) { return '<li>' + esc(q.label) + '</li>'; }).join('') + '</ul>' : '<div class="muted">Tidak ada</div>'); };
       phone.append(el('h3', { style: 'margin-top:0' }, svc.name || 'Layanan'), formBox, reqBox, el('button', { class: 'btn primary block mt', type: 'button', onclick: function () {
@@ -554,7 +555,7 @@ var PageOrg = {
       } });
       modal({ title: u.id ? 'Ubah akun' : 'Akun baru', body: f, actions: acts });
     }
-    function showPw(user, pw) { modal({ title: 'Password sementara', body: '<p>Berikan kepada <b>@' + esc(user) + '</b>:</p><p style="font:700 22px ui-monospace,monospace;background:var(--bg);padding:12px;border-radius:12px;text-align:center">' + esc(pw) + '</p><p class="sm muted">Hanya tampil sekali. Minta pengguna menggantinya di menu Akun.</p>', actions: [{ label: 'OK', cls: 'primary' }] }); }
+    function showPw(user, pw) { modal({ title: 'Password sementara', body: '<p>Berikan kepada <b>@' + esc(user) + '</b>:</p><p style="font-family:ui-monospace,monospace;font-weight:700;font-size:var(--t-title);background:var(--bg);padding:12px;border-radius:12px;text-align:center">' + esc(pw) + '</p><p class="sm muted">Hanya tampil sekali. Minta pengguna menggantinya di menu Akun.</p>', actions: [{ label: 'OK', cls: 'primary' }] }); }
     function editCompany(c) {
       c = c ? clone(c) : { name: '', code: '', type: 'kerja', parentId: '', color: '#8b2e2e', logo: '', status: 'active', driveFolderId: '', sheetId: '', storeUrl: '' };
       var storage = el('div'), parentWrap = el('div');

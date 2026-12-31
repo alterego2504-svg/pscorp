@@ -15,6 +15,8 @@ printf "window.PS_CONFIG = { API_URL: '%s', UI_VERSION: '%s', REPO: '%s' };\n" "
 sed -i "s/__VERSION__/${VER}/" "$OUT/sw.js"
 # Windows runner: "python3" hanya alias Store yang gagal → pakai python yang benar-benar jalan
 PY=python3; "$PY" -c "" 2>/dev/null || PY=python
+# update-85: tampilan di luar standar (STANDAR-TAMPILAN.md) menghentikan proses, jadi tidak pernah sampai ke pengguna
+"$PY" tools/cek-standar.py
 "$PY" - "$OUT" "$VER" <<'PY'
 import json, os, sys
 out, ver = sys.argv[1], int(sys.argv[2])

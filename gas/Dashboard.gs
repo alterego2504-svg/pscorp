@@ -305,6 +305,7 @@ function myTasks_(u) {
     if (hold) add('ringkas', hold + ' pengajuan berstatus Hold', 'Semua unit', 'track', now);
   }
   leaveTasks_(u).concat(maintTasks_(u)).forEach(function (x) { t.push(x); });
+  try { t.push.apply(t, cleanTasks_(u)); } catch (e) { console.warn('tugas kebersihan: ' + e.message); }
   try { t.push.apply(t, billTasks_(u)); } catch (e) { console.warn('tugas tagihan: ' + e.message); }
   return t.sort(function (a, b) { return Number(b.at) - Number(a.at); });
 }

@@ -95,7 +95,7 @@ var PageLeave = {
     var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; st.sel = []; PageLeave.render(v); };
     cal.append(el('div', { class: 'between mb' },
       el('button', { class: 'iconbtn', type: 'button', title: 'Bulan sebelumnya', html: ic('left', 'sm'), onclick: function () { go(-1); } }),
-      el('div', { class: 'b', style: 'font-size:calc(15px*var(--fs))' }, LV_BULAN[m - 1] + ' ' + y),
+      el('div', { class: 'b', style: 'font-size:var(--t-head)' }, LV_BULAN[m - 1] + ' ' + y),
       el('span', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' },
         el('button', { class: 'iconbtn', type: 'button', title: 'Bulan berikutnya', html: ic('right', 'sm'), onclick: function () { go(1); } }), saldo, xls)));
     var grid = el('div', { class: 'lv-grid' });
@@ -246,7 +246,7 @@ var PageHolidays = {
     var go = function (k) { var mm = m + k, yy = y; if (mm < 1) { mm = 12; yy--; } if (mm > 12) { mm = 1; yy++; } st.ym = yy * 100 + mm; PageHolidays.render(v); };
     cal.append(el('div', { class: 'between mb' },
       el('button', { class: 'iconbtn', type: 'button', html: ic('left', 'sm'), onclick: function () { go(-1); } }),
-      el('div', { class: 'b', style: 'font-size:calc(15px*var(--fs))' }, LV_BULAN[m - 1] + ' ' + y),
+      el('div', { class: 'b', style: 'font-size:var(--t-head)' }, LV_BULAN[m - 1] + ' ' + y),
       el('button', { class: 'iconbtn', type: 'button', html: ic('right', 'sm'), onclick: function () { go(1); } })));
     var grid = el('div', { class: 'lv-grid' });
     ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'].forEach(function (h, i) { grid.append(el('div', { class: 'lv-h' + (i > 4 ? ' we' : '') }, h)); });
