@@ -62,7 +62,9 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon --stacktrace
+          STORE=github gradle assembleRelease --no-daemon --stacktrace
+          # update-90: AAB untuk Google Play tanpa pembaruan APK dari GitHub (syarat Google Play)
+          STORE=play gradle bundleRelease --no-daemon --stacktrace
           mkdir -p ../dist ../dist-aab
           cp app/build/outputs/apk/release/app-release.apk "../dist/PSCorp-${VERSION_NAME}.apk"
           cp app/build/outputs/bundle/release/app-release.aab "../dist-aab/PSCorp-${VERSION_NAME}.aab"
