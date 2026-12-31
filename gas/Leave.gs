@@ -8,7 +8,7 @@
  *            Tim US → Admin US. Direktur & Admin US tidak mengajukan cuti.
  */
 const LEAVE_TYPES = { cuti: 'Cuti', sakit: 'Sakit', khusus: 'Izin khusus' };
-const LEAVE_APPLY = ['marketing', 'admin_uu', 'admin_uk', 'team_us', 'marketing_uk', 'fin_uk', 'fin_pst', 'ga_uk', 'ga_uu'];
+const LEAVE_APPLY = ['marketing', 'admin_uu', 'admin_uk', 'team_us', 'kreatif_us', 'marketing_uk', 'fin_uk', 'fin_pst', 'ga_uk', 'ga_uu'];
 const LEAVE_APPROVE = ['dir_uu', 'dir_uk', 'admin_us', 'dir_pst'];
 
 function leaveQuota_() { return Number(getSettings_().leaveQuota) || 12; }
@@ -32,7 +32,7 @@ function leaveApprovers_(a) {
     if (a.role === 'marketing' || a.role === 'admin_uu' || a.role === 'ga_uu') return u.role === 'dir_uu' && u.companyId === approverCompanyId_(a.companyId);
     if (a.role === 'fin_pst') return u.role === 'dir_pst' && u.companyId === a.companyId;
     if (a.role === 'admin_uk' || a.role === 'marketing_uk' || a.role === 'fin_uk' || a.role === 'ga_uk') return u.role === 'dir_uk' && u.companyId === a.companyId;
-    if (a.role === 'team_us') return u.role === 'admin_us' && u.companyId === a.companyId;
+    if (a.role === 'team_us' || a.role === 'kreatif_us') return u.role === 'admin_us' && u.companyId === a.companyId;
     return false;
   });
 }
@@ -41,7 +41,7 @@ function isLeaveApproverOf_(u, a) {
   if (u.role === 'dir_uu') return (a.role === 'marketing' || a.role === 'admin_uu' || a.role === 'ga_uu') && approverCompanyId_(a.companyId) === u.companyId;
   if (u.role === 'dir_uk') return (a.role === 'admin_uk' || a.role === 'marketing_uk' || a.role === 'fin_uk' || a.role === 'ga_uk') && a.companyId === u.companyId;
   if (u.role === 'dir_pst') return a.role === 'fin_pst' && a.companyId === u.companyId;
-  if (u.role === 'admin_us') return a.role === 'team_us' && a.companyId === u.companyId;
+  if (u.role === 'admin_us') return (a.role === 'team_us' || a.role === 'kreatif_us') && a.companyId === u.companyId;
   return false;
 }
 /** Akun yang kalendernya terlihat oleh u: rekan satu unit (sesama pengaju) + yang ia setujui. */

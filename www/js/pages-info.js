@@ -45,7 +45,7 @@ var PageInfo = {
     var st = v._st = v._st || { tab: 'all', q: '' };
     var can = INFO_POSTERS.indexOf(role()) >= 0;
     var list = (DB.infos || []).slice().sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); });
-    var tabs = role() === 'team_us' || isPst() || isGA() ? [['all', 'Semua'], ['general', 'Pengumuman']] : [['all', 'Semua'], ['request', 'Dokumen pengajuan'], ['general', 'Pengumuman']];
+    var tabs = role() === 'team_us' || isKrMe() || isPst() || isGA() ? [['all', 'Semua'], ['general', 'Pengumuman']] : [['all', 'Semua'], ['request', 'Dokumen pengajuan'], ['general', 'Pengumuman']];
     var q = st.q.toLowerCase();
     var shown = list.filter(function (i) {
       if (st.tab === 'request' && i.target !== 'request') return false;

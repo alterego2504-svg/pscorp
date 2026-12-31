@@ -1782,3 +1782,17 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):
   .card+.card,#views .view>.card.mt,#views .view>.card+.card{margin-top:var(--gap)}
   .tk-list,.list,.info-list{gap:var(--gap)}
 }
+
+/* update-86: Tim Kreatif */
+.kr-files{display:flex;flex-direction:column;gap:8px}
+.kr-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px 4px}
+.kr-th{height:150px;padding:0;border:1px solid var(--line2);border-radius:12px;background:var(--soft);overflow:hidden;cursor:pointer;display:grid;place-items:center;color:var(--muted)}
+.kr-th img{width:100%;height:100%;object-fit:cover}.kr-th.on span{display:none}
+.kr-full{display:block;width:100%;border-radius:12px}
+.kr-ref{margin-top:var(--gap)!important}
+.kr-note{white-space:pre-line;overflow-wrap:anywhere;font-size:var(--t-text)}
+.dt-h+div>.kr-note:first-child,.kr-ver+div>.kr-note:first-child{padding-top:12px}
+.kr-ver{padding-top:12px;font-size:var(--t-sub);font-weight:700;color:var(--muted)}
+.dt-evn .maplink,.dt-kv .maplink{overflow-wrap:anywhere}
+.bld-info{grid-template-columns:minmax(0,1fr)!important}.bld-info>div:first-child{width:100%;max-width:300px;margin:0 auto}
+@media(min-width:980px){.bld-info{grid-template-columns:minmax(0,300px) minmax(0,1fr)!important}.kr-grid{grid-template-columns:repeat(3,1fr)}}

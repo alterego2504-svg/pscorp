@@ -12,6 +12,7 @@ var NAVS = {
 };
 NAVS.fin_uk = [['keu', 'Catatan Unit', 'wallet'], ['track', 'Tracking', 'clipboard'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 NAVS.dir_pst = NAVS.fin_pst = [['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']];
+NAVS.kreatif_us = NAVS.team_us;   // Tim Kreatif (update-86): menu sama dengan Tim Support
 NAVS.ga_uk = NAVS.ga_uu = [['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 var NAV_MAIN = 4;
 /** Menu peran ini; modul Keuangan ikut tampil setelah diatur Superadmin di Unit Pusat (update-82). */
@@ -27,7 +28,7 @@ var PageLayanan = { keep: true, render: function (v) { return PageHome.render(v,
 var ALL = null;
 var R = {
   req: ['marketing', 'admin_uu', 'marketing_uk'], uu: ['marketing', 'admin_uu', 'dir_uu', 'marketing_uk'], track: ['marketing', 'admin_uu', 'dir_uu', 'dir_uk', 'admin_uk', 'fin_uk', 'superadmin', 'marketing_uk'],
-  uk: ['dir_uk', 'admin_uk'], us: ['admin_us', 'superadmin'], team: ['team_us'], builder: ['superadmin', 'dir_uk'], sup: ['superadmin']
+  uk: ['dir_uk', 'admin_uk'], us: ['admin_us', 'superadmin'], team: ['team_us', 'kreatif_us'], builder: ['superadmin', 'dir_uk'], sup: ['superadmin']
 };
 function guard(page, roles) { page.roles = roles; return page; }
 Router.add(/^login$/, PageLogin);
@@ -169,7 +170,7 @@ var App = {
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = navOf(u.role) || [];
-    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean' };
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' || u.role === 'kreatif_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean' };
     if (isGA()) alias.clean = alias.damage = 'tasks';
     var cur = Bill.alias(top) || alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';

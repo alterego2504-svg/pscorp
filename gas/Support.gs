@@ -7,7 +7,7 @@
  */
 const SO = { WAIT: 'Menunggu', ACC: 'Diterima', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
 const SO_POOL_WAIT = 3600000;   // 1 jam: setelah ini admin boleh menugaskan pesanan Messenger yang belum diambil
-function soIsMsgr_(o) { return soTypeOf_(o.serviceId) === 'messenger'; }
+function soIsMsgr_(o) { return !soIsKr_(o) && soTypeOf_(o.serviceId) !== 'driver'; }
 function isMsgrStaff_(u) { return !!u && u.role === 'team_us' && (u.subRole || 'Messenger') === 'Messenger'; }
 /** Pesanan Messenger yang sudah diterima admin dan belum diambil siapa pun. */
 function soInPool_(o) { return o.status === SO.ACC && !o.assigneeId; }
@@ -23,6 +23,7 @@ function canSeeOrder0_(u, o) {
     case 'superadmin': return true;
     case 'admin_us': return o.supportId === u.companyId;
     case 'team_us': return o.assigneeId === u.id || (soInPool_(o) && o.supportId === u.companyId && isMsgrStaff_(u));
+    case 'kreatif_us': return o.supportId === u.companyId && soIsKr_(o) && (o.assigneeId === u.id || krPool_(o));
     case 'marketing': case 'marketing_uk': return o.requesterId === u.id;
     case 'dir_uu': { const c = company_(o.requesterCompanyId); return o.requesterCompanyId === u.companyId || (c && c.parentId === u.companyId); }
     case 'admin_uu': case 'admin_uk': case 'dir_uk': return o.requesterCompanyId === u.companyId;
@@ -37,9 +38,9 @@ function orderOut_(o) {
     requesterName: o.requesterName, requesterCompanyId: o.requesterCompanyId, clientName: o.clientName, fromArea: o.fromArea,
     toArea: o.toArea, needDate: o.needDate, needTime: o.needTime, status: o.status, assigneeId: o.assigneeId,
     assigneeName: o.assigneeName, vehicleId: o.vehicleId, vehicleName: v ? v.name + ' · ' + v.plate : '', schedDate: o.schedDate, schedTime: o.schedTime,
-    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt, acceptedAt: Number(o.acceptedAt) || 0, jenis: soTypeOf_(o.serviceId),
+    stage: o.stage, createdAt: o.createdAt, updatedAt: o.updatedAt, acceptedAt: Number(o.acceptedAt) || 0, jenis: soIsKr_(o) ? 'kreatif' : soIsMsgr_(o) ? 'messenger' : 'driver', kr: krOut_(o),
     fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), officeLoc: locClean_((company_(o.supportId) || {}).location),
-    est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: parseJson_(o.optEst, null), trip: tripBrief_(o)
+    est: estOut_(o), stops: parseJson_(o.stops, []), estLegs: parseJson_(o.estLegs, null), optEst: soIsKr_(o) ? null : parseJson_(o.optEst, null), trip: tripBrief_(o)
   };
 }
 /** Estimasi tersimpan: ruas A (kantor → jemput), ruas B (jemput → tujuan), total. */
@@ -71,6 +72,7 @@ function hSupportCreate_(p, ctx) {
     const s = findBy_('Services', 'id', p.serviceId);
     const owner = s ? company_(s.ownerId) : null;
     if (!s || !isTrue_(s.active) || !owner || owner.type !== 'support') throw err_('Layanan support tidak tersedia');
+    if (s.jenisDefault === 'kreatif') return krCreate_(p, u, s, owner);   // update-86
     // update-59: kirim dokumen dari Dokumen Keluar → alamat jemput/tujuan & barang ditetapkan dari permintaan pengaju
     const dk = p.dk && p.dk.reqId ? dkOrderPrep_(u, p.dk, s) : null;
     if (dk) { p.stops = dk.stops; p.item = dk.item; p.clientName = dk.r.clientName; }
@@ -147,6 +149,7 @@ function hSupportPeople_(p, ctx) {
 function hSupportGet_(p, ctx) {
   const o = getVisibleOrder_(ctx.user, p.id);
   const u = ctx.user;
+  if (soIsKr_(o)) return krGet_(u, o);   // update-86
   const adm = u.role === 'admin_us' && o.supportId === u.companyId;
   const mine = u.role === 'team_us' && o.assigneeId === u.id;
   const det = uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {};
@@ -179,6 +182,7 @@ function hSupportGet_(p, ctx) {
 function hSupportAct_(p, ctx) {
   const u = ctx.user;
   return once_(p.opId, function () {
+    if (soIsKr_(findBy_('SupportOrders', 'id', p.id))) return krAct_(p, ctx);   // update-86
     let notice = [];
     const out = withLock_(function () {
       const o = getVisibleOrder_(u, p.id);

@@ -62,6 +62,10 @@ function hUploadStart_(p, ctx) {
     t.kind = ref.kind; t.refId = ref.id;
     folderId = unitInfo_(ref.ownerId).driveFolderId; storeId = ref.ownerId;
     t.ownerId = ref.ownerId;
+  } else if (t.type === 'so') {   // update-86: referensi & hasil Tim Kreatif → Drive Unit Support
+    storeId = t.ownerId = krUploadTo_(u, t.supportId);
+    folderId = unitInfo_(storeId).driveFolderId;
+    used = readAll_('Documents').filter(function (d) { return d.kind === 'sofile' && d.cartUserId === u.id; }).reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
   } else if (t.type === 'info') {
     if (INFO_POSTERS.indexOf(u.role) < 0) throw err_('Anda tidak bisa mengunggah informasi', 'FORBIDDEN');
     if (storeOf_(u.companyId)) { storeId = u.companyId; if (company_(u.companyId).type === 'pusat') sub = 'Informasi'; }
@@ -69,7 +73,7 @@ function hUploadStart_(p, ctx) {
     t.ownerId = u.role === 'superadmin' ? '' : (u.companyId || '');
   } else {
     if (R_REQ.indexOf(u.role) < 0) throw err_('Unggah keranjang hanya untuk pengaju', 'FORBIDDEN');
-    used = readAll_('Documents').filter(function (d) { return d.cartUserId === u.id; }).reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
+    used = readAll_('Documents').filter(function (d) { return d.cartUserId === u.id && d.kind !== 'sofile'; }).reduce(function (a, d) { return a + Number(d.size || 0); }, 0);
     folderId = stagingFolder_();
     t.type = 'cart';
   }
@@ -169,7 +173,7 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
     const isChat = target.type === 'chat';
     const d = { id: uid_('d'), ownerId: target.ownerId || '', requestIds: target.type === 'request' ? target.requestId : isChat ? (target.kind === 'so' ? 'so:' : '') + target.refId : '',
       cartUserId: target.type === 'request' || isChat ? '' : u.id,
-      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : isChat ? 'chat' : 'awal',
+      name: t.name, mime: t.mime, size: t.size, fileId: fileId, kind: target.type === 'request' ? 'susulan' : target.type === 'info' ? 'info' : target.type === 'so' ? 'sofile' : isChat ? 'chat' : 'awal',
       docRequestId: str_(target.docRequestId, 40), uploadedBy: u.id, uploadedByName: u.name, createdAt: Date.now(), held: held };
     insert_('Documents', d);
     if (target.type === 'request') {
@@ -194,12 +198,12 @@ function commitUploadOnce_(ctx, uploadId, t, fileId) {
 const CART_KEEP_DAYS = 7;
 function cleanCart_() {
   const age = function (d) { return Math.floor((Date.now() - Number(d.createdAt)) / 864e5); };
-  const by = function (list) { const m = {}; list.forEach(function (d) { if (d.kind !== 'info') (m[d.cartUserId] = m[d.cartUserId] || []).push(d.name); }); return m; };
+  const by = function (list) { const m = {}; list.forEach(function (d) { if (d.kind !== 'info' && d.kind !== 'sofile') (m[d.cartUserId] = m[d.cartUserId] || []).push(d.name); }); return m; };
   const say = function (l) { return l.slice(0, 3).join(', ') + (l.length > 3 ? ', dan ' + (l.length - 3) + ' lainnya' : ''); };
   let gone = [];
   withLock_(function () {
     gone = readAll_('Documents').filter(function (d) { return d.cartUserId && Number(d.createdAt) && age(d) >= CART_KEEP_DAYS; });
-    gone.forEach(function (d) { if (d.kind === 'info') trashFile_(d.fileId); else killFile_(d.fileId); });
+    gone.forEach(function (d) { if (d.kind === 'info' || d.kind === 'sofile') trashFile_(d.fileId); else killFile_(d.fileId); });
     if (gone.length) deleteRows_('Documents', gone);
   });
   const g = by(gone), w = by(readAll_('Documents').filter(function (d) { return d.cartUserId && age(d) === CART_KEEP_DAYS - 2; }));
@@ -213,14 +217,14 @@ function hDocDelete_(p, ctx) {
   return withLock_(function () {
     const d = findBy_('Documents', 'id', p.id);
     if (!d || d.cartUserId !== ctx.user.id) throw err_('Dokumen tidak ditemukan');
-    if (d.kind === 'info') trashFile_(d.fileId); else killFile_(d.fileId);
+    if (d.kind === 'info' || d.kind === 'sofile') trashFile_(d.fileId); else killFile_(d.fileId);
     deleteRows_('Documents', [d]);
     return true;
   });
 }
 
 function hCartDocs_(p, ctx) {
-  return readAll_('Documents').filter(function (d) { return d.cartUserId === ctx.user.id && d.kind !== 'info'; }).map(docOut_);
+  return readAll_('Documents').filter(function (d) { return d.cartUserId === ctx.user.id && d.kind !== 'info' && d.kind !== 'sofile'; }).map(docOut_);
 }
 
 /** Unduh per potongan (base64). */

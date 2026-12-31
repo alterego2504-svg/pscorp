@@ -257,10 +257,11 @@ function hSync_(p, ctx) {
   }
   if (u.role === 'admin_us' || (u.role === 'superadmin' && changed('Users'))) {
     const sup = u.role === 'admin_us' ? [u.companyId] : readAll_('Companies').filter(function (c) { return c.type === 'support'; }).map(function (c) { return c.id; });
-    out.staff = [].concat.apply([], sup.map(staffOf_));
+    out.staff = [].concat.apply([], sup.map(staffOf_).concat(sup.map(krStaff_)));
     out.vehicles = [].concat.apply([], sup.map(vehiclesOf_));
   }
   if (u.role === 'team_us') out.staff = staffOf_(u.companyId);
+  if (u.role === 'kreatif_us') out.staff = krStaff_(u.companyId);
   if (changed('Requests') || changed('History')) {
     out.requests = readAll_('Requests').filter(function (r) { return Number(r.updatedAt) >= since && canSeeRequest_(u, r); }).map(requestOut_);
   }
@@ -268,6 +269,8 @@ function hSync_(p, ctx) {
   if (changed('SupportOrders')) {
     out.orders = readAll_('SupportOrders').filter(function (o) { return Number(o.updatedAt) >= since && canSeeOrder_(u, o); }).map(orderOut_);
   }
+  // update-86: permintaan yang sudah diambil rekan langsung hilang dari daftar Tersedia
+  if (u.role === 'kreatif_us' && !p.ids && changed('SupportOrders')) out.orderIds = readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o); }).map(function (o) { return o.id; });
   // pencocokan berkala: daftar ID yang masih ada, agar data yang dihapus (mis. langsung di spreadsheet) ikut hilang di perangkat
   if (p.ids) {
     out.reqIds = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r); }).map(function (r) { return r.id; });

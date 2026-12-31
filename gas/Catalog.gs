@@ -5,7 +5,7 @@
 const FIELD_TYPES = ['text', 'textarea', 'number', 'email', 'tel', 'date', 'select', 'radio', 'checkbox', 'file', 'location', 'section', 'info'];
 const OPTION_TYPES = ['select', 'radio', 'checkbox'];
 const RULE_OPS = ['eq', 'neq', 'contains', 'not_contains', 'in', 'not_in', 'gt', 'gte', 'lt', 'lte', 'empty', 'not_empty'];
-const ICONS = ['certificate', 'leaf', 'shield', 'helmet', 'bolt', 'flame', 'badge', 'users', 'chat', 'building', 'document', 'truck', 'car', 'briefcase', 'award', 'book'];
+const ICONS = ['certificate', 'leaf', 'shield', 'helmet', 'bolt', 'flame', 'badge', 'users', 'chat', 'building', 'document', 'truck', 'car', 'briefcase', 'award', 'book', 'brush', 'images', 'presentation', 'video', 'banner', 'camera'];
 const COLORS = ['blue', 'purple', 'green', 'orange', 'red', 'teal', 'slate', 'maroon', 'indigo', 'gold'];
 
 function canManageService_(user, ownerId) {

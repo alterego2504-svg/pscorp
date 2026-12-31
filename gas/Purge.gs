@@ -285,7 +285,7 @@ function hOrderPurge_(p, ctx) {
 function soFixInfo_(o) {
   const out = { status: o.status, can: {} };
   out.can.edit = [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0;
-  if (o.status === SO.CANCEL) { out.can.restore = true; out.restoreTo = o.assigneeId ? SO.SCHED : SO.WAIT; }
+  if (o.status === SO.CANCEL) { out.can.restore = true; out.restoreTo = o.assigneeId ? (soIsKr_(o) ? SO.RUN : SO.SCHED) : SO.WAIT; }
   if (o.status === SO.DONE) {
     const t = orderTripAny_(o);
     out.can.unfinish = !t;
@@ -312,7 +312,7 @@ function hOrderFix_(p, ctx) {
           const s = findBy_('Services', 'id', o.serviceId);
           const errors = {};
           if (p.needDate !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.needDate))) errors.needDate = 'Format tanggal salah';
-          if (p.needTime !== undefined && !/^\d{2}:\d{2}$/.test(String(p.needTime))) errors.needTime = 'Format jam salah';
+          if (p.needTime !== undefined && !soIsKr_(o) && !/^\d{2}:\d{2}$/.test(String(p.needTime))) errors.needTime = 'Format jam salah';
           let ans = null;
           if (p.answers && s) {
             const fields = svcFields_(s), det = (uRead_(o.supportId, 'Pesanan').find(function (x) { return x.id === o.id; }) || {});
@@ -334,7 +334,8 @@ function hOrderFix_(p, ctx) {
         case 'restore': {
           if (!info.can.restore) throw err_('Pesanan ini tidak berstatus Dibatalkan', 'FORBIDDEN');
           o.status = info.restoreTo;
-          const h = soLogs_(o).find(function (l) { return l.action === 'Dibatalkan'; });
+          if (soIsKr_(o) && o.assigneeId) o.stage = KR.WORK;
+          const h = soLogs_(o).find(function (l) { return l.action === 'Dibatalkan' || l.action === 'Ditolak'; });
           if (h) soDelLogs_(o, [h.id]);
           msg = 'kembali ke status ' + o.status;
           break;
@@ -343,7 +344,11 @@ function hOrderFix_(p, ctx) {
           if (o.status !== SO.DONE) throw err_('Pesanan ini tidak berstatus Selesai', 'FORBIDDEN');
           if (!info.can.unfinish) throw err_('Status Selesai tidak bisa dikoreksi: ' + info.unfinishWhy, 'FORBIDDEN');
           const logs = soLogs_(o), stops = parseJson_(o.stops, []);
-          if (stops.length) {
+          if (soIsKr_(o)) {   // update-86: kembali ke tahap peninjauan pemesan
+            const kd = krData_(o), h = logs.find(function (l) { return /disetujui/.test(String(l.action)); });
+            if (h) soDelLogs_(o, [h.id]);
+            delete kd.doneAt; o.optEst = JSON.stringify(kd); o.stage = KR.SENT;
+          } else if (stops.length) {
             // buka lagi titik yang terakhir ditandai selesai
             const last = stops.filter(function (x) { return x.doneAt; }).sort(function (a, b) { return (Number(b.doneAt) - Number(a.doneAt)) || (stops.indexOf(b) - stops.indexOf(a)); })[0];
             if (last) { delete last.doneAt; delete last.doneBy; last.photoId = ''; }

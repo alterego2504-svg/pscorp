@@ -252,6 +252,8 @@ var PageService = {
           ro('Nama PIC', esc(dkS.dest.pic || '-')), ro('Nomor kontak', esc(dkS.dest.phone || '-')), ro('Alamat', dkS.dest.loc ? GEO.html(dkS.dest.loc) : '-'), dkS.dest.note ? ro('Catatan', esc(dkS.dest.note)) : null),
         el('div', { class: 'card' }, el('h3', null, 'Jadwal'), dkEst, el('div', { class: 'grid2' }, rfd('needDate', 'Tanggal', 'date'), rfd('needTime', 'Jam', 'time')),
           ro('Barang', esc(dkS.names.join(', '))), ro('Klien terkait', esc(dkS.client))));
+    } else if (s.kind === 'support' && soType(s) === 'kreatif') {
+      var krF = krFormTop(s, right, orderable);   // update-86: tanpa klien, alamat, dan rute
     } else if (s.kind !== 'support') {
       var dl = el('datalist', { id: 'clientList' }, (DB.clients || []).map(function (k) { return el('option', { value: k.name }); }));
       var nameIn = el('input', { value: client.name || '', list: 'clientList', placeholder: 'Nama perusahaan klien', disabled: !!cycle || !orderable,
@@ -359,7 +361,8 @@ var PageService = {
     }
     var formWrap = el('div', { class: 'mt' });
     right.append(formWrap, reqBox);
-    form = renderForm(s.fields || [], formWrap, { cards: true, firstTitle: 'Rincian layanan', initial: editItem ? editItem.answers : {}, readonly: !orderable, onChange: updateReqs, uid: s.id });
+    if (krF) krF.bottom();
+    form = renderForm(krF ? (s.fields || []).filter(function (x) { return x.type !== 'file'; }) : s.fields || [], formWrap, { cards: true, firstTitle: 'Rincian layanan', initial: editItem ? editItem.answers : {}, readonly: !orderable, onChange: updateReqs, uid: s.id });
     if (!s.fields || !s.fields.length) formWrap.hidden = true;
     updateReqs(form.values());
     if (cycle) {
@@ -397,6 +400,10 @@ var PageService = {
           Router.go('req/' + dkS.reqId);
         }).catch(function (e) { toast(e.network ? 'Butuh sinyal untuk memesan Messenger' : e.message, 'err'); }).finally(function () { busy(b, false); });
       } }));
+      return;
+    }
+    if (krF) {
+      bar.append(el('button', { class: 'btn primary', type: 'button', html: ic('send', 'sm') + ' Ajukan', onclick: function () { if (!krF.ok()) return; var ans = check(); if (ans) krSubmit(s, krF, ans); } }));
       return;
     }
     if (s.kind === 'support') {

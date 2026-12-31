@@ -63,6 +63,7 @@ function queueMail_(to, subject, html, logoCompanyId) {
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
   try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); }   // update-83
+  try { krRemind_(); } catch (e) { console.warn('pengingat Tim Kreatif: ' + e.message); }   // update-86
   try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68
   try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); }
   const props = PropertiesService.getScriptProperties();

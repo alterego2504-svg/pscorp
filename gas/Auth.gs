@@ -14,6 +14,7 @@ const ROLE_INFO = {
   fin_pst: { label: 'Admin Finance Unit Pusat', type: 'pusat' },
   admin_us: { label: 'Admin Unit Support', type: 'support' },
   team_us: { label: 'Tim Support', type: 'support' },
+  kreatif_us: { label: 'Tim Kreatif', type: 'support' },
   ga_uk: { label: 'GA Unit Kerja', type: 'kerja' },
   ga_uu: { label: 'GA Unit Usaha', type: 'usaha' }
 };

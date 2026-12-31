@@ -297,7 +297,7 @@ function reqList() { return Object.keys(DB.requests).map(function (k) { return D
 /** Rute pesanan support: "Kantor Alfa → Kota Bogor - 3 titik" (label area dibuat otomatis oleh server). */
 function soRoute(o) { var n = (o.stops || []).length; return (o.fromArea || '') + (o.toArea ? ' → ' + o.toArea : '') + (n > 2 ? ' - ' + n + ' titik' : ''); }
 /** Tipe layanan Unit Support (diatur di Builder; bila belum, ditebak dari nama layanan). */
-function soType(s) { var t = s && s.jenisDefault; if (t === 'driver' || t === 'messenger') return t; return /driver|sopir|supir|antar jemput/i.test((s && s.name) || '') ? 'driver' : 'messenger'; }
+function soType(s) { var t = s && s.jenisDefault; if (t === 'driver' || t === 'messenger' || t === 'kreatif') return t; return /driver|sopir|supir|antar jemput/i.test((s && s.name) || '') ? 'driver' : 'messenger'; }
 function orderList() { return Object.keys(DB.orders).map(function (k) { return DB.orders[k]; }).sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }); }
 
 var Sync = {

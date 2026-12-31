@@ -9,7 +9,7 @@ const TRIP = { SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', SPLIT: 'Dip
 
 function soTypeOf_(serviceId) {
   const s = findBy_('Services', 'id', serviceId) || {};
-  if (s.jenisDefault === 'driver' || s.jenisDefault === 'messenger') return s.jenisDefault;
+  if (s.jenisDefault === 'driver' || s.jenisDefault === 'messenger' || s.jenisDefault === 'kreatif') return s.jenisDefault;
   return /driver|sopir|supir|antar jemput/i.test(s.name || '') ? 'driver' : 'messenger';
 }
 

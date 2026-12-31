@@ -1,7 +1,7 @@
 /* PSCorp — Service Builder, Organisasi (akun & perusahaan), Pengaturan. */
 'use strict';
 var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha', 'usaha'], ['marketing', 'Marketing', 'usaha'], ['marketing_uk', 'Marketing Unit Kerja', 'kerja'], ['admin_uu', 'Admin Finance Unit Usaha', 'usaha'],
-  ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['fin_uk', 'Admin Finance Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support'],
+  ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['fin_uk', 'Admin Finance Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support'], ['kreatif_us', 'Tim Kreatif', 'support'],
   ['ga_uk', 'GA Unit Kerja', 'kerja'], ['ga_uu', 'GA Unit Usaha', 'usaha'],
   ['dir_pst', 'Direktur Unit Pusat', 'pusat'], ['fin_pst', 'Admin Finance Unit Pusat', 'pusat']];
 var SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // penanda tangan invoice (update-82)
@@ -116,9 +116,9 @@ var PageBuilder = {
         return el('button', { type: 'button', class: svc.icon === k ? 'on' : '', title: k, html: '<svg class="i" viewBox="0 0 256 256"><path d="' + BIG[k] + '"/></svg>', onclick: function () { svc.icon = k; dirty = true; draw(); } });
       }));
       var sw = el('div', { class: 'swatches' }, COLORS.map(function (k) { return el('button', { type: 'button', class: 'g-' + k + (svc.color === k ? ' on' : ''), title: k, onclick: function () { svc.color = k; dirty = true; draw(); } }); }));
-      if ((comp(svc.ownerId) || {}).type === 'support' && ['messenger', 'driver'].indexOf(svc.jenisDefault) < 0) svc.jenisDefault = soType(svc);
+      if ((comp(svc.ownerId) || {}).type === 'support' && ['messenger', 'driver', 'kreatif'].indexOf(svc.jenisDefault) < 0) svc.jenisDefault = soType(svc);
       prev();
-      body.append(el('div', { class: 'svc-layout', style: 'grid-template-columns:minmax(0,300px) 1fr' }, el('div', null, prevBox),
+      body.append(el('div', { class: 'svc-layout bld-info' }, el('div', null, prevBox),
         el('div', { class: 'card' }, el('div', { class: 'grid2' },
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Unit pemilik layanan'), el('select', { disabled: role() !== 'superadmin' || !!svc.id, onchange: function (e) { svc.ownerId = e.target.value; if ((comp(svc.ownerId) || {}).type === 'support') svc.jenisDefault = soType(svc); prev(); draw(); } },
             owners.map(function (c) { return el('option', { value: c.id, selected: c.id === svc.ownerId }, c.name + (c.type === 'support' ? ' (Support)' : '')); }))),
@@ -127,7 +127,7 @@ var PageBuilder = {
           inp('Nama layanan *', 'name', { placeholder: 'mis. ISO 9001:2015' }), inp('Keterangan singkat', 'subtitle', { placeholder: 'mis. Sistem Manajemen Mutu' }),
           (comp(svc.ownerId) || {}).type === 'support'
             ? el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Tipe pesanan'), el('select', { onchange: function (e) { svc.jenisDefault = e.target.value; dirty = true; } },
-                [['messenger', 'Messenger (antar dokumen / barang)'], ['driver', 'Driver (antar jemput orang)']].map(function (o) { return el('option', { value: o[0], selected: soType(svc) === o[0] }, o[1]); })))
+                [['messenger', 'Messenger (antar dokumen / barang)'], ['driver', 'Driver (antar jemput orang)'], ['kreatif', 'Tim Kreatif (desain & promosi)']].map(function (o) { return el('option', { value: o[0], selected: soType(svc) === o[0] }, o[1]); })))
             : inp('Jenis pengajuan bawaan', 'jenisDefault', { placeholder: 'mis. Sertifikasi awal' }), inp('Urutan', 'sort', { type: 'number' })),
           inp('Deskripsi', 'description', { tag: 'textarea' }),
           el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Ikon kartu'), icons),

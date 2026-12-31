@@ -1,16 +1,16 @@
 /* PSCorp — Unit Support: Operasional, Sumber Daya (Admin), Tugas Saya & Riwayat (Tim). */
 'use strict';
 function soNowKey() { var d = new Date(); return isoDate(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
-function soLate(o) { return (o.status === 'Menunggu' || o.status === 'Diterima' || o.status === 'Terjadwal') && (o.schedDate + ' ' + o.schedTime) < soNowKey(); }
-function soIcon(o) { var s = svcById(o.serviceId); return s && s.icon === 'car' ? 'car' : 'box'; }
+function soLate(o) { if (isKr(o)) return krLate(o); return (o.status === 'Menunggu' || o.status === 'Diterima' || o.status === 'Terjadwal') && (o.schedDate + ' ' + o.schedTime) < soNowKey(); }
+function soIcon(o) { var s = svcById(o.serviceId); return isKr(o) ? 'brush' : s && s.icon === 'car' ? 'car' : 'box'; }
 
 function taskCard(o, opts) {
   opts = opts || {};
   return '<div class="task' + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '"><div class="top"><div class="ic" style="display:grid;place-items:center;width:50px;height:50px;border-radius:14px;background:var(--soft);color:var(--navy)">' + ic(soIcon(o)) + '</div>' +
-    '<div class="grow b" style="font-size:var(--t-num)">' + esc(o.serviceName) + '</div>' + stChip(soLate(o) ? 'Hold' : o.status, soLate(o) ? 'Terlambat' : o.status) + '</div>' +
+    '<div class="grow b" style="font-size:var(--t-num)">' + esc(o.serviceName) + '</div>' + (isKr(o) ? soChip(o) : stChip(soLate(o) ? 'Hold' : o.status, soLate(o) ? 'Terlambat' : o.status)) + '</div>' +
     (o.clientName ? '<div class="b mt">' + esc(o.clientName) + '</div>' : '') +
-    '<div class="route">' + ic('pin', 'sm') + esc(soRoute(o)) + (o.est ? ' <span class="est-chip">' + GEO.km(o.est.km) + ' · ' + GEO.min(o.est.min) + '</span>' : '') + '</div>' +
-    '<div class="foot">' + ic('clock', 'sm') + '<b>' + esc(o.schedTime) + ' WIB</b><span class="muted sm">' + (o.schedDate !== isoDate() ? fmtIso(o.schedDate) : '') + '</span><div class="grow"></div><span class="muted">' +
+    (isKr(o) ? '' : '<div class="route">' + ic('pin', 'sm') + esc(soRoute(o)) + (o.est ? ' <span class="est-chip">' + GEO.km(o.est.km) + ' · ' + GEO.min(o.est.min) + '</span>' : '') + '</div>') +
+    '<div class="foot">' + ic('clock', 'sm') + '<b>' + (isKr(o) ? esc(krSub(o)) : esc(o.schedTime) + ' WIB') + '</b><span class="muted sm">' + (!isKr(o) && o.schedDate !== isoDate() ? fmtIso(o.schedDate) : '') + '</span><div class="grow"></div><span class="muted">' +
     esc(opts.who === 'requester' ? o.requesterName : (o.assigneeName || 'Belum ditugaskan')) + '</span></div>' +
     (opts.actions ? '<div class="row mt" style="flex-wrap:nowrap">' + opts.actions + '</div>' : '') + '</div>';
 }
@@ -24,6 +24,7 @@ function soDayLabel(iso) {
 }
 function soCard2(o, opt) {
   opt = opt || {};
+  if (isKr(o)) return krCard(o, opt);   // update-86
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length, late = soLate(o);
   var sub = (o.status === 'Menunggu' || o.status === 'Diterima') && o.needDate ? 'Dibutuhkan ' + fmtIso(o.needDate) + ' · ' : '';
   sub += esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
@@ -37,7 +38,7 @@ function soCard2(o, opt) {
 /* ================= Operasional (Admin Unit Support) ================= */
 /* update-68: pesanan Messenger diterima admin lalu diambil sendiri oleh tim; admin boleh menugaskan setelah 1 jam */
 var SO_POOL_WAIT = 3600000;
-function soMsgr(o) { return o.jenis ? o.jenis === 'messenger' : soType(svcOfOrder(o)) === 'messenger'; }
+function soMsgr(o) { if (isKr(o)) return false; return o.jenis ? o.jenis === 'messenger' : soType(svcOfOrder(o)) === 'messenger'; }
 function soPoolLate(o) { return o.status === 'Diterima' && !o.assigneeId && Date.now() - Number(o.acceptedAt || 0) >= SO_POOL_WAIT && String(o.schedDate || '') <= isoDate(); }
 function isMsgrMe() { var me = DB.me || {}; return me.role === 'team_us' && (me.subRole || 'Messenger') === 'Messenger'; }
 /** Jarak garis lurus (km) dari posisi saya ke titik jemput pertama pesanan. */
@@ -87,19 +88,21 @@ var PageOps = {
       }
       if (tab === 'aktif') list = list.filter(function (o) { return !inTrip[o.id]; });
       if (tab === 'aktif') {
-        if (!tile) urgent = list.filter(function (o) { return o.status === 'Menunggu' || soPoolLate(o); });
+        if (!tile) urgent = list.filter(function (o) { return isKr(o) ? krStale(o) : o.status === 'Menunggu' || soPoolLate(o); });
         var rest = list.filter(function (o) { return urgent.indexOf(o) < 0; }).sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
         if (urgent.length) b += '<div class="tk-urg"><div class="tk-sec"><h2>Perlu tindakan</h2><span>' + urgent.length + '</span></div><div class="tk-stack">' +
-          urgent.sort(function (a, z) { return String(a.needDate).localeCompare(z.needDate); }).map(function (o) { var m = soMsgr(o); return soCard2(o, { urgent: true, meta: soPoolLate(o) ? 'belum diambil 1 jam' : o.requesterName, btn: o.status === 'Menunggu' && m ? '<button class="btn primary sm" type="button" data-do="accept">Jadwalkan</button>' : '<button class="btn primary sm" type="button" data-do="assign">' + (m ? 'Tugaskan' : 'Jadwalkan') + '</button>' }); }).join('') + '</div></div>';
+          urgent.sort(function (a, z) { return String(a.needDate).localeCompare(z.needDate); }).map(function (o) { if (isKr(o)) return soCard2(o, { urgent: true, meta: 'belum diambil 1 hari kerja', btn: '<button class="btn primary sm" type="button" data-do="assign">Tunjuk</button>' }); var m = soMsgr(o); return soCard2(o, { urgent: true, meta: soPoolLate(o) ? 'belum diambil 1 jam' : o.requesterName, btn: o.status === 'Menunggu' && m ? '<button class="btn primary sm" type="button" data-do="accept">Jadwalkan</button>' : '<button class="btn primary sm" type="button" data-do="assign">' + (m ? 'Tugaskan' : 'Jadwalkan') + '</button>' }); }).join('') + '</div></div>';
         if (!tile) rest = rest.concat(activeTrips().filter(function (t) { return !st.date || t.schedDate === st.date; }).map(function (t) { return { _trip: t, schedDate: t.schedDate, schedTime: t.schedTime }; }))
           .sort(function (a, z) { return ((a.schedDate || a.needDate) + a.schedTime).localeCompare((z.schedDate || z.needDate) + z.schedTime); });
         b += '<div class="tk-rest">' + soGroups(rest, function (o) { return o.schedDate || o.needDate; }, function (o) {
           if (o._trip) return tripCardHtml(o._trip);
+          if (isKr(o)) return soCard2(o, { meta: o.assigneeName || 'Menunggu diambil Tim Kreatif' });
           return soCard2(o, { meta: (o.assigneeName || (o.status === 'Diterima' ? 'Menunggu diambil messenger' : 'Belum ditugaskan')) + (o.schedTime ? ' · ' + o.schedTime : ''), btn: o.status === 'Menunggu' && !soMsgr(o) ? '<button class="btn sm tk-out" type="button" data-do="assign">Jadwalkan</button>' : '' });
         }) + '</div>';
       } else {
         var hist = list.sort(function (a, z) { return Number(z.updatedAt) - Number(a.updatedAt); }).slice(0, st.lim || 60);
         b += '<div class="tk-rest">' + soGroups(hist, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) {
+          if (isKr(o)) return soCard2(o, { meta: o.assigneeName || o.requesterName });
           return soCard2(o, { meta: (o.assigneeName || '-') + ' · ' + (o.status === 'Selesai' ? 'selesai ' : 'dibatalkan ') + fmtDate(o.updatedAt, true) });
         }) + (list.length > hist.length ? '<button class="btn tk-more" type="button" data-more>Tampilkan lebih banyak</button>' : '') + '</div>';
       }
@@ -198,6 +201,7 @@ var PageResources = {
 var PageToday = {
   keep: true,
   render: function (v) {
+    if (isKrMe()) return KrToday.render(v);   // update-86
     var msgrMe = isMsgrMe();
     var st = v._st = v._st || { tab: v._initTab || (msgrMe ? 'pool' : 'today'), sort: 'desak' };
     var keepY = window.scrollY;
@@ -352,7 +356,7 @@ function tripPreview(orders) {
 }
 function tripScheduleDlg(title, init, onSave) {
   var f = Object.assign({}, init);
-  var staff = (DB.staff || []).slice().sort(function (a, b) { return (b.subRole === 'Driver') - (a.subRole === 'Driver') || String(a.name).localeCompare(b.name); });
+  var staff = (DB.staff || []).filter(function (s) { return s.subRole !== 'Tim Kreatif'; }).sort(function (a, b) { return (b.subRole === 'Driver') - (a.subRole === 'Driver') || String(a.name).localeCompare(b.name); });
   var veh = (DB.vehicles || []).filter(function (x) { return x.status === 'aktif'; });
   if (!f.assigneeId && staff[0]) f.assigneeId = staff[0].id;
   var body = el('div', null,

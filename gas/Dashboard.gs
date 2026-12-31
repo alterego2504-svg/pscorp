@@ -23,7 +23,7 @@ function dashData_(p, u) {
   const per = periodOf_(p);
   const out = { period: { from: p.from || '', to: p.to || '' } };
   const unit = str_(p.companyId, 40);
-  if (u.role !== 'admin_us' && u.role !== 'team_us') {
+  if (['admin_us', 'team_us', 'kreatif_us'].indexOf(u.role) < 0) {
     const all = readAll_('Requests').filter(function (r) { return canSeeRequest_(u, r) && (!unit || r.companyId === unit || r.ownerId === unit); });
     const inPer = all.filter(function (r) { return Number(r.createdAt) >= per.from && Number(r.createdAt) <= per.to; });
     const owners = {};
@@ -48,7 +48,7 @@ function dashData_(p, u) {
       rows: orders.sort(function (a, b) { return b.createdAt - a.createdAt; }).map(function (o) {
         return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: soRoute_(o), status: o.status,
           assigneeName: o.assigneeName, requesterName: o.requesterName, date: o.schedDate, createdAt: o.createdAt,
-          fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o), stops: parseJson_(o.stops, []), optEst: parseJson_(o.optEst, null) };
+          fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o), stops: parseJson_(o.stops, []), optEst: soIsKr_(o) ? null : parseJson_(o.optEst, null), kr: krOut_(o) };
       }) };
   }
   return out;
@@ -196,14 +196,14 @@ function hExport_(p, ctx) {
     const d = dashData_(p, u);
     if (!d.so) throw err_('Tidak ada data untuk diekspor');
     const rows = [['Kode', 'Tanggal', 'Layanan', 'Klien', 'Rute', 'Pemesan', 'Petugas', 'Status', 'Alamat jemput', 'Patokan jemput', 'Alamat tujuan', 'Patokan tujuan',
-      'Km kantor → jemput', 'Km jemput → tujuan', 'Total km (perkiraan)', 'Perkiraan tempuh (menit)', 'Jumlah titik', 'Urutan titik pemesan', 'Saran rute terpendek (info)', 'Km saran rute']];
+      'Km kantor → jemput', 'Km jemput → tujuan', 'Total km (perkiraan)', 'Perkiraan tempuh (menit)', 'Jumlah titik', 'Urutan titik pemesan', 'Saran rute terpendek (info)', 'Km saran rute', 'Jumlah revisi', 'Lama pengerjaan (hari kerja)']];
     const e0 = function (x) { return x === null || x === undefined ? '' : x; };
     d.so.rows.forEach(function (o) {
       const f = o.fromLoc || {}, t = o.toLoc || {}, e = o.est || {};
       rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, o.status, f.text || '', f.mark || '', t.text || '', t.mark || '',
         e0(e.distA), e0(e.distB), o.est ? e.km : '', o.est ? e.min : '', o.stops.length || '',
         o.stops.map(function (x, i) { return (i + 1) + '. ' + (STOP_KINDS[x.kind] || '') + ' ' + ((x.loc && x.loc.text) || ''); }).join(' | '),
-        o.optEst ? o.optEst.order.map(function (id) { return o.stops.findIndex(function (x) { return x.id === id; }) + 1; }).join(' → ') : '', o.optEst ? o.optEst.km : '']);
+        o.optEst ? o.optEst.order.map(function (id) { return o.stops.findIndex(function (x) { return x.id === id; }) + 1; }).join(' → ') : '', o.optEst ? o.optEst.km : '', o.kr ? o.kr.rev : '', o.kr ? e0(o.kr.days) : '']);
     });
     return xlsx_('Rekap-Support-' + (p.from || 'semua') + '_' + (p.to || '') + '.xlsx', [{ name: 'Rekapitulasi', rows: rows }]);
   }
@@ -282,7 +282,7 @@ function myTasks_(u) {
   if (u.role === 'admin_us' || u.role === 'team_us') {
     const today = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd HH:mm');
     const pool = [];
-    readAll_('SupportOrders').filter(function (o) { return canSeeOrder_(u, o); }).forEach(function (o) {
+    readAll_('SupportOrders').filter(function (o) { return !soIsKr_(o) && canSeeOrder_(u, o); }).forEach(function (o) {
       const late = (o.status === SO.WAIT || o.status === SO.ACC || o.status === SO.SCHED) && (o.schedDate + ' ' + o.schedTime) < today;
       const msgr = soIsMsgr_(o);
       if (u.role === 'team_us' && soInPool_(o)) { pool.push(o); return; }
@@ -305,6 +305,7 @@ function myTasks_(u) {
     if (hold) add('ringkas', hold + ' pengajuan berstatus Hold', 'Semua unit', 'track', now);
   }
   leaveTasks_(u).concat(maintTasks_(u)).forEach(function (x) { t.push(x); });
+  try { t.push.apply(t, krTasks_(u)); } catch (e) { console.warn('tugas Tim Kreatif: ' + e.message); }
   try { t.push.apply(t, cleanTasks_(u)); } catch (e) { console.warn('tugas kebersihan: ' + e.message); }
   try { t.push.apply(t, billTasks_(u)); } catch (e) { console.warn('tugas tagihan: ' + e.message); }
   return t.sort(function (a, b) { return Number(b.at) - Number(a.at); });
