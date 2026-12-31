@@ -94,7 +94,7 @@ var Clean = (function () {
   /** Halaman bertab yang bisa digeser. T: [[kunci, label, html(d), jumlah]] */
   function paged(v, st, T, head) {
     var y = window.scrollY, keys = T.map(function (t) { return t[0]; }); if (keys.indexOf(st.tab) < 0) st.tab = keys[0];
-    v.innerHTML = '<div class="tk-head has-tabs"><div class="tk-tabs" role="tablist">' + T.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[3] ? ' <span class="dt-n">' + t[3] + '</span>' : '') + '</button>'; }).join('') + '</div><div class="cl-top"></div></div>';
+    v.innerHTML = '<div class="tk-head has-tabs td-head"><div class="tk-tabs" role="tablist">' + T.map(function (t) { return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[3] ? ' <span class="dt-n">' + t[3] + '</span>' : '') + '</button>'; }).join('') + '</div><div class="cl-top"></div></div>';
     var pager = el('div', { class: 'hp tk-pager' }), top = $('.cl-top', v), panes = {};
     T.forEach(function (t) { var p = el('div', { class: 'hp-pane', role: 'tabpanel' }); panes[t[0]] = p; t[2](p); pager.append(p); });
     v.append(pager);

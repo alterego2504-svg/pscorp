@@ -1799,3 +1799,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=file]):not([type=range]):
 
 /* update-87: catatan penanganan kerusakan, di bawah tanggalnya */
 .cl-tn{display:block;margin-top:4px;font-weight:400;white-space:pre-line;overflow-wrap:anywhere}
+
+/* update-88: header Kebersihan sama dengan Tugas Saya (garis tab, jarak bawah, sudut melengkung) */
+@media(max-width:979px){.td-head{padding-top:14px!important}}
+.td-head:has(>.cl-top[hidden]){padding-bottom:0!important}.td-head:has(>.cl-top[hidden])>.tk-tabs{border-bottom:0!important}
