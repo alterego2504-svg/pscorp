@@ -13,6 +13,8 @@ var Bill = (function () {
   var isOwn = function (b) { return b.ownerId === mine(); };
   var canPay = function (b) { return isAdm() && !isOwn(b); };
   var canApprove = function (b) { return who().slice(0, 3) === 'dir' && b.approverId === mine() && !isOwn(b); };
+  /** update-93: verifikasi → Unit Pusat; revisi → Unit Kerja; setelah itu s.d. lunas → Direktur unit usaha. */
+  var canCancel = function (b) { return b.cancelBy === 'pusat' ? who() === 'pusat' : b.cancelBy === 'owner' ? isAdm() && isOwn(b) : b.cancelBy === 'payer' && canApprove(b); };
   var cn = function (id) { return (comp(id) || {}).name || '-'; };
   var byId = function (id) { return K().bills.find(function (b) { return b.id === id; }) || null; };
   /** Tindakan yang ditunggu dari akun ini: [label tombol, alasan] */
@@ -406,7 +408,7 @@ var Bill = (function () {
       if (!b) { v.innerHTML = emptyHtml('file', 'Tagihan tidak ditemukan', { btn: { label: 'Lihat semua tagihan', href: '#/bills' } }); return; }
       var w = who(), own = isOwn(b), A = [], M = [], s = b.status, was = $('.dt-pages', v) && v._id === b.id && v._s === s ? $('.dt-pages', v).dataset.p : ''; v._id = b.id; v._s = s;
       var go = function (t, act, p, msg) { return run(t, 'bill.act', Object.assign({ opId: opId(), id: b.id, act: act }, p), msg).catch(quiet); };
-      var withNote = function (icon, label, act, title, ok, msg, extra) { return { icon: icon, label: label, fn: function (t) { noteDlg(title, act === 'cancel' || act === 'reopen' ? 'Alasan' : 'Catatan', ok).then(function (n) { if (n) go(t && t.nodeType ? t : null, act, Object.assign({ note: n }, extra), msg); }); } }; };
+      var withNote = function (icon, label, act, title, ok, msg, extra) { return { icon: icon, label: label, fn: function (t) { noteDlg(title, act === 'reopen' ? 'Alasan' : 'Catatan', ok).then(function (n) { if (n) go(t && t.nodeType ? t : null, act, Object.assign({ note: n }, extra), msg); }); } }; };
       if (w === 'pusat' && s === 'verifikasi') A.push({ icon: 'check', label: 'Verifikasi tagihan', disabled: !b.account, title: b.account ? '' : 'Rekening unit penagih belum diisi', fn: function (t) { verifyDlg(b, t); } }, withNote('refresh', 'Kembalikan ke Unit Kerja', 'return', 'Kembalikan ke Unit Kerja', 'Kembalikan', 'Tagihan dikembalikan', { rev: b.rev }));
       if (w === 'pusat' && s === 'persetujuan') A.push({ icon: 'refresh', label: 'Tarik kembali', fn: function (t) { confirmDlg('Tagihan kembali ke verifikasi supaya pajaknya bisa diperbaiki. Jatuh tempo dihitung ulang setelah diverifikasi lagi.', 'Tarik kembali', { title: 'Tarik kembali tagihan?', danger: false }).then(function (ok) { if (ok) go(t, 'recall', {}, 'Tagihan ditarik kembali'); }); } });
       if (canApprove(b) && s === 'persetujuan') A.push({ icon: 'check', label: 'Setujui tagihan', fn: function (t) { confirmDlg('Setujui pembayaran ' + rp(b.total) + ' ke ' + cn(b.ownerId) + '?', 'Setujui', { danger: false }).then(function (ok) { if (ok) go(t, 'approve', { rev: b.rev, total: b.total }, 'Tagihan disetujui'); }); } },
@@ -417,8 +419,11 @@ var Bill = (function () {
         if (s === 'cek') A.push({ icon: 'check', label: 'Nyatakan lunas', fn: function (t) { paidDlg(b, t); } }, withNote('refresh', 'Kembalikan bukti bayar', 'reject', 'Kembalikan bukti bayar', 'Kembalikan', 'Bukti bayar dikembalikan'));
         var se = b.kind === 'dp' && s === 'lunas' && K().settle.find(function (x) { return x.packId === b.packId; });
         if (se) A.push({ icon: 'file', label: 'Tagih pelunasan', fn: function (t) { settleDlg(se, t); } });
-        if (s === 'verifikasi' || s === 'revisi') { var cx = withNote('trash', 'Batalkan tagihan', 'cancel', 'Batalkan tagihan', 'Batalkan tagihan', 'Tagihan dibatalkan'); cx.danger = true; M.push(cx); }
       }
+      if (canCancel(b)) M.push({ icon: 'trash', label: 'Batalkan tagihan', danger: true, fn: function (t) {   // update-93
+        confirmDlg((K().bills.some(function (x) { return x.packId === b.packId && x.id !== b.id && x.status !== 'batal'; }) ? 'Tagihan DP dan Pelunasannya dibatalkan sekaligus. ' : '') + (b.jobs.length > 1 ? b.jobs.length + ' pekerjaan' : 'Pekerjaannya') + ' kembali ke Siap Ditagih. Tagihan yang dibatalkan tidak bisa dipulihkan.', 'Batalkan tagihan', { title: 'Batalkan tagihan?', cancel: 'Tutup' })
+          .then(function (ok) { if (ok) go(t && t.nodeType ? t : null, 'cancel', {}, 'Tagihan dibatalkan'); });
+      } });
       if (w === 'pusat' && s === 'lunas') { var ro = withNote('refresh', 'Batalkan status lunas', 'reopen', 'Batalkan status lunas', 'Batalkan status lunas', 'Status lunas dibatalkan'); ro.danger = true; M.push(ro); }
 
       var F = dtFrame(v, { back: 'bills', code: b.no || b.code, badges: badge(b) + stChip('Dibatalkan', rev(b.rev)) + stChip('Proses', kindTxt(b)), title: jobsTitle(b.jobs), sub: side(b), steps: steps(b), actions: A, menu: M,
@@ -430,13 +435,13 @@ var Bill = (function () {
       if (stop.length && s !== 'lunas' && s !== 'batal') note('err', 'Perhatikan status pekerjaan', stop.map(function (j) { return j.clientName + ': ' + j.status; }).join('\n'));
       if (b.hidden && s !== 'batal') note('', '', 'Tagihan sedang direvisi. Nilainya tampil lagi setelah diverifikasi Pusat.');
       var live = ['persetujuan', 'bayar', 'cek', 'lunas'].indexOf(s) >= 0;
-      if (!b.hidden) col.append(calcBox(calcO(b, live ? b.taxes : null)));
+      if (!b.hidden) col.append(calcBox(calcO(b, live || (s === 'batal' && b.dueDay) ? b.taxes : null)));
       if (b.no && live) col.append(invoiceCard(b));
       if (b.account && (s === 'persetujuan' || s === 'bayar')) {
         var tf = dtCard('Transfer ke', null), copy = el('button', { class: 'iconbtn', type: 'button', title: 'Salin nomor rekening', 'aria-label': 'Salin nomor rekening', html: ic('copy', 'sm'), onclick: function () { var n = String(b.account.number).replace(/\D/g, ''); (navigator.clipboard ? navigator.clipboard.writeText(n) : Promise.reject()).then(function () { toast('Nomor rekening disalin', 'ok'); }).catch(function () { toast(n); }); } });
         tf.append(el('div', { class: 'dt-docs' }, el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('wallet', 'sm') }), el('div', { class: 'grow' }, el('b', null, b.account.number), el('small', null, b.account.bank + ' · a.n. ' + b.account.holder)), copy))); col.append(tf);
       }
-      if (b.proofs.length && (s === 'cek' || s === 'lunas')) {
+      if (b.proofs.length && (s === 'cek' || s === 'lunas' || s === 'batal')) {
         var pc = dtCard('Bukti bayar', null); pc.append(el('div', { class: 'dt-docs' }, b.proofs.map(function (f) { return el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic(/^image/.test(f.mime) ? 'image' : 'file', 'sm') }), el('div', { class: 'grow' }, el('b', null, f.name), el('small', null, b.proofByName + ' · ' + fmtDate(b.proofAt, true))), el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Lihat ' + f.name, html: ic('eye', 'sm'), onclick: function (e) { proofView(b, f, e); } })); }))); col.append(pc);
       }
       var jc = dtCard('Pekerjaan', String(b.jobs.length));
@@ -534,6 +539,9 @@ var Bill = (function () {
   var ROUTES = ['ready', 'open', 'bills', 'bill', 'billnew', 'billrev', 'finrep', 'accounts', 'finset', 'keu'];
   return {
     on: on, need: need, tools: tools,
+    /** Tagihan berlaku yang memuat pengajuan ini (hanya akun yang melihat tagihannya). */
+    ofReq: function (id) { return on() ? K().bills.find(function (b) { return b.status !== 'batal' && b.jobs.some(function (j) { return j.requestId === id; }); }) || null : null; },
+    cancelWho: function (b) { return b.cancelBy === 'pusat' ? 'Unit Pusat' : b.cancelBy === 'owner' ? 'Admin Finance ' + cn(b.ownerId) : 'Direktur ' + cn(b.approverId); },
     nav: function (r, items) {
       if (!on() || r !== role()) return items;
       if (MENU[r]) return MENU[r];

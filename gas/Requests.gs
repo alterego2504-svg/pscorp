@@ -410,6 +410,7 @@ function hRequestAct_(p, ctx) {
         case 'cancel': {
           need(canCancel_(u, r));
           const fromStatus = r.status;
+          reqBillGuard_(r);   // update-93
           if (!note) throw err_('Alasan pembatalan wajib diisi', 'VALIDATION');
           const side = cancelSideOf_(u, r), unitName = (company_(u.companyId) || {}).name || '';
           if (r.holdAt) { r.holdMs = Number(r.holdMs || 0) + workDays_(r.holdAt, now, r.ownerId) * 864e5; r.holdAt = ''; }

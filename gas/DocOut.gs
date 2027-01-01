@@ -51,7 +51,7 @@ function dkPut_(ownerId, row) {
   });
   const sh = dkSheet_(ownerId);
   if (row._row) sh.getRange(row._row, 1, 1, DK_COLS.length).setValues([vals]);
-  else sh.getRange(sh.getLastRow() + 1, 1, 1, DK_COLS.length).setValues([vals]);
+  else { const at = sh.getLastRow() + 1; sheetRoom_(sh, at); sh.getRange(at, 1, 1, DK_COLS.length).setValues([vals]); }
   delete _dk[ownerId];
 }
 function dkDelete_(ownerId, id) {

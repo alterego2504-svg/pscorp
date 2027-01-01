@@ -689,6 +689,88 @@ var PageSettings = {
 
 
 /* ================= Arsip (backup ke harddisk) — Superadmin ================= */
+/* ================= Bersihkan Data (update-93, Superadmin) ================= */
+var WIPE_TYPES = [['req', 'Pengajuan'], ['so', 'Pesanan Support'], ['clean', 'Checklist GA'], ['dmg', 'Laporan kerusakan'], ['info', 'Informasi'], ['event', 'Kegiatan'], ['leave', 'Cuti & izin']];
+var PageWipe = {
+  live: false,
+  st: { type: 'req', ym: 0, sel: {}, data: null },
+  ymTxt: function (n) { return BULAN_L[n % 100 - 1] + ' ' + Math.floor(n / 100); },
+  render: function (v) {
+    var st = PageWipe.st;
+    if (!v.firstElementChild) v.innerHTML = loadingHtml();
+    var type = st.type;
+    return API.call('wipe.list', { type: type, ym: st.ym }, 120000).then(function (d) { if (st.type !== type) return; st.data = d; st.ym = d.ym; st.sel = {}; PageWipe.draw(v); })
+      .catch(function (e) { v.innerHTML = emptyHtml('alert', e.network ? 'Butuh sinyal untuk membuka menu ini' : e.message); });
+  },
+  draw: function (v) {
+    var st = PageWipe.st, d = st.data, free = d.rows.filter(function (r) { return !r.lock; }), lock = d.rows.filter(function (r) { return r.lock; });
+    var ids = function () { return free.filter(function (r) { return st.sel[r.id]; }).map(function (r) { return r.id; }); };
+    var reload = function () { v.innerHTML = ''; PageWipe.render(v); };
+    v.innerHTML = '';
+    var typ = el('select', { 'aria-label': 'Jenis data', onchange: function (e) { st.type = e.target.value; st.ym = 0; reload(); } }, WIPE_TYPES.map(function (t) { return el('option', { value: t[0], selected: t[0] === st.type }, t[1]); }));
+    var mon = el('select', { 'aria-label': 'Bulan', disabled: !d.months.length, onchange: function (e) { st.ym = Number(e.target.value); reload(); } }, d.months.length ? d.months.map(function (m) { return el('option', { value: m.ym, selected: m.ym === d.ym }, PageWipe.ymTxt(m.ym) + ' (' + m.n + ')'); }) : el('option', null, '-'));
+    v.append(el('div', { class: 'card' }, el('div', { class: 'grid2' }, el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Jenis data'), typ), el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Bulan'), mon))));
+    var body = el('div', { class: 'tk-body' }); v.append(body);
+    if (!d.rows.length) { body.innerHTML = emptyHtml('trash', 'Belum ada data yang bisa dibersihkan', { sub: 'Hanya data sampai ' + PageWipe.ymTxt(d.limit) }); return; }
+    var all = el('input', { type: 'checkbox', onchange: function (e) { free.forEach(function (r) { st.sel[r.id] = e.target.checked && !r.warn; }); upd(); } }), btn = el('button', { class: 'btn danger block', type: 'button', onclick: function () { PageWipe.ask(v, ids()); } });
+    var boxes = {};
+    var upd = function () {
+      var n = ids().length, auto = free.filter(function (r) { return !r.warn; }).length;
+      free.forEach(function (r) { boxes[r.id].checked = !!st.sel[r.id]; });
+      all.checked = auto > 0 && free.every(function (r) { return r.warn || st.sel[r.id]; });
+      btn.textContent = n ? 'Hapus ' + n + ' data' : 'Hapus'; btn.disabled = !n;
+    };
+    var row = function (r, box) { return el(box ? 'label' : 'div', { class: 'tk-card', style: box ? '' : 'cursor:default' }, el('div', { class: 'tk-top' }, box, el('div', { class: 'grow' }, el('div', { class: 'tk-t' }, r.t), el('div', { class: 'tk-s' }, r.s), el('div', { class: 'tk-meta' }, r.d)), r.lock || r.warn ? el('div', { class: 'tk-bd', html: stChip(r.lock ? 'Dibatalkan' : 'Menunggu', r.lock || r.warn) }) : null)); };
+    if (free.length) {
+      body.append(el('div', { class: 'tk-sec' }, el('h2', null, 'Bisa dihapus'), el('span', null, String(free.length))));
+      body.append(el('label', { class: 'opt', style: 'margin:0' }, all, el('span', null, 'Pilih semua')));
+      body.append(el('div', { class: 'tk-list' }, free.map(function (r) { return row(r, boxes[r.id] = el('input', { type: 'checkbox', onchange: function (e) { st.sel[r.id] = e.target.checked; upd(); } })); })), btn);
+      upd();
+    }
+    if (lock.length) body.append(el('div', { class: 'tk-sec' }, el('h2', null, 'Belum bisa dihapus'), el('span', null, String(lock.length))), el('div', { class: 'tk-list' }, lock.map(function (r) { return row(r, null); })));
+  },
+  /** Tawaran Excel dulu; bila unduhan gagal, tidak ada yang dihapus. */
+  ask: function (v, ids) {
+    var st = PageWipe.st; if (!ids.length) return;
+    modal({ title: 'Unduh Excel dulu sebelum dihapus?', body: el('p', { class: 'cmsg' }, 'Catatannya bisa disimpan dalam Excel. Foto dan berkas tidak ikut.'), actions: [{ label: 'Lewati', onClick: function (c) { c(); PageWipe.confirm(v, ids, false); } },
+      { label: 'Unduh Excel', cls: 'primary', onClick: function (c, ev) {
+        var b = ev.currentTarget; busy(b, true);
+        API.call('wipe.export', { type: st.type, ids: ids, ym: st.ym }, 300000).then(function (f) { return saveB64Parts([f.data], f.name, f.mime); }).then(function () { c(); PageWipe.confirm(v, ids, true); })
+          .catch(function (e) { busy(b, false); toast(e.network ? 'Unduhan gagal, tidak ada yang dihapus. Periksa sinyal.' : e.message, 'err'); });
+      } }] });
+  },
+  confirm: function (v, ids, saved) {
+    var st = PageWipe.st, word = st.data.word, name = WIPE_TYPES.find(function (t) { return t[0] === st.type; })[1];
+    var inp = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': 'Ketik ' + word });
+    var also = { req: 'Dokumen, checklist, riwayat, chat, siklus, dan pesanan pengirimannya ikut terhapus. Tagihan tetap ada.', so: 'Foto, riwayat, dan chat pesanan ikut terhapus.', event: 'Daftar hadirnya ikut terhapus.', info: 'Lampirannya ikut terhapus.' }[st.type];
+    var body = el('div', null, el('div', { class: 'note dz-note' }, icEl('alert', 'sm'), ' ', el('b', null, ids.length + ' data ' + name + ' (' + PageWipe.ymTxt(st.ym) + ')'), ' dihapus permanen dan hilang dari rekap semua unit.' + (also ? ' ' + also : '')),
+      saved ? el('div', { class: 'note mt' }, 'Pastikan berkas Excel sudah bisa dibuka.') : null,
+      el('div', { class: 'fld mt' }, el('label', { class: 'lbl' }, 'Ketik ', el('b', null, word), ' untuk konfirmasi'), inp));
+    modal({ title: 'Hapus permanen?', body: body, actions: [{ label: 'Batal' }, { label: 'Hapus permanen', cls: 'btn-dz', onClick: function (c) { c(); PageWipe.run(v, ids, inp.value.trim()); } }] });
+    var ok = $$('#modalRoot .mback:last-child .mact .btn').pop(), check = function () { ok.disabled = inp.value.trim().toUpperCase() !== word; };
+    inp.oninput = check; check();
+  },
+  run: function (v, ids, word) {
+    var st = PageWipe.st, max = st.data.max, type = st.type, left = ids.slice(), n = 0, t = el('p', { class: 'cmsg' }), close = function () {}, say = function () { t.textContent = n + ' dari ' + ids.length + ' data terhapus. Jangan tutup aplikasi.'; };
+    say();
+    var m = modal({ mini: true, sticky: true, title: 'Menghapus…', body: el('div', null, t, el('div', { html: loadingHtml() })) }); if (typeof m === 'function') close = m;
+    var step = function () {
+      if (!left.length) return Promise.resolve();
+      var part = left.slice(0, max), op = 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 9);
+      // sinyal putus: perintah yang sama dikirim ulang (opId sama, tidak dobel)
+      var send = function (k) { return API.call('wipe.run', { opId: op, type: type, ids: part, word: word }, 300000).catch(function (e) { if (k > 0 && (e.network || e.code === 'BUSY')) return new Promise(function (r) { setTimeout(r, 4000); }).then(function () { return send(k - 1); }); throw e; }); };
+      return send(5).then(function (r) {
+        left = left.slice(part.length); n += r.done.length; say();
+        r.done.forEach(function (id) { if (type === 'req') { delete DB.requests[id]; LS.del('det_' + id); } if (type === 'so') { delete DB.orders[id]; LS.del('so_' + id); } });
+        return step();
+      });
+    };
+    Promise.resolve().then(step).then(function () { toast(n + ' data dihapus permanen' + (n < ids.length ? ', ' + (ids.length - n) + ' dilewati karena berubah' : ''), 'ok'); })
+      .catch(function (e) { toast((n ? n + ' data terhapus, sisanya belum. ' : 'Belum ada yang terhapus. ') + (e.network ? 'Periksa sinyal.' : e.message), 'err'); })
+      .finally(function () { close(); if (type === 'req') changed('requests'); if (type === 'so') changed('orders'); Sync.run().catch(function () {}); PageWipe.render(v); });
+  }
+};
+
 var PageArchive = {
   st: { tab: 'eligible', sel: {}, data: null, q: '' },
   render: function (v) {

@@ -355,6 +355,23 @@ function reviseJobs_(pk, input) {
   const jobs = jobsOf_(pk).map(function (j) { return Object.assign({}, j, map[j.requestId] === undefined ? {} : { amount: money_(map[j.requestId], 'Tagihan ' + j.clientName) }); });
   pk.jobs = jobs; pk.total = sumJobs_(jobs);
 }
+/** Tagihan paket yang masih berlaku (belum dibatalkan). */
+function packBills_(pk) { return readAll_('Tagihan').filter(function (x) { return x.packId === pk.id && x.status !== BS.BATAL; }); }
+/** update-93: siapa yang berhak membatalkan paket: 'pusat' (verifikasi), 'owner' (revisi), 'payer' (Direktur unit usaha: persetujuan s.d. lunas). '' = sudah batal. */
+function billCancelBy_(pk) {
+  const l = packBills_(pk), has = function (st) { return l.some(function (x) { return x.status === st; }); };
+  if (!l.length) return '';
+  if ([BS.SETUJU, BS.BAYAR, BS.CEK, BS.LUNAS].some(has)) return 'payer';
+  return has(BS.REVISI) ? 'owner' : 'pusat';
+}
+function billCancelWho_(pk, who) { return who === 'pusat' ? 'Unit Pusat' : who === 'owner' ? 'Admin Finance ' + ((company_(pk.ownerId) || {}).name || 'Unit Kerja') : 'Direktur ' + ((company_(pk.approverId) || {}).name || 'unit usaha'); }
+/** Paket berlaku yang memuat pengajuan ini (null = belum ditagih / tagihannya sudah batal). */
+function packOfReq_(requestId) { return pstReady_() ? readAll_('Paket').find(function (k) { return k.status !== 'batal' && jobsOf_(k).some(function (j) { return j.requestId === requestId; }); }) || null : null; }
+/** Pengajuan yang sudah ditagih tidak bisa dibatalkan / dihapus sebelum tagihannya dibatalkan. */
+function reqBillGuard_(r) {
+  const pk = packOfReq_(r.id), who = pk ? billCancelBy_(pk) : '';
+  if (who) throw err_('Pengajuan ini sudah ditagih. Tagihannya harus dibatalkan dulu oleh ' + billCancelWho_(pk, who) + '.', 'BILLED');
+}
 function dpBillPaid_(pk) { return readAll_('Tagihan').find(function (x) { return x.packId === pk.id && x.kind === 'dp' && x.status === BS.LUNAS; }) || null; }
 
 /** Revisi setelah dikembalikan Pusat atau banding unit usaha. payload: {opId, id, jobs, dp} */
@@ -486,16 +503,20 @@ function hBillAct_(p, ctx) {
         hist_(b, u, 'Bukti bayar dikembalikan', p.note); update_('Tagihan', b);
         bNotifyBill_(b, 'Bukti bayar dikembalikan: ' + nm, 'Catatan: ' + b.returnNote, ['payer'], u.id);
         break;
-      case 'cancel':        // Unit Kerja membatalkan sebelum disetujui/dibayar
-        need_(bOwnerAdmin_(u, b), 'Hanya admin unit penagih yang bisa membatalkan');
-        inStatus_(b, [BS.VERIF, BS.REVISI]);
-        if (!str_(p.note)) throw err_('Alasan wajib diisi', 'VALIDATION');
-        Object.assign(b, { status: BS.BATAL, updatedAt: now });
-        hist_(b, u, 'Dibatalkan', p.note); update_('Tagihan', b);
-        // DP sudah lunas: hanya tagihan pelunasannya yang batal, paket tetap terkunci sebagai satu kesatuan
-        if (!dpBillPaid_(pk)) { pk.status = 'batal'; pk.updatedAt = now; update_('Paket', pk); }
-        bNotifyBill_(b, 'Tagihan dibatalkan: ' + nm, 'Alasan: ' + str_(p.note, 300), b.no ? ['pusat', 'approver', 'payer'] : ['pusat'], u.id);
+      case 'cancel': {      // update-93: seluruh paket (DP + Pelunasan) batal sekaligus; pekerjaannya kembali ke Siap Ditagih
+        const who = billCancelBy_(pk);
+        if (!who) throw err_('Tagihan ini sudah dibatalkan', 'STATE');
+        need_(who === 'pusat' ? u.finRole === 'pusat' : who === 'owner' ? bOwnerAdmin_(u, b) : bApproverDir_(u, b), 'Tagihan ini hanya bisa dibatalkan oleh ' + billCancelWho_(pk, who));
+        const all = packBills_(pk);
+        // tagihan yang sedang dibuka disimpan terakhir supaya hasil kirim balik memuat status terbaru
+        all.filter(function (x) { return x.id !== b.id; }).concat([b]).forEach(function (x) {
+          x.status = BS.BATAL; x.updatedAt = now; x.remindDay = '';
+          hist_(x, u, 'Dibatalkan', ''); update_('Tagihan', x);
+        });
+        pk.status = 'batal'; pk.updatedAt = now; update_('Paket', pk);
+        bNotifyBill_(b, 'Tagihan dibatalkan: ' + nm, billLine_(pk, b).replace(/ Rp [\d.]+/, '') + '. Dibatalkan oleh ' + u.name + '.', all.some(function (x) { return x.no; }) ? ['owner', 'pusat', 'approver', 'payer'] : ['owner', 'pusat'], u.id);
         break;
+      }
       case 'reopen':        // Pusat membatalkan status lunas
         need_(u.finRole === 'pusat', 'Hanya Unit Pusat yang bisa membatalkan status lunas');
         inStatus_(b, BS.LUNAS);
@@ -638,12 +659,12 @@ function billOut_(b, u) {
     createdByName: b.createdByName, createdAt: num_(b.createdAt), updatedAt: num_(b.updatedAt), verifiedAt: num_(b.verifiedAt), verifiedByName: b.verifiedByName || '',
     dueDay: num_(b.dueDay), late: open && b.dueDay ? lateDays_(num_(b.dueDay), b.companyId) : 0, approvedAt: num_(b.approvedAt), approvedByName: b.approvedByName || '',
     proofs: parseJson_(b.proofs, []), proofAt: num_(b.proofAt), proofByName: b.proofByName || '', proofNote: b.proofNote || '', returnNote: b.returnNote || '',
-    account: b.status === BS.CEK || b.status === BS.LUNAS ? parseJson_(b.account, null) : accountOf_(b.ownerId), paidAt: num_(b.paidAt), paidByName: b.paidByName || '', history: parseJson_(b.history, [])
+    cancelBy: b.status === BS.BATAL ? '' : billCancelBy_(pk), account: b.status === BS.CEK || b.status === BS.LUNAS ? parseJson_(b.account, null) : accountOf_(b.ownerId), paidAt: num_(b.paidAt), paidByName: b.paidByName || '', history: parseJson_(b.history, [])
   };
   // unit usaha: angka yang belum diverifikasi Pusat tidak ditampilkan, begitu pula catatan antara Pusat dan Unit Kerja
   if (u && u.finRole !== 'pusat' && u.companyId !== b.ownerId) {
     out.history = out.history.filter(function (h) { return h.act !== 'Dikembalikan Pusat'; });
-    if (b.status === BS.VERIF || b.status === BS.REVISI || b.status === BS.BATAL) {
+    if (b.status === BS.VERIF || b.status === BS.REVISI || (b.status === BS.BATAL && !num_(b.dueDay))) {   // batal setelah diverifikasi: nilainya tetap tampil
       out.hidden = true;
       Object.assign(out, { amount: 0, taxes: [], taxTotal: 0, total: 0, note: b.noteBy === 'Pusat' ? '' : out.note });
       out.jobs = out.jobs.map(function (j) { return Object.assign({}, j, { amount: 0 }); });

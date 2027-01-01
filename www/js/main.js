@@ -8,7 +8,7 @@ var NAVS = {
   dir_uk: [['track', 'Tracking', 'clipboard'], ['dash', 'Dashboard', 'grid'], ['mon', 'Monitoring', 'activity'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['layanan', 'Layanan', 'store'], ['dk', 'Dokumen Keluar', 'send'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   admin_us: [['ops', 'Operasional', 'truck'], ['res', 'Sumber Daya', 'users'], ['dash', 'Dashboard', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['keu', 'Catatan Unit', 'wallet'], ['scan', 'Pindai QR', 'qr']],
   team_us: [['today', 'Tugas Saya', 'list'], ['hist', 'Riwayat', 'history'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']],
-  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['settings', 'Pengaturan', 'settings'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']]
+  superadmin: [['dash', 'Dashboard', 'grid'], ['track', 'Tracking', 'clipboard'], ['org', 'Organisasi', 'building'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['builder', 'Layanan', 'store'], ['archive', 'Arsip', 'archive'], ['wipe', 'Bersihkan Data', 'trash'], ['settings', 'Pengaturan', 'settings'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']]
 };
 NAVS.fin_uk = [['keu', 'Catatan Unit', 'wallet'], ['track', 'Tracking', 'clipboard'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 NAVS.dir_pst = NAVS.fin_pst = [['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']];
@@ -89,6 +89,7 @@ Router.add(/^builder\/(.+)$/, guard(PageBuilder, R.builder));
 Router.add(/^org$/, guard(PageOrg, R.sup));
 Router.add(/^settings$/, guard(PageSettings, R.sup));
 Router.add(/^archive$/, guard(PageArchive, R.sup));
+Router.add(/^wipe$/, guard(PageWipe, R.sup));
 
 /** Tema latar header Beranda (HP): dipilih otomatis menurut tanggal; tema Unit Usaha mengalahkan tema seluruh perusahaan. */
 var Theme = {

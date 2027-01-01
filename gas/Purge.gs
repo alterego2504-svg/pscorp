@@ -77,6 +77,7 @@ function hRequestPurge_(p, ctx) {
   if (p.dry) {
     return Object.assign({ code: r.code, clientName: r.clientName, serviceName: r.serviceName, status: r.status, createdByName: r.createdByName, createdAt: r.createdAt }, purgeRequest_(r, true));
   }
+  reqBillGuard_(r);   // update-93
   const reason = str_(p.reason, 300);
   if (!reason) throw err_('Alasan wajib diisi', 'VALIDATION');
   if (String(p.code || '').trim() !== String(r.code)) throw err_('Kode pengajuan tidak cocok', 'VALIDATION');

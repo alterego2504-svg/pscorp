@@ -633,6 +633,8 @@ var PageRequest = {
     /* ----- Menu ⋮: pembatalan, koreksi & hapus permanen (jauh dari jari) ----- */
     var M = [];
     if (can.cancel) M.push({ label: 'Batalkan pengajuan', icon: 'trash', danger: true, fn: function () {
+      var bl = window.Bill && Bill.ofReq(d.id);   // update-93
+      if (bl) return confirmDlg('Pengajuan ini sudah ditagih. Tagihannya harus dibatalkan dulu oleh ' + Bill.cancelWho(bl) + '.', 'Lihat tagihan', { title: 'Belum bisa dibatalkan', cancel: 'Tutup', danger: false }).then(function (ok) { if (ok) Router.go('bill/' + bl.id); });
       var side = d.ownerId === DB.me.companyId ? 'Unit Kerja' : ((comp(d.companyId) || {}).type === 'kerja' ? 'Pengaju (Unit Kerja)' : 'Unit Usaha');
       formDlg('Batalkan pengajuan', [
         { type: 'note', text: 'Pembatalan bersifat final. Pengajuan tidak bisa dilanjutkan dan harus diajukan ulang. Untuk menghentikan sementara, gunakan Hold.' },

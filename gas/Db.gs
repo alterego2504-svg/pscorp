@@ -225,7 +225,9 @@ function insertMany_(name, list) {
   }
   const sh = sheet_(name);
   const rows = list.map(function (o) { return rowValues_(name, o); });
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  const at = sh.getLastRow() + 1;
+  sheetRoom_(sh, at + rows.length);
+  sh.getRange(at, 1, rows.length, rows[0].length).setValues(rows);
   bust_(name);
 }
 
@@ -238,10 +240,17 @@ function update_(name, obj) {
   return obj;
 }
 
+/** update-93: pastikan lembar punya cukup baris (menghapus memperkecil lembar; Sheets menolak bila semua baris data dihapus). */
+function sheetRoom_(sh, need) {
+  const max = sh.getMaxRows();
+  if (max < need) sh.insertRowsAfter(max, need - max + 50);
+}
+
 function deleteRows_(name, rows) {
   // hapus per blok baris berurutan (jauh lebih cepat daripada satu per satu)
   const nums = rows.map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
   const sh = sheet_(name);
+  if (nums.length) sheetRoom_(sh, sh.getLastRow() + 5);
   let i = 0;
   while (i < nums.length) {
     let j = i;
@@ -395,7 +404,9 @@ function uInsert_(companyId, name, list) {
   if (!list.length) return;
   const sh = uSheet_(companyId, name);
   const rows = list.map(function (o) { return uVals_(companyId, name, o); });
-  sh.getRange(sh.getLastRow() + 1, 1, rows.length, rows[0].length).setValues(rows);
+  const at = sh.getLastRow() + 1;
+  sheetRoom_(sh, at + rows.length);
+  sh.getRange(at, 1, rows.length, rows[0].length).setValues(rows);
   delete _unit[companyId + ':' + name];
 }
 
