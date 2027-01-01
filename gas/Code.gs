@@ -353,10 +353,13 @@ function hSettingsSave_(p, ctx) {
 function hLogs_() {
   const users = {};
   readAll_('Users').forEach(function (u) { users[u.id] = u.username; });
-  return readAll_('Logs').slice(-300).reverse().map(function (l) { return { ts: l.ts, user: users[l.userId] || l.userId, action: l.action, detail: l.detail }; });
+  // update-96: cukup 300 baris terakhir, tidak membaca seluruh catatan
+  const sh = sheet_('Logs'), last = sh.getLastRow(), from = Math.max(2, last - 299);
+  const rows = last < 2 ? [] : sh.getRange(from, 1, last - from + 1, 4).getValues().map(function (r) { return { ts: r[0] instanceof Date ? r[0].getTime() : r[0], userId: r[1], action: r[2], detail: r[3] }; });
+  return rows.reverse().map(function (l) { return { ts: l.ts, user: users[l.userId] || l.userId, action: l.action, detail: l.detail }; });
 }
 
-/** Pemicu harian: siklus kedaluwarsa → Tidak Aktif, bersihkan sesi lama & notifikasi > 90 hari. */
+/** Pemicu harian: siklus kedaluwarsa → Tidak Aktif, bersihkan sesi lama & rapikan isi lonceng. */
 /** Log lebih tua dari 6 bulan dipindah ke Spreadsheet arsip terpisah ("PSCorp - Arsip Log"). */
 function archiveLogs_(before) {
   const sh = sheet_('Logs'), n = sh.getLastRow() - 1;
@@ -388,7 +391,7 @@ function daily() {
   withLock_(function () {
     const now = Date.now();
     deleteRows_('Sessions', readAll_('Sessions').filter(function (s) { return isTrue_(s.revoked) || Number(s.expiresAt) < now - 864e5; }));
-    deleteRows_('Notifications', readAll_('Notifications').filter(function (n) { return Number(n.createdAt) < now - 90 * 864e5; }));
+    notifTrim_();   // update-96
     deleteRows_('Ops', readAll_('Ops').filter(function (o) { return Number(o.createdAt) < now - 30 * 864e5; }));
     deleteRows_('Uploads', readAll_('Uploads').filter(function (o) { return Number(o.createdAt) < now - 8 * 864e5; }));
   });

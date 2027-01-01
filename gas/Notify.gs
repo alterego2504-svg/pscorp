@@ -2,12 +2,43 @@
  * Notify.gs — notifikasi in-app, push Android (FCM HTTP v1, gratis), dan antrean ringan untuk tray Windows.
  * Script Property: FCM_SERVICE_ACCOUNT = isi file JSON service account Firebase.
  */
+const NOTIF_MAX = 50;   // isi lonceng per akun
+/** update-96: lonceng berisi paling banyak NOTIF_MAX per akun; yang ke-51 menimpa yang tertua (tidak perlu menghapus baris, jadi tetap cepat). */
+function notifPut_(items) {
+  if (!items.length) return;
+  try {
+    withLock_(function () {
+      const sh = sheet_('Notifications'), by = {}, add = [], drop = [];
+      const want = {}; items.forEach(function (n) { want[n.userId] = 1; });
+      readAll_('Notifications').forEach(function (r) { if (want[r.userId]) (by[r.userId] = by[r.userId] || []).push(r); });
+      items.forEach(function (n) {
+        const mine = (by[n.userId] = by[n.userId] || []);
+        if (mine.length < NOTIF_MAX) { add.push(n); return; }
+        mine.sort(notifOld_);
+        sh.getRange(mine[0]._row, 1, 1, SHEETS.Notifications.length).setValues([rowValues_('Notifications', n)]);
+        mine.splice(1, mine.length - NOTIF_MAX).forEach(function (r) { drop.push(r); });   // kelebihan dari sebelum ada batas
+      });
+      bust_('Notifications');
+      if (drop.length) deleteRows_('Notifications', drop);
+      insertMany_('Notifications', add);
+    });
+  } catch (e) { if (e.code !== 'BUSY') throw e; items.forEach(function (n) { insert_('Notifications', n); }); }   // server padat: tetap masuk, dirapikan malam harinya
+}
+function notifOld_(a, b) { return Number(a.createdAt) - Number(b.createdAt) || a._row - b._row; }
+/** Harian: rapikan akun yang isinya masih lebih dari batas. */
+function notifTrim_() {
+  const by = {}, drop = [];
+  readAll_('Notifications').forEach(function (r) { (by[r.userId] = by[r.userId] || []).push(r); });
+  Object.keys(by).forEach(function (k) { const l = by[k]; if (l.length > NOTIF_MAX) { l.sort(notifOld_); drop.push.apply(drop, l.slice(0, l.length - NOTIF_MAX)); } });
+  if (drop.length) deleteRows_('Notifications', drop);
+  return drop.length;
+}
 function notifyUsers_(userIds, title, body, link) {
   const ids = (userIds || []).filter(function (x, i, a) { return x && a.indexOf(x) === i; });
   if (!ids.length) return 0;
   const now = Date.now();
   const items = ids.map(function (uid) { return { id: uid_('n'), userId: uid, title: str_(title, 150), body: str_(body, 400), link: link || '', read: false, createdAt: now }; });
-  insertMany_('Notifications', items);
+  notifPut_(items);
   // antrean cache per pengguna → endpoint poll tray tidak perlu membuka Spreadsheet
   const c = CacheService.getScriptCache();
   items.forEach(function (n) {
@@ -74,7 +105,7 @@ function sendFcm_(userIds, title, body, link) {
 /* ---------- Handlers ---------- */
 function notifsOf_(uid, since) {
   return readAll_('Notifications').filter(function (n) { return n.userId === uid && Number(n.createdAt) > (since || 0); })
-    .sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt); }).slice(0, 80)
+    .sort(function (a, b) { return Number(b.createdAt) - Number(a.createdAt) || b._row - a._row; }).slice(0, NOTIF_MAX)
     .map(function (n) { return { id: n.id, title: n.title, body: n.body, link: n.link, read: isTrue_(n.read), createdAt: n.createdAt }; });
 }
 

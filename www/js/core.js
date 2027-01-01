@@ -413,7 +413,7 @@ var Sync = {
     if (d.notifs) {
       var m = {};
       DB.notifs.concat(d.notifs).forEach(function (n) { m[n.id] = Object.assign(m[n.id] || {}, n); });
-      DB.notifs = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 100);
+      DB.notifs = Object.keys(m).map(function (k) { return m[k]; }).sort(function (a, b) { return b.createdAt - a.createdAt; }).slice(0, 50);   // sama dengan batas server
     }
     if (d.unread !== undefined) DB.unread = d.unread;
     DB.since = Number(d.now) - 3000; DB.v = Number(d.v) || DB.v;
