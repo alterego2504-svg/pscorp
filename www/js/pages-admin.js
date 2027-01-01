@@ -711,7 +711,8 @@ var PageWipe = {
     var mon = el('select', { 'aria-label': 'Bulan', disabled: !d.months.length, onchange: function (e) { st.ym = Number(e.target.value); reload(); } }, d.months.length ? d.months.map(function (m) { return el('option', { value: m.ym, selected: m.ym === d.ym }, PageWipe.ymTxt(m.ym) + ' (' + m.n + ')'); }) : el('option', null, '-'));
     v.append(el('div', { class: 'card' }, el('div', { class: 'grid2' }, el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Jenis data'), typ), el('div', { class: 'fld', style: 'margin:0' }, el('label', { class: 'lbl' }, 'Bulan'), mon))));
     var body = el('div', { class: 'tk-body' }); v.append(body);
-    if (!d.rows.length) { body.innerHTML = emptyHtml('trash', 'Belum ada data yang bisa dibersihkan', { sub: 'Hanya data sampai ' + PageWipe.ymTxt(d.limit) }); return; }
+    var rs = el('a', { class: 'btn soft block', href: '#/reset' }, 'Reset semua data');
+    if (!d.rows.length) { body.innerHTML = emptyHtml('trash', 'Belum ada data yang bisa dibersihkan', { sub: 'Hanya data sampai ' + PageWipe.ymTxt(d.limit) }); body.append(rs); return; }
     var all = el('input', { type: 'checkbox', onchange: function (e) { free.forEach(function (r) { st.sel[r.id] = e.target.checked && !r.warn; }); upd(); } }), btn = el('button', { class: 'btn danger block', type: 'button', onclick: function () { PageWipe.ask(v, ids()); } });
     var boxes = {};
     var upd = function () {
@@ -728,6 +729,7 @@ var PageWipe = {
       upd();
     }
     if (lock.length) body.append(el('div', { class: 'tk-sec' }, el('h2', null, 'Belum bisa dihapus'), el('span', null, String(lock.length))), el('div', { class: 'tk-list' }, lock.map(function (r) { return row(r, null); })));
+    body.append(rs);
   },
   /** Tawaran Excel dulu; bila unduhan gagal, tidak ada yang dihapus. */
   ask: function (v, ids) {
@@ -768,6 +770,55 @@ var PageWipe = {
     Promise.resolve().then(step).then(function () { toast(n + ' data dihapus permanen' + (n < ids.length ? ', ' + (ids.length - n) + ' dilewati karena berubah' : ''), 'ok'); })
       .catch(function (e) { toast((n ? n + ' data terhapus, sisanya belum. ' : 'Belum ada yang terhapus. ') + (e.network ? 'Periksa sinyal.' : e.message), 'err'); })
       .finally(function () { close(); if (type === 'req') changed('requests'); if (type === 'so') changed('orders'); Sync.run().catch(function () {}); PageWipe.render(v); });
+  }
+};
+
+/* ================= Reset Data (update-94, Superadmin) ================= */
+var PageReset = {
+  live: false,
+  render: function (v) {
+    v.innerHTML = loadingHtml();
+    return API.call('reset.info', {}, 120000).then(function (d) { PageReset.draw(v, d); }).catch(function (e) { v.innerHTML = emptyHtml('alert', e.network ? 'Butuh sinyal untuk membuka menu ini' : e.message); });
+  },
+  draw: function (v, d) {
+    var list = function (t, l) { var c = dtCard(t, null); c.append(el('div', { class: 'dt-pad' }, el('div', { class: 'sm', style: 'white-space:pre-line;line-height:1.7;padding-top:10px' }, l.join('\n')))); return c; };
+    v.innerHTML = '';
+    v.append(el('div', { class: 'head' }, el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Kembali', html: ic('left', 'sm'), onclick: function () { Router.go('wipe'); } }), el('h2', null, 'Reset data')));
+    var col = el('div', { class: 'tk-body' }); v.append(col);
+    if (d.phase) col.append(el('div', { class: 'note warn' }, 'Reset sebelumnya belum selesai.'));
+    col.append(list('Dihapus', ['Pengajuan, riwayat, checklist, siklus, dokumen keluar', 'Pesanan Support dan perjalanan', 'Chat, notifikasi, informasi, kegiatan, kehadiran', 'Cuti, laporan GA, laporan kerusakan', 'Tagihan, nomor invoice, Catatan Unit', 'Daftar klien, keranjang, log']),
+      list('Tetap', ['Organisasi, akun, password, tanda tangan', 'Layanan beserta isian dan syaratnya', 'Pengaturan, tema, hari libur, rekening', 'Kendaraan, form area GA, Inventaris', 'Dokumen dan file di Drive']));
+    if (d.last) { var c = dtCard('Reset terakhir', null); c.append(dtKv([['Waktu', fmtDate(d.last.at, true)], ['Salinan', d.last.n + ' spreadsheet']])); col.append(c, PageReset.link(d.last.url)); }
+    col.append(el('button', { class: 'btn danger block', type: 'button', onclick: function () { if (d.phase) PageReset.run(v, d); else PageReset.ask(v, d); } }, d.phase ? 'Lanjutkan reset' : 'Reset semua data'));
+  },
+  link: function (url) { return el('a', { class: 'btn soft block', href: url, target: '_blank', rel: 'noopener', onclick: function (e) { if (Native.available) { e.preventDefault(); Native.call('openExternal', { url: url }); } } }, 'Buka folder salinan'); },
+  ask: function (v, d) {
+    var pw = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password Superadmin' }), w = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': 'Ketik ' + d.word });
+    modal({ title: 'Reset semua data?', body: el('div', null, el('div', { class: 'note dz-note' }, icEl('alert', 'sm'), ' Data pekerjaan ', el('b', null, 'semua unit'), ' dihapus permanen. Aplikasi terkunci selama proses. ' + d.sheets + ' spreadsheet disalin dulu, dan reset batal bila ada salinan yang gagal.'),
+      el('div', { class: 'fld mt' }, el('label', { class: 'lbl' }, 'Password Superadmin'), pw), el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Ketik ', el('b', null, d.word), ' untuk konfirmasi'), w)),
+    actions: [{ label: 'Batal' }, { label: 'Reset', cls: 'btn-dz', onClick: function (c, ev) {
+      var b = ev.currentTarget; busy(b, true);
+      API.call('reset.start', { password: pw.value, word: w.value }, 120000).then(function (s) { c(); PageReset.run(v, s); }).catch(function (e) { busy(b, false); check(); toast(e.network ? 'Butuh sinyal untuk mereset' : e.message, 'err'); });
+    } }] });
+    var ok = $$('#modalRoot .mback:last-child .mact .btn').pop(), check = function () { ok.disabled = !pw.value || w.value.trim().toUpperCase() !== d.word; };
+    pw.oninput = w.oninput = check; check();
+  },
+  run: function (v, s) {
+    var t = el('p', { class: 'cmsg' }), close = modal({ mini: true, sticky: true, title: 'Mereset data…', body: el('div', null, t, el('div', { html: loadingHtml() })) });
+    var say = function (x) { t.textContent = (x.phase === 'hapus' ? 'Menghapus data ' : 'Membuat salinan ') + Math.min(x.i + 1, x.n) + ' dari ' + x.n + '. Jangan tutup aplikasi.'; };
+    say(s);
+    var bad = 0, step = function () {
+      return API.call('reset.step', {}, 300000).then(function (x) { bad = 0; if (x.phase === 'selesai') return x; say(x); return step(); }, function (e) {
+        if ((e.network || e.code === 'BUSY') && ++bad < 8) return new Promise(function (r) { setTimeout(r, 5000); }).then(step);   // posisi terakhir tersimpan di server
+        // sinyal putus tepat di langkah terakhir: server sudah selesai
+        if (e.code === 'STATE') return API.call('reset.info').then(function (i) { if (i.last && Date.now() - i.last.at < 36e5) return { last: i.last }; throw e; });
+        throw e;
+      });
+    };
+    Promise.resolve().then(step).then(function (x) {
+      close(); toast('Reset selesai', 'ok'); Sync.run(true).catch(function () {}); PageReset.render(v);
+      modal({ title: 'Reset selesai', body: el('div', null, el('p', { class: 'cmsg' }, x.last.n + ' spreadsheet sudah disalin. Data mulai dari awal.'), PageReset.link(x.last.url)), actions: [{ label: 'Tutup', cls: 'primary' }] });
+    }).catch(function (e) { close(); PageReset.render(v); modal({ title: 'Reset belum berhasil', body: el('p', { class: 'cmsg' }, e.network ? 'Sinyal terputus. Buka halaman ini lagi lalu tekan Lanjutkan.' : e.message), actions: [{ label: 'Tutup', cls: 'primary' }] }); });
   }
 };
 

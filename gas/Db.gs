@@ -288,6 +288,7 @@ function withLock_(fn) {
   if (_lockOn) return fn();   // sudah memegang giliran
   const lock = LockService.getScriptLock();
   try { lock.waitLock(25000); } catch (e) { throw err_('Server sedang sibuk, coba lagi sebentar', 'BUSY'); }
+  try { resetCheck_(); } catch (e) { lock.releaseLock(); throw e; }   // update-94: reset dimulai saat menunggu giliran
   _lockOn = true; _lockTables = {};
   Object.keys(_mem).forEach(function (k) { delete _mem[k]; });
   Object.keys(_unit).forEach(function (k) { delete _unit[k]; });

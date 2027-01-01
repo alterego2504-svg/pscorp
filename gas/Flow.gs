@@ -62,6 +62,7 @@ function queueMail_(to, subject, html, logoCompanyId) {
 /** Dijalankan trigger tiap 5 menit. Bila antrean kosong langsung selesai (tanpa membuka Spreadsheet).
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
+  if (resetTick_()) return 0;   // update-94
   try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); }   // update-83
   try { krRemind_(); } catch (e) { console.warn('pengingat Tim Kreatif: ' + e.message); }   // update-86
   try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68

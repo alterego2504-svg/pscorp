@@ -84,6 +84,9 @@ function routes_() {
     'req.purge': { roles: R_SUPER, fn: hRequestPurge_ },
     'req.fix': { roles: R_SUPER, fn: hRequestFix_ },
     'so.purge': { roles: R_SUPER, fn: hOrderPurge_ },
+    'reset.info': { roles: R_SUPER, fn: hResetInfo_ },
+    'reset.start': { roles: R_SUPER, fn: hResetStart_ },
+    'reset.step': { roles: R_SUPER, fn: hResetStep_ },
     'wipe.list': { roles: R_SUPER, fn: hWipeList_ },
     'wipe.export': { roles: R_SUPER, fn: hWipeExport_ },
     'wipe.run': { roles: R_SUPER, fn: hWipeRun_ },
@@ -168,6 +171,7 @@ function runOne_(routes, action, payload, base) {
   try {
     const route = routes[action];
     if (!route) throw err_('Aksi tidak dikenal: ' + action);
+    if (String(action).indexOf('reset.') !== 0) resetCheck_();   // update-94: aplikasi dikunci selama reset
     const ctx = Object.assign({}, base);
     if (route.roles !== 'public') {
       if (!base.auth) base.auth = authenticate_(base.token);
@@ -245,6 +249,7 @@ function hSync_(p, ctx) {
   try { expireCycles_(false); } catch (e) { console.warn(e); }
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
+  if (spv.RESET_LAST) out.rst = (parseJson_(spv.RESET_LAST, {}) || {}).at || 0;   // update-94: perangkat membuang simpanan sebelum reset
   out.me.keu = billOn_(u);   // modul Keuangan tampil untuk akun ini?
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Infos')) out.infos = infosFor_(u);
@@ -372,6 +377,7 @@ function archiveLogs_(before) {
 }
 
 function daily() {
+  if (resetTick_()) return;
   expireCycles_(true);
   withLock_(function () {
     const now = Date.now();

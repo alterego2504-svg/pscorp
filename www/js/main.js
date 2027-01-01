@@ -90,6 +90,7 @@ Router.add(/^org$/, guard(PageOrg, R.sup));
 Router.add(/^settings$/, guard(PageSettings, R.sup));
 Router.add(/^archive$/, guard(PageArchive, R.sup));
 Router.add(/^wipe$/, guard(PageWipe, R.sup));
+Router.add(/^reset$/, guard(PageReset, R.sup));
 
 /** Tema latar header Beranda (HP): dipilih otomatis menurut tanggal; tema Unit Usaha mengalahkan tema seluruh perusahaan. */
 var Theme = {
@@ -171,7 +172,7 @@ var App = {
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = navOf(u.role) || [];
-    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' || u.role === 'kreatif_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean' };
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' || u.role === 'kreatif_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean', reset: 'wipe' };
     if (isGA()) alias.clean = alias.damage = 'tasks';
     var cur = Bill.alias(top) || alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';
@@ -281,7 +282,7 @@ var App = {
    */
   wipe: function (uid, docs) {
     if (uid && LS.get('owner', '') === uid) return;
-    var keep = /^ps_(device|nativeCaps|demo|theme|pal|upd_at|upd_skip|share_mode|share_bubble|token|home|db|db_home|outbox)$/;
+    var keep = /^ps_(device|nativeCaps|demo|theme|pal|upd_at|upd_skip|share_mode|share_bubble|token|home|db|db_home|outbox|rst)$/;
     Object.keys(localStorage).forEach(function (k) { if (/^ps_/.test(k) && !keep.test(k)) localStorage.removeItem(k); });
     if (uid) LS.set('owner', uid);
     if (docs) { IDB.clear('docs').catch(function () {}); if (window.DocCache) DocCache.has = {}; }

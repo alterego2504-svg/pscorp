@@ -360,6 +360,10 @@ var Sync = {
     return Sync.running;
   },
   merge: function (d) {
+    if (d.rst && LS.get('rst', 0) !== d.rst) {   // update-94: server sudah direset → simpanan & antrean lama di perangkat ini dibuang
+      var seen = !!DB.since; LS.set('rst', d.rst);
+      if (seen) { DB.requests = {}; DB.orders = {}; DB.notifs = []; DB.cart = null; Cart.dirty = false; Outbox.q = []; Outbox.map = {}; Outbox.failed = []; Outbox.save(); IDB.clear('files').catch(function () {}); if (window.App && App.wipe) App.wipe('', true); if (DB.me) LS.set('owner', DB.me.id); }
+    }
     if (d.photo !== undefined) DB.photo = d.photo;
     ['me', 'cfg', 'companies', 'categories', 'services', 'favorites', 'clients', 'staff', 'vehicles', 'trips', 'cycles', 'tasks', 'cartDocs', 'infos', 'holidays', 'themes', 'keu'].forEach(function (k) { if (d[k] !== undefined) DB[k] = d[k]; });
     if ((d.themes !== undefined || d.cfg !== undefined) && window.Theme) setTimeout(Theme.apply, 0);
