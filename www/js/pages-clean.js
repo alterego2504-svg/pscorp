@@ -51,7 +51,7 @@ var Cam = {
 };
 
 var Clean = (function () {
-  var ST = { belum: ['Menunggu', 'Belum'], selesai: ['Selesai', 'Selesai'], ulang: ['Proses', 'Diulang'], terlewat: ['Dibatalkan', 'Terlewat'], kosong: ['Hold', 'Tanpa petugas'], baru: ['Menunggu', 'Baru'], proses: ['Proses', 'Ditangani'] };
+  var ST = { belum: ['Menunggu', 'Belum'], selesai: ['Selesai', 'Selesai'], ulang: ['Proses', 'Diulang'], terlewat: ['Dibatalkan', 'Terlewat'], kosong: ['Hold', 'Tanpa petugas'], baru: ['Menunggu', 'Baru'], proses: ['Proses', 'Ditangani'], ditolak: ['Dibatalkan', 'Ditolak'] };
   var DAY = ['', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum'], DAYL = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
   var full = {};   // foto besar yang sudah dibuka
   var chip = function (s) { return stChip(ST[s][0], ST[s][1]); };
@@ -111,17 +111,17 @@ var Clean = (function () {
   function dmgHtml(d, st, ga) {
     var l = d.damages.filter(pick(st.dt));
     var h = l.length ? '<div class="tk-list">' + l.map(function (x) {
-      return card({ go: 'damage/' + x.id, icon: x.status === 'selesai' ? 'check' : 'wrench', tone: x.status === 'baru' ? 'warn' : x.status === 'proses' ? 'info' : 'ok', t: x.title, s: x.place + (ga ? '' : ' · ' + x.by), m: x.status === 'selesai' ? 'Selesai ' + agoText(x.doneAt) + ' · ' + x.doneNote : x.status === 'proses' ? (ga ? 'Perlu ditangani · ' : 'Ditugaskan ke GA ') + agoText(x.takenAt) : agoText(x.createdAt), r: chip(x.status), ph: x.photos });
+      return card({ go: 'damage/' + x.id, icon: x.status === 'selesai' ? 'check' : x.status === 'ditolak' ? 'x' : 'wrench', tone: x.status === 'baru' ? 'warn' : x.status === 'proses' ? 'info' : x.status === 'ditolak' ? 'gray' : 'ok', t: x.title, s: x.place + (ga ? '' : ' · ' + x.by), m: x.status === 'ditolak' ? 'Ditolak ' + agoText(x.doneAt) + ' · ' + x.doneNote : x.status === 'selesai' ? 'Selesai ' + agoText(x.doneAt) + ' · ' + x.doneNote : x.status === 'proses' ? (ga ? 'Perlu ditangani · ' : 'Ditugaskan ke GA ') + agoText(x.takenAt) : agoText(x.createdAt), r: chip(x.status), ph: x.photos });
     }).join('') + '</div>' : emptyHtml('wrench', d.damages.length ? 'Tidak ada laporan dengan status ini' : 'Belum ada laporan kerusakan');
     return h;
   }
-  var dmgTiles = function (d, st) { return d.damages.length ? tiles([[count(d.damages, 'baru'), 'Baru', 'warn', 'baru'], [count(d.damages, 'proses'), 'Ditangani', 'info', 'proses'], [count(d.damages, 'selesai'), 'Selesai', 'ok', 'selesai']], st.dt) : ''; };
+  var dmgTiles = function (d, st) { return d.damages.length ? tiles([[count(d.damages, 'baru'), 'Baru', 'warn', 'baru'], [count(d.damages, 'proses'), 'Ditangani', 'info', 'proses'], [count(d.damages, 'selesai'), 'Selesai', 'ok', 'selesai']].concat(count(d.damages, 'ditolak') ? [[count(d.damages, 'ditolak'), 'Ditolak', 'gray', 'ditolak']] : []), st.dt) : ''; };
 
   /* ---------- MyTask untuk GA ---------- */
   var PageGA = {
     render: function (v) { v._st = v._st || { tab: 'day', tl: '', dt: '' }; return load(v, PageGA.paint); },
     paint: function (v, d) {
-      var st = v._st, L = d.logs, open = L.filter(function (x) { return x.status !== 'selesai'; }).length, dOpen = d.damages.filter(function (x) { return x.status !== 'selesai'; }).length;
+      var st = v._st, L = d.logs, off = d.away || '', open = off ? 0 : L.filter(function (x) { return x.status !== 'selesai'; }).length, dOpen = d.damages.filter(function (x) { return x.status !== 'selesai' && x.status !== 'ditolak'; }).length;
       var row = function (x) {
         var re = x.status === 'ulang', ok = x.status === 'selesai';
         return card({ go: 'clean/' + x.id, icon: ok ? 'check' : re ? 'refresh' : 'clipboard', tone: ok ? 'ok' : re ? 'info' : 'warn', t: x.area, s: re ? x.note : x.items.length + ' pekerjaan' + (ok ? ' · ' + x.photoN + ' foto' : ' · foto wajib'),
@@ -130,11 +130,14 @@ var Clean = (function () {
       paged(v, st, [
         ['day', 'Tugas harian', function (p) {
           var l = L.filter(pick(st.tl)), todo = l.filter(function (x) { return x.status !== 'selesai'; }).sort(function (a, b) { return (a.status === 'ulang' ? 0 : 1) - (b.status === 'ulang' ? 0 : 1); }), ok = l.filter(function (x) { return x.status === 'selesai'; });
+          if (off) {   // update-92: petugas yang tidak masuk tidak ditagih tugas
+            p.innerHTML = '<div class="tk-body">' + emptyHtml('calendar', off === 'Cuti' ? 'Anda sedang cuti hari ini' : off === 'Sakit' ? 'Anda sedang izin sakit hari ini' : 'Anda sedang izin khusus hari ini', { sub: 'Tugas muncul lagi saat Anda masuk kerja' }) + '</div>'; return;
+          }
           p.innerHTML = '<div class="tk-body">' + (L.length ? sec(dayName(d.today), L.length + ' area') + (todo.length ? '<div class="tk-list">' + todo.map(row).join('') + '</div>' : ok.length ? '' : emptyHtml('broom', 'Tidak ada tugas dengan status ini')) + (ok.length ? sec('Selesai', ok.length) + '<div class="tk-list">' + ok.map(row).join('') + '</div>' : '')
             : emptyHtml('broom', d.workday ? 'Belum ada tugas hari ini' : 'Hari ini libur', { sub: d.workday ? 'Tugas muncul setelah Admin unit membuat form' : 'Tugas muncul lagi di hari kerja berikutnya' })) + '</div>';
         }, open],
         ['dmg', 'Kerusakan', function (p) { p.innerHTML = '<div class="tk-body"><button class="btn primary block" type="button" data-go="damage/new">' + ic('camera', 'sm') + ' Lapor kerusakan</button>' + dmgHtml(d, st, true) + '</div>'; }, dOpen]
-      ], function (t) { return t === 'dmg' ? dmgTiles(d, st) : L.length ? tiles([[count(L, 'belum'), 'Belum', 'warn', 'belum'], [count(L, 'ulang'), 'Diulang', 'info', 'ulang'], [count(L, 'selesai'), 'Selesai', 'ok', 'selesai']], st.tl) : ''; });
+      ], function (t) { return t === 'dmg' ? dmgTiles(d, st) : L.length && !off ? tiles([[count(L, 'belum'), 'Belum', 'warn', 'belum'], [count(L, 'ulang'), 'Diulang', 'info', 'ulang'], [count(L, 'selesai'), 'Selesai', 'ok', 'selesai']], st.tl) : ''; });
       clicks(v, d, PageGA);
     }
   };
@@ -339,11 +342,14 @@ var Clean = (function () {
     // gagal atau jawabannya tidak sampai: tampilkan keadaan sebenarnya di server
     var go = function (b, p, msg) { act(b, 'damage.act', Object.assign({ id: r.id }, p), msg).then(re).catch(function () { reload().then(function () { if (v.isConnected) re(); }); }); };
     if (edit && r.status === 'baru') B.push(el('button', { class: 'btn primary block', type: 'button', onclick: function (e) { go(e.currentTarget, { act: 'take' }, 'Tim GA diberi tahu'); } }, icEl('wrench', 'sm'), ' Tangani'));
+    if (edit && r.status === 'baru') B.push(el('button', { class: 'btn block', type: 'button', onclick: function (e) {   // update-92
+      var b = e.currentTarget; formDlg('Tolak laporan', [{ key: 'note', label: 'Catatan', type: 'textarea', required: true, placeholder: 'mis. Sudah dilaporkan sebelumnya' }], 'Tolak').then(function (o) { if (o) go(b, { act: 'reject', note: o.note }, 'Laporan ditolak'); });
+    } }, icEl('x', 'sm'), ' Tolak'));
     if (isGA() && r.status === 'proses') B.push(el('button', { class: 'btn primary block', type: 'button', onclick: function (e) {
       var b = e.currentTarget; formDlg('Selesaikan ' + r.title, [{ key: 'note', label: 'Catatan perbaikan', type: 'textarea', required: true, placeholder: 'mis. Freon diisi teknisi, AC sudah dingin' }], 'Selesaikan').then(function (o) { if (o) go(b, { act: 'done', note: o.note }, 'Kerusakan selesai'); });
     } }, icEl('check', 'sm'), ' Selesaikan'));
     var info = dtCard('Laporan'); info.append(dtKv([['Lokasi', r.place], ['Pelapor', r.by], r.note ? ['Keterangan', r.note, true] : null, r.takenBy ? ['Ditugaskan', r.takenBy + ', ' + fmtDate(r.takenAt, true), true] : null,
-      r.doneBy ? ['Ditangani', el('span', null, r.doneBy + ', ' + fmtDate(r.doneAt, true), el('span', { class: 'cl-tn' }, r.doneNote)), true] : null]));
+      r.doneBy ? [r.status === 'ditolak' ? 'Ditolak' : 'Ditangani', el('span', null, r.doneBy + ', ' + fmtDate(r.doneAt, true), el('span', { class: 'cl-tn' }, r.doneNote)), true] : null]));
     v.append(hero({ code: 'Laporan kerusakan', badge: chip(r.status), title: r.title, sub: fmtDate(r.createdAt, true) }), el('div', { class: 'dt-col cl-col' }, pad(dtCard('Foto', r.photos.length || null), photoGrid('dmg', r)), info, B));
   }
   function newDamage(v) {

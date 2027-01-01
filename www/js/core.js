@@ -65,23 +65,38 @@ function tabSwipe(root, keys, cur, go) {
     root.classList.remove('tsw-r', 'tsw-l'); void root.offsetWidth; root.classList.add(cls);
     setTimeout(function () { root.classList.remove(cls); }, 320);
   }
-  var x0 = 0, y0 = 0, t0 = 0, ok = false;
-  var start = function (e) {
-    var t = e.touches[0]; x0 = t.clientX; y0 = t.clientY; t0 = Date.now();
-    ok = e.touches.length === 1 && !e.target.closest('input,textarea,select,.hp,.tk-tabs,.chips,.loc,.mback,.pk-back,[data-noswipe]');
-  };
-  var end = function (e) {
-    if (!ok) return; ok = false;
-    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 800) return;
-    var i = keys.indexOf(cur) + (dx < 0 ? 1 : -1);
-    if (i < 0 || i >= keys.length) return;
-    TabSwipeDir = dx < 0 ? 1 : -1; go(keys[i]);
-  };
-  root.addEventListener('touchstart', start, { passive: true });
-  root.addEventListener('touchend', end, { passive: true });
-  root._tsw = function () { root.removeEventListener('touchstart', start); root.removeEventListener('touchend', end); };
+  // update-92: geserannya ditangani TabDrag untuk seluruh layar, bukan hanya di atas isi halaman
+  root._tsk = { step: function (k) { var i = keys.indexOf(cur) + k; if (i < 0 || i >= keys.length) return; TabSwipeDir = k; go(keys[i]); } };
+  root._tsw = function () { root._tsk = null; };
 }
+/**
+ * update-92: pindah tab dengan geseran dari mana saja di layar: kepala halaman, kotak status, isi, sampai ruang kosong di bawah daftar.
+ * Aturan: yang disentuh itu yang bergeser. Grafik, tabel lebar, dan deretan yang bisa digeser ke samping bergerak sendiri dan tidak memindah tab.
+ */
+var TabDrag = (function () {
+  var x0 = 0, y0 = 0, t0 = 0, run = null;
+  var wideX = function (n) { if (n.scrollWidth <= n.clientWidth + 4) return false; var o = getComputedStyle(n).overflowX; return o === 'auto' || o === 'scroll'; };
+  var target = function (e) {
+    var n = e.target; if (!n || !n.closest || e.touches.length !== 1) return null;
+    if (n === document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(n.tagName)) return null;
+    if (n.closest('#bottomnav,#toast,.mback,.pk-back,.rc-panel,.share-bar,.remote-bar,.lock-screen,.loc,input[type=range],canvas,[data-noswipe]')) return null;
+    var v = Router.cur && Router.cur.el; if (!v || v.hidden || document.querySelector('.mback,.pk-back')) return null;
+    var box = Array.prototype.find.call(v.querySelectorAll('.hp,.dt-pages'), function (b) { return b._pg && b.offsetWidth && b._pg.swipe(); }) || null;
+    for (var p = n; p && p !== document.body; p = p.parentElement) { if (p === box) break; if (wideX(p)) return null; }
+    if (box) return box.contains(n) ? { inside: box, at: box.scrollLeft, step: box._pg.step } : { step: box._pg.step };
+    return v._tsk ? { step: v._tsk.step } : null;
+  };
+  document.addEventListener('touchstart', function (e) { run = target(e); if (run) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; t0 = Date.now(); } }, { passive: true });
+  document.addEventListener('touchcancel', function () { run = null; }, { passive: true });
+  document.addEventListener('touchend', function (e) {
+    var r = run; run = null; if (!r) return;
+    var t = e.changedTouches[0], dx = t.clientX - x0, dy = t.clientY - y0;
+    if (Math.abs(dx) < 50 || Math.abs(dx) < Math.abs(dy) * 1.5 || Date.now() - t0 > 900) return;
+    if (r.inside && Math.abs(r.inside.scrollLeft - r.at) > 2) return;   // halaman sudah ikut jari
+    r.step(dx < 0 ? 1 : -1);
+  }, { passive: true });
+  return {};
+})();
 function stChip(s, label) { return '<span class="' + stClass(s) + '">' + esc(label || s) + '</span>'; }
 
 function toast(msg, type) {

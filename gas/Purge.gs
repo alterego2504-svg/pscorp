@@ -286,6 +286,7 @@ function soFixInfo_(o) {
   const out = { status: o.status, can: {} };
   out.can.edit = [SO.WAIT, SO.SCHED, SO.RUN].indexOf(o.status) >= 0;
   if (o.status === SO.CANCEL) { out.can.restore = true; out.restoreTo = o.assigneeId ? (soIsKr_(o) ? SO.RUN : SO.SCHED) : SO.WAIT; }
+  if (o.status === SO.FAIL && !orderTripAny_(o)) { out.can.restore = true; out.restoreTo = SO.RUN; }   // update-92
   if (o.status === SO.DONE) {
     const t = orderTripAny_(o);
     out.can.unfinish = !t;
@@ -332,10 +333,11 @@ function hOrderFix_(p, ctx) {
           break;
         }
         case 'restore': {
-          if (!info.can.restore) throw err_('Pesanan ini tidak berstatus Dibatalkan', 'FORBIDDEN');
+          if (!info.can.restore) throw err_('Pesanan ini tidak bisa dipulihkan', 'FORBIDDEN');
+          if (o.status === SO.FAIL) { const ds = parseJson_(o.stops, []).filter(function (x) { return x.doneAt; }).length; o.stage = ds ? 'Titik ' + ds + ' selesai' : 'Mulai'; }
           o.status = info.restoreTo;
           if (soIsKr_(o) && o.assigneeId) o.stage = KR.WORK;
-          const h = soLogs_(o).find(function (l) { return l.action === 'Dibatalkan' || l.action === 'Ditolak'; });
+          const h = soLogs_(o).find(function (l) { return l.action === 'Dibatalkan' || l.action === 'Ditolak' || /^Gagal /.test(String(l.action)); });
           if (h) soDelLogs_(o, [h.id]);
           msg = 'kembali ke status ' + o.status;
           break;

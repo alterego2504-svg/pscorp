@@ -246,6 +246,7 @@ var App = {
     $$('[data-dot="more"]').forEach(function (d) { d.hidden = !(DB.unread || (d.dataset.tasks === '1' && (DB.tasks || []).length)); });
   },
   loggedIn: function (r) {
+    App.wipe(r.user.id, true);
     S.token = r.token; LS.set('token', r.token);
     if (Native.available) Native.call('token.set', { token: r.token }).catch(function () {});
     Outbox.adopt(r.user.id);
@@ -261,6 +262,7 @@ var App = {
   /** Ganti sesi aktif (login biasa / remote workspace / kembali) di balik bumper. */
   switchTo: function (token, user, opt) {
     opt = opt || {};
+    App.wipe(user.id, false);
     S.token = token; LS.set('token', token);
     Outbox.adopt(user.id);
     DB = opt.db || emptyDb(); DB.uid = user.id; DB.me = user; LS.set('db', DB);
@@ -272,6 +274,17 @@ var App = {
       return Bumper.done().then(function () { if (opt.msg) toast(opt.msg, 'ok'); });
     }, function (e) { Bumper.done(); throw e; });
   },
+  /**
+   * update-92: salinan data di perangkat hanya milik akun yang sedang masuk. Saat akun berganti (logout, login akun lain, remote)
+   * semuanya dihapus; yang tinggal hanya setelan perangkat. docs = salinan dokumen ikut dihapus.
+   */
+  wipe: function (uid, docs) {
+    if (uid && LS.get('owner', '') === uid) return;
+    var keep = /^ps_(device|nativeCaps|demo|theme|pal|upd_at|upd_skip|share_mode|share_bubble|token|home|db|db_home|outbox)$/;
+    Object.keys(localStorage).forEach(function (k) { if (/^ps_/.test(k) && !keep.test(k)) localStorage.removeItem(k); });
+    if (uid) LS.set('owner', uid);
+    if (docs) { IDB.clear('docs').catch(function () {}); if (window.DocCache) DocCache.has = {}; }
+  },
   logout: function () {
     API.call('auth.logout').catch(function () {}).then(function () { App.logoutLocal(false); });
   },
@@ -280,7 +293,7 @@ var App = {
     S.token = null; LS.del('token'); LS.del('home'); LS.del('db_home'); Lock.hide(); LS.del('db');
     // sesi kedaluwarsa: antrean disimpan & dilanjutkan bila pengguna yang sama login lagi
     if (!expired) { Outbox.q = []; Outbox.map = {}; Outbox.failed = []; Outbox.save(); IDB.clear('files').catch(function () {}); }
-    Object.keys(localStorage).forEach(function (k) { if (/^ps_(det|so)_/.test(k)) localStorage.removeItem(k); });
+    if (!expired) App.wipe('', true);
     if (Native.available) Native.call('token.clear').catch(function () {});
     var cfg = DB.cfg; DB = emptyDb(); DB.cfg = cfg;
     Router.reset(); $('#topbar').hidden = true; $('#bottomnav').hidden = true;

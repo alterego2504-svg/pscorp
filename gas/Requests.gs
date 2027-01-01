@@ -474,6 +474,17 @@ function hRequestAct_(p, ctx) {
           notice = [to_(r, u, ['sender', 'senderAdmins'], 'Dokumen susulan diminta', name + ' · ' + r.clientName), to_(r, u, ['senderDir'], 'Dokumen susulan diminta (info)', name + ' · ' + r.clientName)];
           break;
         }
+        case 'docreq.cancel': {   // update-92: permintaan ditarik Unit Kerja
+          need(isOwnerAdmin_(u, r));
+          const q = findBy_('DocRequests', 'id', p.docReqId);
+          if (!q || q.requestId !== r.id) throw err_('Permintaan dokumen tidak ditemukan');
+          if (q.status !== 'diminta') throw err_(q.status === 'ditarik' ? 'Permintaan ini sudah ditarik' : 'Dokumennya sudah diunggah, tidak bisa ditarik', 'VALIDATION');
+          q.status = 'ditarik'; q.updatedAt = now; update_('DocRequests', q);
+          uPatch_(r.ownerId, 'PermintaanDokumen', q.id, { status: q.status, updatedAt: now });
+          addHistory_(r, u, 'Permintaan dokumen susulan ditarik: ' + q.name, note);
+          notice = [to_(r, u, ['sender', 'senderAdmins'], 'Permintaan dokumen ditarik', q.name + ' · ' + r.clientName)];
+          break;
+        }
         case 'docreq.accept': {
           need(isOwnerAdmin_(u, r));
           const q = findBy_('DocRequests', 'id', p.docReqId);

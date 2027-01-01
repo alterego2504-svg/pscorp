@@ -11,6 +11,10 @@ const LEAVE_TYPES = { cuti: 'Cuti', sakit: 'Sakit', khusus: 'Izin khusus' };
 const LEAVE_APPLY = ['marketing', 'admin_uu', 'admin_uk', 'team_us', 'kreatif_us', 'marketing_uk', 'fin_uk', 'fin_pst', 'ga_uk', 'ga_uu'];
 const LEAVE_APPROVE = ['dir_uu', 'dir_uk', 'admin_us', 'dir_pst'];
 
+/** update-92: cuti yang tidak diputuskan sampai tanggalnya lewat = Terlewat (dihitung saat dibaca; tidak memotong saldo). */
+function lvPend_(l) { return l.status === 'pending' && Number(l.day) >= todayNum_(); }
+function lvSt_(l) { return l.status === 'pending' && !lvPend_(l) ? 'expired' : l.status; }
+
 function leaveQuota_() { return Number(getSettings_().leaveQuota) || 12; }
 function dayNum_(d) { return Number(Utilities.formatDate(d, tz_(), 'yyyyMMdd')); }
 function todayNum_() { return dayNum_(new Date()); }
@@ -56,9 +60,10 @@ function leaveScopeUsers_(u) {
 
 function leaveOut_(l, u, users) {
   const own = l.userId === u.id, appr = u.role === 'superadmin' || isLeaveApproverOf_(u, users[l.userId]);
-  return { id: l.id, batchId: l.batchId, userId: l.userId, userName: l.userName, type: l.type, day: Number(l.day), status: l.status,
+  return { id: l.id, batchId: l.batchId, userId: l.userId, userName: l.userName, type: l.type, day: Number(l.day), status: lvSt_(l),
     note: own || appr ? l.note : '', decisionNote: own || appr ? l.decisionNote : '', decidedByName: l.decidedByName || '', decidedAt: l.decidedAt || '',
-    createdAt: l.createdAt, mine: own, canDecide: appr && u.role !== 'superadmin' && l.status === 'pending' };
+    createdAt: l.createdAt, mine: own, canDecide: appr && u.role !== 'superadmin' && lvPend_(l),
+    canRevoke: appr && u.role !== 'superadmin' && l.type === 'cuti' && l.status === 'approved' && Number(l.day) >= todayNum_() };
 }
 
 function leaveSaldo_(userId, year) {
@@ -66,7 +71,7 @@ function leaveSaldo_(userId, year) {
   let used = 0, held = 0;
   readAll_('Leaves').forEach(function (l) {
     if (l.userId !== userId || l.type !== 'cuti' || Number(l.day) < lo || Number(l.day) > hi) return;
-    if (l.status === 'approved') used++; else if (l.status === 'pending') held++;
+    if (l.status === 'approved') used++; else if (lvPend_(l)) held++;
   });
   const q = leaveQuota_();
   return { quota: q, used: used, held: held, left: q - used - held };
@@ -82,7 +87,7 @@ function hLeaveList_(p, ctx) {
   const items = readAll_('Leaves').filter(function (l) { return ids[l.userId] && Number(l.day) >= lo && Number(l.day) <= hi && l.status !== 'cancelled'; })
     .map(function (l) { return leaveOut_(l, u, users); });
   // antrean persetujuan (semua tahun)
-  const pending = u.role === 'superadmin' ? [] : readAll_('Leaves').filter(function (l) { return l.status === 'pending' && isLeaveApproverOf_(u, users[l.userId]); })
+  const pending = u.role === 'superadmin' ? [] : readAll_('Leaves').filter(function (l) { return lvPend_(l) && isLeaveApproverOf_(u, users[l.userId]); })
     .map(function (l) { return leaveOut_(l, u, users); });
   return {
     year: year, today: todayNum_(), canApply: LEAVE_APPLY.indexOf(u.role) >= 0,
@@ -113,7 +118,7 @@ function hLeaveCreate_(p, ctx) {
       if (type === 'sakit' && d > today) throw err_('Izin sakit dicatat untuk hari ini atau hari yang sudah lewat', 'VALIDATION');
     });
     return withLock_(function () {
-      const mine = readAll_('Leaves').filter(function (l) { return l.userId === u.id && (l.status === 'pending' || l.status === 'approved' || l.status === 'recorded'); });
+      const mine = readAll_('Leaves').filter(function (l) { return l.userId === u.id && (lvPend_(l) || l.status === 'approved' || l.status === 'recorded'); });
       days.forEach(function (d) {
         const ex = mine.find(function (l) { return Number(l.day) === d; });
         if (ex) throw err_(dayLabel_(d) + ' sudah tercatat sebagai ' + LEAVE_TYPES[ex.type], 'VALIDATION');
@@ -161,7 +166,7 @@ function hLeaveDecide_(p, ctx) {
       const users = {}; readAll_('Users').forEach(function (x) { users[x.id] = x; });
       const ids = (Array.isArray(p.ids) ? p.ids : []).map(String);
       const list = readAll_('Leaves').filter(function (l) {
-        return l.status === 'pending' && (ids.length ? ids.indexOf(l.id) >= 0 : l.batchId === String(p.batchId || '')) && isLeaveApproverOf_(u, users[l.userId]);
+        return lvPend_(l) && (ids.length ? ids.indexOf(l.id) >= 0 : l.batchId === String(p.batchId || '')) && isLeaveApproverOf_(u, users[l.userId]);
       });
       if (!list.length) throw err_('Pengajuan tidak ditemukan atau sudah diputuskan', 'NOT_FOUND');
       const now = Date.now();
@@ -188,7 +193,7 @@ function hLeaveCancel_(p, ctx) {
     const list = readAll_('Leaves').filter(function (l) { return ids.indexOf(l.id) >= 0 && l.userId === u.id; });
     if (!list.length) throw err_('Data tidak ditemukan', 'NOT_FOUND');
     list.forEach(function (l) {
-      if (l.status === 'rejected' || l.status === 'cancelled') throw err_('Sudah tidak aktif', 'VALIDATION');
+      if (['rejected', 'cancelled', 'expired'].indexOf(lvSt_(l)) >= 0) throw err_('Sudah tidak aktif', 'VALIDATION');
       if (l.type === 'cuti' && l.status === 'approved' && Number(l.day) <= today) throw err_('Cuti yang sudah berjalan tidak bisa dibatalkan', 'VALIDATION');
     });
     const wasApproved = list.filter(function (l) { return l.status === 'approved'; }).map(function (l) { return Number(l.day); });
@@ -197,6 +202,32 @@ function hLeaveCancel_(p, ctx) {
     notifyUsers_(apprs, LEAVE_TYPES[list[0].type] + ' dibatalkan: ' + u.name, daysLabel_(list.map(function (l) { return Number(l.day); })), 'leave');
     log_(u.id, 'leave_cancel', ids.join(','));
     return { count: list.length, refunded: wasApproved.length };
+  });
+}
+
+/** update-92: penyetuju membatalkan persetujuan cuti untuk hari yang belum lewat. Saldo kembali. payload: {opId, ids, note} */
+function hLeaveRevoke_(p, ctx) {
+  const u = ctx.user;
+  if (LEAVE_APPROVE.indexOf(u.role) < 0) throw err_('Hanya penyetuju yang bisa membatalkan persetujuan', 'FORBIDDEN');
+  return once_(p.opId, function () {
+    const note = str_(p.note, 500);
+    if (!note) throw err_('Alasan wajib diisi', 'VALIDATION');
+    return withLock_(function () {
+      const ids = (Array.isArray(p.ids) ? p.ids : []).map(String), today = todayNum_(), now = Date.now(), by = {};
+      const list = readAll_('Leaves').filter(function (l) {
+        return ids.indexOf(l.id) >= 0 && l.type === 'cuti' && l.status === 'approved' && isLeaveApproverOf_(u, getUser_(l.userId));
+      });
+      if (!list.length) throw err_('Cuti tidak ditemukan atau sudah berubah', 'NOT_FOUND');
+      if (list.some(function (l) { return Number(l.day) < today; })) throw err_('Cuti yang sudah lewat tidak bisa dibatalkan', 'VALIDATION');
+      list.forEach(function (l) {
+        l.status = 'rejected'; l.decidedBy = u.id; l.decidedByName = u.name + ' (' + ((ROLE_INFO[u.role] || {}).label || u.role) + ')';
+        l.decidedAt = now; l.decisionNote = 'Persetujuan dibatalkan: ' + note; update_('Leaves', l);
+        (by[l.userId] = by[l.userId] || []).push(Number(l.day));
+      });
+      Object.keys(by).forEach(function (id) { notifyUsers_([id], 'Persetujuan cuti dibatalkan', daysLabel_(by[id]) + ' · oleh ' + u.name + ' — ' + note.slice(0, 100), 'leave'); });
+      log_(u.id, 'leave_revoke', list.map(function (l) { return l.id; }).join(','));
+      return { count: list.length };
+    });
   });
 }
 
@@ -218,10 +249,10 @@ function hLeaveExport_(p, ctx) {
       mine.filter(function (l) { return l.type === 'sakit'; }).length, mine.filter(function (l) { return l.type === 'khusus'; }).length].concat(perM));
   });
   const det = [['Tanggal', 'Nama', 'Unit', 'Jenis', 'Status', 'Catatan', 'Diputuskan oleh', 'Catatan keputusan']];
-  const ST_ = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', recorded: 'Tercatat' };
+  const ST_ = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', recorded: 'Tercatat', expired: 'Terlewat' };
   ls.sort(function (a, b) { return Number(a.day) - Number(b.day); }).forEach(function (l) {
     const a = ids[l.userId];
-    det.push([dayLabel_(l.day), l.userName, (company_(a.companyId) || {}).name || '', LEAVE_TYPES[l.type] || l.type, ST_[l.status] || l.status, l.note || '', l.decidedByName || '', l.decisionNote || '']);
+    det.push([dayLabel_(l.day), l.userName, (company_(a.companyId) || {}).name || '', LEAVE_TYPES[l.type] || l.type, ST_[lvSt_(l)] || l.status, l.note || '', l.decidedByName || '', l.decisionNote || '']);
   });
   return xlsx_('Rekap-Cuti-' + year + '.xlsx', [{ name: 'Ringkasan ' + year, rows: sum }, { name: 'Rincian', rows: det }]);
 }
@@ -255,7 +286,7 @@ function leaveTasks_(u) {
   if (LEAVE_APPROVE.indexOf(u.role) < 0 || !moduleReady_()) return [];
   const users = {}; readAll_('Users').forEach(function (x) { users[x.id] = x; });
   const by = {};
-  readAll_('Leaves').filter(function (l) { return l.status === 'pending' && isLeaveApproverOf_(u, users[l.userId]); }).forEach(function (l) {
+  readAll_('Leaves').filter(function (l) { return lvPend_(l) && isLeaveApproverOf_(u, users[l.userId]); }).forEach(function (l) {
     const b = by[l.batchId] = by[l.batchId] || { name: l.userName, days: [], at: l.createdAt };
     b.days.push(Number(l.day));
   });

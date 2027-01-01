@@ -2,6 +2,10 @@
 'use strict';
 function soNowKey() { var d = new Date(); return isoDate(d) + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
 function soLate(o) { if (isKr(o)) return krLate(o); return (o.status === 'Menunggu' || o.status === 'Diterima' || o.status === 'Terjadwal') && (o.schedDate + ' ' + o.schedTime) < soNowKey(); }
+/** update-92: nama status untuk dibaca; pesanan yang tidak berhasil berbeda sebutan untuk Messenger dan Driver. */
+function soFailName(o) { return soMsgr(o) ? 'Gagal Dikirimkan' : 'Gagal Terlaksana'; }
+function soLabel(o) { return o.status === 'Gagal' ? soFailName(o) : o.status; }
+function soEndWord(o) { return o.status === 'Selesai' ? 'selesai ' : o.status === 'Gagal' ? 'gagal ' : 'dibatalkan '; }
 function soIcon(o) { var s = svcById(o.serviceId); return isKr(o) ? 'brush' : s && s.icon === 'car' ? 'car' : 'box'; }
 
 function taskCard(o, opts) {
@@ -28,7 +32,7 @@ function soCard2(o, opt) {
   var stops = o.stops || [], done = stops.filter(function (x) { return x.doneAt; }).length, late = soLate(o);
   var sub = (o.status === 'Menunggu' || o.status === 'Diterima') && o.needDate ? 'Dibutuhkan ' + fmtIso(o.needDate) + ' · ' : '';
   sub += esc(soRoute(o)) + (o.est && o.est.km ? ' · ±' + Math.round(o.est.km) + ' km' : '');
-  var badge = opt.time ? '<span class="st st-Terjadwal">' + esc(o.schedTime || '') + '</span>' : late ? '<span class="st mn-err">Terlambat</span>' : stChip(o.status);
+  var badge = opt.time ? '<span class="st st-Terjadwal">' + esc(o.schedTime || '') + '</span>' : late ? '<span class="st mn-err">Terlambat</span>' : stChip(o.status, soLabel(o));
   var mid = opt.noBar ? '' : stops.length && o.status === 'Berjalan' ? '<div class="tk-dots">' + stops.map(function (x) { return '<i class="' + (x.doneAt ? 'on' : '') + '"></i>'; }).join('<b></b>') + '<span>' + done + '/' + stops.length + ' titik</span></div>' : stepsHtml(soSteps(o));
   return '<div class="tk-card' + (opt.urgent ? ' urgent' : '') + (o.pending ? ' pending' : '') + '" data-go="so/' + esc(o.id) + '">' +
     '<div class="tk-top"><div class="grow"><div class="tk-t">' + esc(o.serviceName + (o.clientName ? ' · ' + o.clientName : '')) + '</div><div class="tk-s">' + sub + '</div></div><div class="tk-bd">' + badge + '</div></div>' + mid +
@@ -49,7 +53,7 @@ function soKmFrom(pos, o) {
   var a = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(pos.lat * r) * Math.cos(L.lat * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
   return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
-var OPS_TILES = { aktif: [['Menunggu', 'warn'], ['Diterima', 'info'], ['Terjadwal', 'info'], ['Berjalan', 'ok'], ['Terlambat', 'err']], riwayat: [['Selesai', 'ok'], ['Dibatalkan', 'gray']] };
+var OPS_TILES = { aktif: [['Menunggu', 'warn'], ['Diterima', 'info'], ['Terjadwal', 'info'], ['Berjalan', 'ok'], ['Terlambat', 'err']], riwayat: [['Selesai', 'ok'], ['Gagal', 'err'], ['Dibatalkan', 'gray']] };
 var PageOps = {
   keep: true,
   render: function (v) {
@@ -63,7 +67,7 @@ var PageOps = {
       (st.date ? '<button class="iconbtn" type="button" id="dtx" aria-label="Semua tanggal">' + ic('x', 'sm') + '</button>' : '') + '</span></div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     ['aktif', 'riwayat'].forEach(function (tab) {
-      var tiles = OPS_TILES[tab], pool = base.filter(function (o) { return tab === 'aktif' ? ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan'].indexOf(o.status) >= 0 : ['Selesai', 'Dibatalkan'].indexOf(o.status) >= 0; });
+      var tiles = OPS_TILES[tab], pool = base.filter(function (o) { return tab === 'aktif' ? ['Menunggu', 'Diterima', 'Terjadwal', 'Berjalan'].indexOf(o.status) >= 0 : ['Selesai', 'Gagal', 'Dibatalkan'].indexOf(o.status) >= 0; });
       var tile = st.tile[tab], list = tile ? pool.filter(function (o) { return inTile(o, tile); }) : pool;
       var html = '<div class="tk-panel"><div class="tk-bar"><label class="tk-search">' + ic('search') + '<input class="ops-q" type="search" aria-label="Cari" placeholder="Cari pesanan atau petugas" value="' + esc(st.q) + '"></label></div>' +
         '<div class="tk-tiles" role="tablist" aria-label="Status" style="grid-template-columns:repeat(' + tiles.length + ',minmax(0,1fr))">' + tiles.map(function (t) {
@@ -103,7 +107,7 @@ var PageOps = {
         var hist = list.sort(function (a, z) { return Number(z.updatedAt) - Number(a.updatedAt); }).slice(0, st.lim || 60);
         b += '<div class="tk-rest">' + soGroups(hist, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) {
           if (isKr(o)) return soCard2(o, { meta: o.assigneeName || o.requesterName });
-          return soCard2(o, { meta: (o.assigneeName || '-') + ' · ' + (o.status === 'Selesai' ? 'selesai ' : 'dibatalkan ') + fmtDate(o.updatedAt, true) });
+          return soCard2(o, { meta: (o.assigneeName || '-') + ' · ' + soEndWord(o) + fmtDate(o.updatedAt, true) });
         }) + (list.length > hist.length ? '<button class="btn tk-more" type="button" data-more>Tampilkan lebih banyak</button>' : '') + '</div>';
       }
       if (!list.length) b += emptyHtml('truck', 'Tidak ada pesanan');
@@ -215,7 +219,7 @@ var PageToday = {
     var todays = open.filter(function (o) { return o.status === 'Terjadwal' && o.schedDate <= today; });
     var upcoming = open.filter(function (o) { return o.status === 'Terjadwal' && o.schedDate > today; });
     var month = today.slice(0, 7);
-    var hist = mine.filter(function (o) { return o.status === 'Selesai' || o.status === 'Dibatalkan'; }).sort(function (a, b) { return Number(b.updatedAt) - Number(a.updatedAt); });
+    var hist = mine.filter(function (o) { return o.status === 'Selesai' || o.status === 'Gagal' || o.status === 'Dibatalkan'; }).sort(function (a, b) { return Number(b.updatedAt) - Number(a.updatedAt); });
     var doneMonth = hist.filter(function (o) { return o.status === 'Selesai' && isoDate(new Date(Number(o.updatedAt))).slice(0, 7) === month; }).length;
     var tabs = [['today', 'Hari ini'], ['next', 'Mendatang'], ['hist', 'Riwayat']];
     // update-68: daftar Tersedia — pesanan Messenger yang sudah diterima admin, dipilih sendiri oleh messenger
@@ -241,7 +245,7 @@ var PageToday = {
     var h2 = upcoming.length ? soGroups(upcoming, function (o) { return o.schedDate; }, function (o) { return o._trip ? tripCardHtml(o._trip) : soCard2(o, { time: true, noBar: true, meta: 'pemesan ' + (o.requesterName || '-') }); }) : emptyHtml('calendar', 'Belum ada tugas mendatang');
     // Riwayat
     var hs = hist.slice(0, st.lim || 40);
-    var h3 = hs.length ? soGroups(hs, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) { return soCard2(o, { noBar: true, meta: (o.status === 'Selesai' ? 'selesai ' : 'dibatalkan ') + fmtDate(o.updatedAt, true) }); }) +
+    var h3 = hs.length ? soGroups(hs, function (o) { return isoDate(new Date(Number(o.updatedAt) || Date.now())); }, function (o) { return soCard2(o, { noBar: true, meta: soEndWord(o) + fmtDate(o.updatedAt, true) }); }) +
       (hist.length > hs.length ? '<button class="btn tk-more" type="button" data-more>Tampilkan lebih banyak</button>' : '') : emptyHtml('history', 'Belum ada riwayat');
     var hs0 = [h1, h2, h3];
     if (msgrMe) {

@@ -243,10 +243,11 @@ function dkOrderChanged_(o) {
   if (note) {
     addHistory_(r, null, 'Dokumen terkirim lewat Unit Support (' + o.code + ')', note.join(', ') + (state === 'lengkap' ? ' · Lengkap' : ' · Sebagian'));
     sendNotices_([to_(r, null, SIDE_SENDER.concat(['owner', 'ownerDir']), 'Dokumen terkirim', note.join(', ') + ' · ' + r.clientName + (state === 'lengkap' ? ' — Lengkap' : ' — Sebagian'))]);
-  } else if (o.status === SO.CANCEL && !s.cancelNotified) {
+  } else if ((o.status === SO.CANCEL || o.status === SO.FAIL) && !s.cancelNotified) {
+    const how = o.status === SO.FAIL ? 'gagal' : 'dibatalkan';
     s.cancelNotified = true; dkPut_(r.ownerId, row);
-    addHistory_(r, null, 'Pengiriman lewat Unit Support dibatalkan (' + o.code + ')', 'Dokumen kembali ke daftar belum dikirim');
-    sendNotices_([to_(r, null, SIDE_SENDER, 'Pengiriman dokumen dibatalkan', o.code + ' · ' + r.clientName + ' — dokumen menunggu dikirim ulang')]);
+    addHistory_(r, null, 'Pengiriman lewat Unit Support ' + how + ' (' + o.code + ')', 'Dokumen kembali ke daftar belum dikirim');
+    sendNotices_([to_(r, null, SIDE_SENDER, 'Pengiriman dokumen ' + how, o.code + ' · ' + r.clientName + ' — dokumen menunggu dikirim ulang')]);
   }
 }
 function dkOrderGone_(o) { try { o.status = SO.CANCEL; dkOrderChanged_(o); } catch (e) { console.warn('dk: ' + e.message); } }
@@ -378,7 +379,7 @@ function dkRecap_(rows) {
     rows.forEach(function (x) {
       x.ships.forEach(function (s) {
         if (s.mode !== h[0]) return;
-        if (s.status === SO.CANCEL) { o.cancel++; return; }
+        if (s.status === SO.CANCEL || s.status === SO.FAIL) { o.cancel++; return; }
         o.n++; o.docs += s.docs.length;
         if (s.status === SO.DONE) o.done++; else o.run++;
       });
@@ -416,6 +417,6 @@ function hDkExport_(p, ctx) {
     { name: 'Dokumen Keluar', rows: main }, { name: 'Pengiriman', rows: ships },
     { name: 'Rekap per bulan', rows: grp('Bulan diminta', rc.month) }, { name: 'Per unit pengaju', rows: grp('Unit pengaju', rc.who) },
     { name: 'Per layanan', rows: grp('Layanan', rc.svc) },
-    { name: 'Cara kirim', rows: [['Cara kirim', 'Pengiriman', 'Dokumen', 'Selesai', 'Dalam pengiriman', 'Dibatalkan']].concat(rc.how.map(function (h) { return [h.name, h.n, h.docs, h.done, h.run, h.cancel]; })) }
+    { name: 'Cara kirim', rows: [['Cara kirim', 'Pengiriman', 'Dokumen', 'Selesai', 'Dalam pengiriman', 'Batal / gagal']].concat(rc.how.map(function (h) { return [h.name, h.n, h.docs, h.done, h.run, h.cancel]; })) }
   ]);
 }

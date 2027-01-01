@@ -149,11 +149,14 @@ function hEventSave_(p, ctx) {
 
 function hEventDelete_(p, ctx) {
   const u = ctx.user;
+  let e, to = [];
   withLock_(function () {
-    const e = findBy_('Events', 'id', str_(p.id, 40));
+    e = findBy_('Events', 'id', str_(p.id, 40));
     if (!e || !evOn_(e) || e.createdBy !== u.id) throw err_('Kegiatan tidak ditemukan', 'NOT_FOUND');
+    if (Number(e.endDay) >= todayNum_()) to = evInvitees_(e).map(function (x) { return x.id; }).filter(function (id) { return id !== u.id; });   // update-92
     e.deleted = Date.now(); update_('Events', e);
   });
+  if (to.length) notifyUsers_(to, 'Kegiatan dihapus: ' + e.title, evWhen_(e) + ' · ' + e.location + ' — dihapus oleh ' + u.name, 'events');
   log_(u.id, 'event_delete', p.id);
   return true;
 }

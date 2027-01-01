@@ -46,7 +46,7 @@ function dashData_(p, u) {
     });
     out.so = { total: orders.length, by: by, staff: Object.keys(staff).map(function (k) { return { name: k, count: staff[k] }; }).sort(function (a, b) { return b.count - a.count; }),
       rows: orders.sort(function (a, b) { return b.createdAt - a.createdAt; }).map(function (o) {
-        return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: soRoute_(o), status: o.status,
+        return { id: o.id, code: o.code, serviceName: o.serviceName, clientName: o.clientName, route: soRoute_(o), status: o.status, stage: o.stage,
           assigneeName: o.assigneeName, requesterName: o.requesterName, date: o.schedDate, createdAt: o.createdAt,
           fromLoc: locClean_(o.fromLoc), toLoc: locClean_(o.toLoc), est: estOut_(o), stops: parseJson_(o.stops, []), optEst: soIsKr_(o) ? null : parseJson_(o.optEst, null), kr: krOut_(o) };
       }) };
@@ -200,7 +200,7 @@ function hExport_(p, ctx) {
     const e0 = function (x) { return x === null || x === undefined ? '' : x; };
     d.so.rows.forEach(function (o) {
       const f = o.fromLoc || {}, t = o.toLoc || {}, e = o.est || {};
-      rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, o.status, f.text || '', f.mark || '', t.text || '', t.mark || '',
+      rows.push([o.code, o.date, o.serviceName, o.clientName, o.route, o.requesterName, o.assigneeName, (o.status === SO.FAIL && o.stage) || o.status, f.text || '', f.mark || '', t.text || '', t.mark || '',
         e0(e.distA), e0(e.distB), o.est ? e.km : '', o.est ? e.min : '', o.stops.length || '',
         o.stops.map(function (x, i) { return (i + 1) + '. ' + (STOP_KINDS[x.kind] || '') + ' ' + ((x.loc && x.loc.text) || ''); }).join(' | '),
         o.optEst ? o.optEst.order.map(function (id) { return o.stops.findIndex(function (x) { return x.id === id; }) + 1; }).join(' → ') : '', o.optEst ? o.optEst.km : '', o.kr ? o.kr.rev : '', o.kr ? e0(o.kr.days) : '']);
@@ -249,15 +249,20 @@ function myTasks_(u) {
   const reqs = readAll_('Requests');
   const byId = {};
   reqs.forEach(function (r) { byId[r.id] = r; });
+  const dead = [ST.TOLAK, ST.BATAL, ST.NONAKTIF];
   if (u.role === 'dir_uu' || u.role === 'dir_uk') {
     reqs.filter(function (r) { return isApprover_(u, r) && needsApproval_(r); }).forEach(function (r) {
       add('izin', (isTrue_(r.emergency) ? 'Persetujuan Direktur (darurat): ' : 'Persetujuan Direktur: ') + r.serviceName, r.clientName + ' · ' + r.createdByName, 'req/' + r.id, r.updatedAt);
     });
   }
   if (u.role === 'marketing' || u.role === 'admin_uu' || u.role === 'marketing_uk' || ((u.role === 'admin_uk' || u.role === 'dir_uk') && reqs.some(function (r) { return isRequesterSide_(u, r); }))) {
-    readAll_('DocRequests').filter(function (q) { return q.status === 'diminta' && byId[q.requestId] && isRequesterSide_(u, byId[q.requestId]); }).forEach(function (q) {
+    readAll_('DocRequests').filter(function (q) { return q.status === 'diminta' && byId[q.requestId] && dead.indexOf(byId[q.requestId].status) < 0 && isRequesterSide_(u, byId[q.requestId]); }).forEach(function (q) {
       const r = byId[q.requestId];
       add('susulan', 'Dokumen susulan: ' + q.name, r.serviceName + ' · ' + r.clientName, 'req/' + r.id, q.createdAt);
+    });
+    // update-92: hasil pemeriksaan belum lengkap → pengaju melengkapi berkasnya
+    reqs.filter(function (r) { return r.status === ST.BERKAS && isTrue_(r.checkDone) && normResult_(r.checkResult) !== 'lengkap' && isRequesterSide_(u, r); }).forEach(function (r) {
+      add('berkas', 'Perbaiki berkas: ' + r.serviceName, r.clientName + ' · ' + (CHECK_RESULT[normResult_(r.checkResult)] || ''), 'req/' + r.id, r.updatedAt);
     });
     readAll_('Cycles').filter(function (y) { const r = byId[y.requestId]; return y.status === 'aktif' && r && isRequesterSide_(u, r) && dueMs_(y.dueDate) - now <= soon; }).forEach(function (y) {
       const r = byId[y.requestId];
@@ -274,7 +279,7 @@ function myTasks_(u) {
       if (r.status === ST.SELESAI && !r.cycleState) add('siklus', 'Catat siklus berikutnya: ' + r.serviceName, r.clientName, 'req/' + r.id, r.updatedAt);
       if (r.status === ST.SELESAI && (r.docOut === 'diminta' || r.docOut === 'sebagian')) add('kirim', 'Kirim dokumen: ' + r.serviceName, r.clientName + ' · ' + DK_LABEL[r.docOut], 'req/' + r.id, r.updatedAt);
     });
-    readAll_('DocRequests').filter(function (q) { return q.status === 'diunggah' && byId[q.requestId] && isOwnerAdmin_(u, byId[q.requestId]); }).forEach(function (q) {
+    readAll_('DocRequests').filter(function (q) { return q.status === 'diunggah' && byId[q.requestId] && dead.indexOf(byId[q.requestId].status) < 0 && isOwnerAdmin_(u, byId[q.requestId]); }).forEach(function (q) {
       const r = byId[q.requestId];
       add('susulan', 'Tinjau dokumen susulan: ' + q.name, r.serviceName + ' · ' + r.clientName, 'req/' + r.id, q.updatedAt);
     });

@@ -3,7 +3,7 @@
 'use strict';
 function lvOp() { return 'op' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 var LV_TYPES = { cuti: 'Cuti', sakit: 'Sakit', khusus: 'Izin khusus' };
-var LV_ST = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', recorded: 'Tercatat' };
+var LV_ST = { pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak', recorded: 'Tercatat', expired: 'Terlewat' };
 var LV_BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 var LV = {
   d: function (n) { n = Number(n); return new Date(Date.UTC(Math.floor(n / 10000), Math.floor(n / 100) % 100 - 1, n % 100, 12)); },
@@ -40,7 +40,7 @@ var PageLeave = {
   paint: function (v, d) {
     var st = v._st, today = d.today || LV.todayLocal();
     var byDay = {};
-    (d.items || []).forEach(function (l) { if (l.status !== 'rejected') (byDay[l.day] = byDay[l.day] || []).push(l); });
+    (d.items || []).forEach(function (l) { if (l.status !== 'rejected' && l.status !== 'expired') (byDay[l.day] = byDay[l.day] || []).push(l); });
     v.innerHTML = '';
     // kepala + saldo
     var head = el('div', { class: 'head' }, el('h2', null, 'Cuti'), el('div', { class: 'grow' }));
@@ -141,7 +141,7 @@ var PageLeave = {
       ul.append(el('div', { class: 'li', style: 'cursor:pointer', onclick: function () { dayInfo(l.day, byDay[l.day] || [l]); } },
         el('div', { class: 'lv-av sm t-' + l.type }, LV.ini(l.userName)),
         el('div', { class: 'grow' }, el('div', { class: 't' }, (l.mine ? 'Anda' : l.userName) + ' · ' + LV_TYPES[l.type]), el('div', { class: 's' }, LV.label(l.day) + (l.note ? ' · ' + l.note : ''))),
-        el('span', { class: 'st ' + (l.status === 'approved' ? 'st-Selesai' : l.status === 'pending' ? 'st-Menunggu' : 'st-Proses') }, LV_ST[l.status] || l.status)));
+        el('span', { class: 'st ' + (l.status === 'approved' ? 'st-Selesai' : l.status === 'pending' ? 'st-Menunggu' : l.status === 'expired' ? 'st-Dibatalkan' : 'st-Proses') }, LV_ST[l.status] || l.status)));
     });
     if (monthItems.length) lc.append(ul);
     v.append(lc);
@@ -171,6 +171,14 @@ var PageLeave = {
             if (!ok) return;
             close();
             API.call('leave.cancel', { ids: [l.id] }).then(function () { toast('Dibatalkan', 'ok'); PageLeave.reload(v); })
+              .catch(function (e) { toast(e.network ? 'Butuh sinyal untuk membatalkan' : e.message, 'err'); });
+          });
+        } }, 'Batalkan'));
+        if (l.canRevoke) row.append(el('button', { class: 'btn soft danger sm', type: 'button', onclick: function () {   // update-92
+          close();
+          formDlg('Batalkan persetujuan cuti ' + l.userName, [{ key: 'note', label: 'Alasan', type: 'textarea', required: true }], 'Batalkan persetujuan').then(function (r) {
+            if (!r) return;
+            API.call('leave.revoke', { ids: [l.id], note: r.note, opId: lvOp() }).then(function () { toast('Persetujuan cuti dibatalkan', 'ok'); PageLeave.reload(v); })
               .catch(function (e) { toast(e.network ? 'Butuh sinyal untuk membatalkan' : e.message, 'err'); });
           });
         } }, 'Batalkan'));

@@ -240,6 +240,18 @@ function hTripAct_(p, ctx) {
   });
 }
 
+/** update-92: satu pesanan gagal di tengah perjalanan → titik yang hanya miliknya dilewati; bila tidak ada titik tersisa, perjalanan selesai. */
+function tripFailOrder_(o, u) {
+  const t = orderTrip_(o);
+  if (!t || t.status !== TRIP.RUN) return;
+  const run = {}, now = Date.now(), stops = parseJson_(t.stops, []);
+  parseJson_(t.orderIds, []).forEach(function (id) { const x = id === o.id ? o : findBy_('SupportOrders', 'id', id); if (x && x.status === SO.RUN) run[id] = 1; });
+  stops.forEach(function (s) { if (!s.doneAt && (s.refs || []).length && !s.refs.some(function (r) { return run[r.orderId]; })) { s.doneAt = now; s.doneBy = u.name; s.skip = 1; } });
+  t.stops = JSON.stringify(stops);
+  if (!stops.some(function (s) { return !s.doneAt; })) t.status = TRIP.DONE;
+  saveTrip_(t);
+}
+
 /** Pesanan dibatalkan saat masih Terjadwal → keluar dari perjalanan; sisa < 2 pesanan → perjalanan dibubarkan. */
 function tripDropOrder_(o) {
   const t = orderTrip_(o);

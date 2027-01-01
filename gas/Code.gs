@@ -106,6 +106,7 @@ function routes_() {
     'leave.create': { roles: R_ALL, fn: hLeaveCreate_ },
     'leave.decide': { roles: R_ALL, fn: hLeaveDecide_ },
     'leave.cancel': { roles: R_ALL, fn: hLeaveCancel_ },
+    'leave.revoke': { roles: R_ALL, fn: hLeaveRevoke_ },
     'leave.export': { roles: R_ALL, fn: hLeaveExport_ },
     'inv.list': { roles: R_ALL, fn: hInvList_ },
     'inv.export': { roles: R_ALL, fn: hInvExport_ },

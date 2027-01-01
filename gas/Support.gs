@@ -5,7 +5,9 @@
  *   → Terjadwal (messenger mengambil sendiri) → Berjalan → Selesai. Admin baru boleh menugaskan langsung
  *   setelah 1 jam belum diambil; Tim Backup hanya lewat penugasan admin. Driver tetap ditugaskan admin.
  */
-const SO = { WAIT: 'Menunggu', ACC: 'Diterima', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan' };
+const SO = { WAIT: 'Menunggu', ACC: 'Diterima', SCHED: 'Terjadwal', RUN: 'Berjalan', DONE: 'Selesai', CANCEL: 'Dibatalkan', FAIL: 'Gagal' };
+/** update-92: pesanan yang sudah berangkat tetapi tidak berhasil. Messenger: Gagal Dikirimkan, Driver: Gagal Terlaksana. */
+function soFailLabel_(o) { return soIsMsgr_(o) ? 'Gagal Dikirimkan' : 'Gagal Terlaksana'; }
 const SO_POOL_WAIT = 3600000;   // 1 jam: setelah ini admin boleh menugaskan pesanan Messenger yang belum diambil
 function soIsMsgr_(o) { return !soIsKr_(o) && soTypeOf_(o.serviceId) !== 'driver'; }
 function isMsgrStaff_(u) { return !!u && u.role === 'team_us' && (u.subRole || 'Messenger') === 'Messenger'; }
@@ -173,6 +175,7 @@ function hSupportGet_(p, ctx) {
       progress: tr && mine && o.status === SO.RUN && !parseJson_(o.stops, []).length,
       transfer: tr && (mine || adm) && (o.status === SO.SCHED || o.status === SO.RUN),
       stop: tr && mine && o.status === SO.RUN,
+      fail: mine && o.status === SO.RUN,
       optimize: tr && (adm || (u.role === 'team_us' && o.supportId === u.companyId)) && [SO.WAIT, SO.ACC, SO.SCHED, SO.RUN].indexOf(o.status) >= 0
     },
     assignFrom: msgr && soInPool_(o) ? Number(o.acceptedAt || 0) + SO_POOL_WAIT : 0
@@ -287,6 +290,15 @@ function hSupportAct_(p, ctx) {
           notice.push([[o.requesterId].concat(o.status === SO.DONE ? supportAdmins_(o.supportId) : []), o.status === SO.DONE ? 'Pesanan selesai' : 'Progres: titik ' + no + ' selesai', o.serviceName + ' · ' + o.code + (left ? ' · sisa ' + left + ' titik' : ''), 'so/' + o.id]);
           break;
         }
+        case 'fail': {   // update-92: berakhir tanpa berhasil; barang dikembalikan ke pemesan di luar aplikasi
+          need(mine && o.status === SO.RUN, 'Hanya petugas yang ditugaskan, saat tugas berjalan');
+          if (!note) throw err_('Alasan wajib diisi', 'VALIDATION');
+          const label = soFailLabel_(o);
+          o.status = SO.FAIL; o.stage = label;
+          addSoLog_(o, u, label, note);
+          notice.push([[o.requesterId].concat(supportAdmins_(o.supportId)), label + ': ' + o.serviceName, o.code + ' · ' + u.name + ' — ' + note, 'so/' + o.id]);
+          break;
+        }
         case 'optimize': {
           // saran rute terpendek (informasi saja; tidak mengubah urutan pemesan, tidak mengunci pekerjaan)
           need((adm || u.role === 'team_us' && o.supportId === u.companyId) && [SO.WAIT, SO.ACC, SO.SCHED, SO.RUN].indexOf(o.status) >= 0, 'Saran rute hanya untuk Unit Support');
@@ -317,6 +329,7 @@ function hSupportAct_(p, ctx) {
       const sync = {};
       ['status', 'assigneeId', 'assigneeName', 'vehicleId', 'schedDate', 'schedTime', 'stage', 'updatedAt', 'acceptedAt'].forEach(function (k) { sync[k] = o[k]; });
       uPatch_(o.supportId, 'Pesanan', o.id, sync);
+      if (p.act === 'fail' && inTrip) tripFailOrder_(o, u);
       return orderOut_(o);
     });
     notice.forEach(function (n) { notifyUsers_(n[0], n[1], n[2], n[3]); });

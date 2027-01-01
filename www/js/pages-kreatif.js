@@ -8,7 +8,7 @@ function krLate(o) { return o.status === 'Berjalan' && o.stage !== 'Ditinjau' &&
 function krStale(o) { return isKr(o) && o.status === 'Menunggu' && !o.assigneeId && !!(o.kr && o.kr.assignAt) && Date.now() >= o.kr.assignAt; }
 /** Label status pesanan support: tahap kerja Tim Kreatif, atau status biasa. */
 function soChip(o) {
-  if (!isKr(o)) return stChip(o.status);
+  if (!isKr(o)) return stChip(o.status, soLabel(o));
   if (krLate(o)) return '<span class="st mn-err">Terlambat</span>';
   var s = krStage(o);
   return s === 'Dikerjakan' || s === 'Ditinjau' ? '<span class="st mn-info">' + s + '</span>' : s === 'Revisi' ? '<span class="st mn-warn">Revisi' + (o.kr && o.kr.rev ? ' ' + o.kr.rev : '') + '</span>' : stChip(s);

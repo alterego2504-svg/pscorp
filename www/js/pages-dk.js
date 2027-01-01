@@ -220,7 +220,7 @@ function dkCard(d, reload) {
       var row = el('div', { class: 'dk-ship' }, el('span', { class: 'dt-fi', html: ic(s.mode === 'support' ? 'truck' : 'send', 'sm') }),
         el('div', { class: 'grow' }, el('b', null, s.mode === 'support' ? 'Lewat Unit Support' + (s.orderCode ? ' · ' + s.orderCode : '') : 'Kirim mandiri'),
           el('small', null, s.docs.join(', ')), s.note ? el('small', { class: 'dk-note' }, s.note) : null, el('small', null, (s.byName || '') + ' · ' + fmtDate(s.at, true))),
-        el('span', { html: stChip(s.status) }));
+        el('span', { html: stChip(s.status, s.status === 'Gagal' ? 'Gagal Dikirimkan' : s.status) }));
       if (s.mode === 'support' && s.orderId && s.status !== 'Dibatalkan') { row.classList.add('tap'); row.onclick = function () { Router.go('so/' + s.orderId); }; }
       body.append(row);
       var pr = s.mode === 'mandiri' ? dkProofRow(d, s, !!can.dkItems, reload) : null; if (pr) body.append(pr);
@@ -319,7 +319,7 @@ var PageDK = {
     h += '<section class="dt-card kr-card"><div class="dt-h"><h2>Cara kirim</h2><span>pengiriman</span></div><div class="kr-list">' + how.map(function (o) {
       return '<div class="kr-row"><div class="kr-t"><span>' + esc(o.name) + ' <small>· ' + o.docs + ' dokumen</small></span><b>' + o.n + '</b></div>' +
         '<div class="db-track1"><i class="dk-how ' + o.key + '" style="width:' + Math.round(o.n * 100 / mx) + '%"></i></div>' +
-        '<div class="kr-s"><span class="ok">Selesai ' + o.done + '</span>' + (o.run ? '<span class="warn">Dalam pengiriman ' + o.run + '</span>' : '') + (o.cancel ? '<span class="mut">Dibatalkan ' + o.cancel + '</span>' : '') + '</div></div>';
+        '<div class="kr-s"><span class="ok">Selesai ' + o.done + '</span>' + (o.run ? '<span class="warn">Dalam pengiriman ' + o.run + '</span>' : '') + (o.cancel ? '<span class="mut">Batal / gagal ' + o.cancel + '</span>' : '') + '</div></div>';
     }).join('') + '</div></section>';
     return h;
   }
