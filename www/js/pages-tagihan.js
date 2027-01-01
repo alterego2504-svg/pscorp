@@ -331,6 +331,14 @@ var Bill = (function () {
         Wa.can() ? el('button', { class: 'iconbtn wa-btn', type: 'button', title: 'Bagikan ke WhatsApp', 'aria-label': 'Bagikan invoice ke WhatsApp', html: ic('whatsapp', 'sm'), onclick: function (e) { fileRun(e, p('pdf'), shareWa); } }) : null))));
     return c;
   }
+  /** Kuitansi (update-97): hanya PDF, ada setelah Unit Kerja menyatakan lunas. */
+  function receiptCard(b) {
+    var c = dtCard('Kuitansi', null), p = { id: b.id, doc: 'kuitansi', v: b.paidAt };
+    c.append(el('div', { class: 'dt-docs' }, el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('file', 'sm') }), el('div', { class: 'grow' }, el('b', null, 'Kuitansi ' + kindTxt(b)), el('small', null, b.receipt || fmtDate(b.paidAt))),
+      el('div', { class: 'row', style: 'gap:6px;flex-wrap:nowrap' }, el('button', { class: 'btn sm soft', type: 'button', onclick: function (e) { fileRun(e, p, save); } }, 'PDF'),
+        Wa.can() ? el('button', { class: 'iconbtn wa-btn', type: 'button', title: 'Bagikan ke WhatsApp', 'aria-label': 'Bagikan kuitansi ke WhatsApp', html: ic('whatsapp', 'sm'), onclick: function (e) { fileRun(e, p, shareWa); } }) : null))));
+    return c;
+  }
   function proofView(b, f, e) {
     fileRun(e, { id: b.id, fileId: f.id }, function (x) {
       if (!/^image\/(png|jpe?g|webp)$/.test(x.mime)) return save(x);
@@ -437,6 +445,7 @@ var Bill = (function () {
       var live = ['persetujuan', 'bayar', 'cek', 'lunas'].indexOf(s) >= 0;
       if (!b.hidden) col.append(calcBox(calcO(b, live || (s === 'batal' && b.dueDay) ? b.taxes : null)));
       if (b.no && live) col.append(invoiceCard(b));
+      if (b.paidAt && b.receipt !== undefined) col.append(receiptCard(b));
       if (b.account && (s === 'persetujuan' || s === 'bayar')) {
         var tf = dtCard('Transfer ke', null), copy = el('button', { class: 'iconbtn', type: 'button', title: 'Salin nomor rekening', 'aria-label': 'Salin nomor rekening', html: ic('copy', 'sm'), onclick: function () { var n = String(b.account.number).replace(/\D/g, ''); (navigator.clipboard ? navigator.clipboard.writeText(n) : Promise.reject()).then(function () { toast('Nomor rekening disalin', 'ok'); }).catch(function () { toast(n); }); } });
         tf.append(el('div', { class: 'dt-docs' }, el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('wallet', 'sm') }), el('div', { class: 'grow' }, el('b', null, b.account.number), el('small', null, b.account.bank + ' · a.n. ' + b.account.holder)), copy))); col.append(tf);
@@ -525,7 +534,7 @@ var Bill = (function () {
           el('div', { class: 'dt-col bl-form' },
             el('div', { class: 'card' }, el('h3', { style: 'margin:0 0 10px' }, 'Nomor & jatuh tempo'), inp('invoicePattern', 'Pola nomor invoice', 'Penanda: {KODE}, {TAHUN}, {BULAN}, {BULAN_ROMAWI}, {NO}'),
               el('div', { class: 'grid2' }, el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Nomor urut direset'), el('select', { onchange: function (e) { val.invoiceReset = e.target.value; } }, [['month', 'Setiap bulan'], ['year', 'Setiap tahun']].map(function (o) { return el('option', { value: o[0], selected: s.invoiceReset === o[0] }, o[1]); }))), inp('dueWorkDays', 'Jatuh tempo (hari kerja)', null, 'number'))),
-            el('div', { class: 'card' }, el('h3', { style: 'margin:0 0 10px' }, 'Kop invoice'),
+            el('div', { class: 'card' }, el('h3', { style: 'margin:0 0 10px' }, 'Kop invoice & kuitansi'),
               el('div', { class: 'row mb', style: 'gap:12px;align-items:center' }, prev, el('label', { class: 'btn soft sm', style: 'position:relative' }, 'Unggah logo', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) { var f = e.target.files[0]; if (f) compressDocLogo(f).then(function (u) { val.kopLogo = u; prev.src = u; }).catch(function (er) { toast(er.message, 'err'); }); } })), el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { val.kopLogo = ''; prev.src = 'img/logo.png'; } }, 'Pakai logo PSCorp')),
               inp('kopName', 'Nama'), inp('kopAddress', 'Alamat', null, 'area'), el('div', { class: 'grid2' }, inp('kopPhone', 'Telepon'), inp('kopEmail', 'Email')), el('div', { class: 'grid2' }, inp('signTitle', 'Salam penutup tanda tangan'), inp('footNote', 'Catatan kaki'))),
             el('button', { class: 'btn primary block', type: 'button', onclick: function (e) { run(e.currentTarget, 'bill.settings.save', { settings: val }, 'Pengaturan disimpan').catch(quiet); } }, 'Simpan pengaturan')));

@@ -1,7 +1,7 @@
 /**
  * Letter.gs — surat "Checklist Pengajuan" (A4) dibuat sebagai Word (.docx), lalu dikonversi
  * lewat Google Docs menjadi PDF. Keduanya disimpan di folder Drive unit dan bisa diunduh.
- * Kop surat mengikuti data Unit Kerja (logo, nama, alamat, telepon, email, website, warna).
+ * Kop: logo PSCorp di kiri, logo Unit Kerja di kanan, nama & alamat Unit Kerja. Hitam putih (update-97).
  */
 const ID_MONTHS = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 function idDate_(ms) {
@@ -100,108 +100,120 @@ const W_NS = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/m
   'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" ' +
   'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
 
+
+/** gambar di belakang teks (tanda air), di tengah halaman; ukuran cm */
+function wback_(rid, wcm, hcm) {
+  const cx = Math.round(wcm * 360000), cy = Math.round(hcm * 360000);
+  return wimg_(rid, wcm, hcm).replace(/<wp:inline[^>]*>/, '<wp:anchor distT="0" distB="0" distL="0" distR="0" simplePos="0" relativeHeight="1" behindDoc="1" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>' +
+    '<wp:positionH relativeFrom="page"><wp:posOffset>' + Math.round((7560000 - cx) / 2) + '</wp:posOffset></wp:positionH><wp:positionV relativeFrom="page"><wp:posOffset>' + Math.round(8.6 * 360000 - cy / 2 + 360000) + '</wp:posOffset></wp:positionV>')
+    .replace(/(<wp:extent[^>]*>)/, '$1<wp:wrapNone/>').replace('</wp:inline>', '</wp:anchor>');
+}
+/** data:image… → gambar untuk docx. */
+function bytesLogo_(d) {
+  if (!/^data:image\/(png|jpe?g);base64,/.test(d || '')) return null;
+  try { const bytes = Utilities.base64Decode(d.split(',')[1]), z = imgSize_(bytes); return z && z.w && z.h ? { bytes: bytes, w: z.w, h: z.h, ext: z.ext } : null; } catch (e) { return null; }
+}
+/** Logo unit dari data organisasi. */
+function unitLogo_(c, rid) {
+  const g = bytesLogo_((c || {}).logoDoc);
+  return g ? Object.assign(g, { rid: rid }) : null;
+}
+/** Kop semua surat: logo PSCorp, nama & alamat, logo unit di kanan, satu garis penuh. */
+function kopSurat_(logo, unit, name, lines) {
+  const W = 10206, h = 1.7, pic = function (rid, g, max) { const k = Math.min(h / g.h, max / g.w); return wimg_(rid, g.w * k, g.h * k); };
+  const lw = logo ? Math.round(Math.min(h * logo.w / logo.h, 3.4) * 567) + 200 : 0, rw = unit ? 2100 : 0, bd = { bottom: '000000' };
+  const text = wp_(wr_(name, { font: 'Arial', b: true, sz: 15, color: '000000' }), { after: 20 }) + lines.filter(Boolean).map(function (t) { return wp_(wr_(t, { font: 'Arial', sz: 9, color: '000000' })); }).join('');
+  const w = [], c = [], add = function (x, n, v) { w.push(n); c.push(wc_(x, { w: n, borders: bd, bsz: 12, vAlign: 'center' })); };
+  if (logo) add(wp_(pic('rIdLogo', logo, 3.4)), lw);
+  add(text, W - lw - rw);
+  if (unit) add(wp_(pic(unit.rid, unit, 3.5), { al: 'right' }), rw);
+  return wt_(w, [c], { mar: [0, 0, 110, 0] });
+}
+
+/** Kop untuk PDF cadangan. */
+function kopHtml_(name, address, phone, email, logo, unit) {
+  const img = function (d) { return /^data:image\/(png|jpe?g);base64,/.test(d || '') ? '<img src="' + d + '" style="max-height:58px;max-width:120px">' : ''; };
+  return '<table style="width:100%;border-collapse:collapse;border-bottom:2px solid #000;margin-bottom:16px"><tr><td style="width:60px;padding:0 12px 8px 0">' + img(logo || B_LOGO) + '</td><td style="padding-bottom:8px"><div style="font-size:16pt;font-weight:bold">' + esc_(name) + '</div><div style="font-size:9.5pt">' + esc_(address) + '</div><div style="font-size:9.5pt">' +
+    [phone && 'Telp. ' + esc_(phone), email && esc_(email)].filter(Boolean).join(' · ') + '</div></td><td style="width:130px;text-align:right;padding-bottom:8px">' + img((unit || {}).logoDoc) + '</td></tr></table>';
+}
 /** Susun isi surat → {document, footer, image} */
 function checklistDocx_(L) {
-  const ac = hex_(L.color, '934541'), light = tint_(ac, 0.88), grey = 'D9DDE3', ink = '1F2937', mute = '5B6472';
+  const ac = '000000', light = 'F2F2F2', head1 = 'E6E6E6', grey = '000000', ink = '000000', mute = '000000';
   const W = 10206; // lebar isi A4 dengan margin 1,5 cm
   const font = 'Arial';
   const T = function (t, o) { return wr_(t, Object.assign({ font: font, sz: 10, color: ink }, o || {})); };
   let body = '';
   // --- kop surat ---
-  let logoCell = '';
-  if (L.logo) {
-    const hcm = 1.9, wcm = Math.min(4.2, hcm * L.logo.w / L.logo.h);
-    logoCell = wc_(wp_(wimg_('rIdLogo', wcm, wcm * L.logo.h / L.logo.w)), { w: 2500, vAlign: 'center', borders: { right: 'A0A7B1' }, bsz: 12 });
-  }
-  const kop = wp_(T(L.unitName, { b: true, sz: 15 }), { after: 30 }) +
-    (L.address ? wp_(T(L.address, { sz: 9.5, color: '374151' })) : '') +
-    ((L.phone || L.email || L.website) ? wp_(T([L.phone ? 'Telp. ' + L.phone : '', L.email, L.website].filter(Boolean).join('   ·   '), { sz: 9, color: mute }), { before: 20 }) : '');
-  body += wt_(L.logo ? [2500, W - 2500] : [W], [L.logo ? [logoCell, wc_(kop, { w: W - 2500, mar: [0, 300, 0, 0] })] : [wc_(kop, { w: W })]], { mar: [0, 0, 0, 0] });
-  // --- pita warna ---
-  body += wp_('', { after: 80 });
-  body += wt_([Math.round(W * 0.42), 260, 140, W - Math.round(W * 0.42) - 400], [{ h: 110, exact: true, cells: [
-    wc_(wp_('', { line: 120 }), { w: Math.round(W * 0.42), fill: ac }), wc_(wp_('', { line: 120 }), { w: 260 }),
-    wc_(wp_('', { line: 120 }), { w: 140, fill: ac }), wc_(wp_('', { line: 120 }), { w: W - Math.round(W * 0.42) - 400, fill: grey })] }], { mar: [0, 0, 0, 0] });
+  body += kopSurat_(L.logo, L.unitLogo, L.unitName, [L.address, [L.phone ? 'Telp. ' + L.phone : '', L.email, L.website].filter(Boolean).join('   ·   ')]);
   // --- judul ---
   body += wp_(T('CHECKLIST PENGAJUAN', { b: true, sz: 21, sp: 10 }), { al: 'center', before: 200, after: 30 });
-  body += wp_(T(L.subtitle, { i: true, sz: 12, color: '4B5563' }), { al: 'center', after: 40 });
+  body += wp_(T(L.subtitle, { i: true, sz: 12, color: '000000' }), { al: 'center', after: 40 });
   body += wp_(T('No. ' + L.letterNo + (L.version > 1 ? '  ·  Versi ' + L.version : ''), { sz: 8.5, color: mute }), { al: 'center', after: 160 });
 
-  const head = function (t) {
-    return wt_([3900, W - 3900], [[wc_(wp_(T(t, { b: true, sz: 10.5, color: 'FFFFFF' })), { w: 3900, fill: ac, mar: [70, 160, 70, 160] }),
-      wc_(wp_(''), { w: W - 3900, borders: { bottom: grey } })]], { mar: [0, 0, 0, 0] });
-  };
+  const head = function (t) { return wt_([W], [[wc_(wp_(T(t, { b: true, sz: 10.5 })), { w: W, fill: head1 })]], { border: grey, mar: [70, 120, 70, 120] }); };
   // --- identitas ---
   body += head('IDENTITAS PENGAJUAN');
   const pairs = L.identity.slice();
   if (pairs.length % 2) pairs.push(['', '']);
-  const lw = 2300, cw = 160, vw = Math.floor(W / 2) - lw - cw;
-  const idRows = [];
-  for (let i = 0; i < pairs.length; i += 2) {
-    const a = pairs[i], b = pairs[i + 1];
-    idRows.push([
-      wc_(wp_(T(a[0], { b: true, sz: 9 })), { w: lw }), wc_(wp_(T(a[0] ? ':' : '', { sz: 9.5 })), { w: cw }), wc_(wp_(T(a[1], { sz: 9.5 })), { w: vw, borders: { right: grey } }),
-      wc_(wp_(T(b[0], { b: true, sz: 9 })), { w: lw }), wc_(wp_(T(b[0] ? ':' : '', { sz: 9.5 })), { w: cw }), wc_(wp_(T(b[1], { sz: 9.5 })), { w: W - 2 * (lw + cw) - vw })
-    ]);
-  }
-  body += wt_([lw, cw, vw, lw, cw, W - 2 * (lw + cw) - vw], idRows.map(function (r) { return { h: 300, cells: r }; }), { border: grey, inside: null, mar: [60, 120, 60, 80] }).replace(/<w:insideH w:val="nil"[^>]*\/>/, '<w:insideH w:val="single" w:sz="4" w:space="0" w:color="' + grey + '"/>');
+  const lw = 2150, vw = Math.floor(W / 2) - lw;
+  body += wt_([lw, vw, lw, W - 2 * lw - vw], Array.from({ length: pairs.length / 2 }, function (_, i) {
+    const a = pairs[2 * i], b = pairs[2 * i + 1], t = function (x, w, k) { return wc_(wp_(T(x, k ? { b: true, sz: 9 } : { sz: 9.5 })), { w: w }); };
+    return { h: 300, cells: [t(a[0], lw, 1), t(a[1], vw), t(b[0], lw, 1), t(b[1], W - 2 * lw - vw)] };
+  }), { border: grey, mar: [60, 120, 60, 80] });
   body += wp_('', { after: 160 });
   // --- tabel persyaratan ---
   const cwid = [560, 3500, 1200, 1700, W - 560 - 3500 - 1200 - 1700];
-  const th = function (t, w) { return wc_(wp_(T(t, { b: true, sz: 10, color: 'FFFFFF' }), { al: 'center' }), { w: w, fill: ac }); };
+  const th = function (t, w) { return wc_(wp_(T(t, { b: true, sz: 10 }), { al: 'center' }), { w: w, fill: head1 }); };
   const rows = [{ header: true, h: 380, cells: [th('No', cwid[0]), th('Persyaratan', cwid[1]), th('Diterima', cwid[2]), th('Status', cwid[3]), th('Catatan', cwid[4])] }];
   L.items.forEach(function (it, n) {
     const rec = !!it.received, st = rec ? (CHECK_STATUS[normItemSt_(it.status)] || '—') : 'Belum diterima';
-    const stc = !rec ? 'B42335' : it.status === 'lengkap' ? '15803D' : it.status === 'kurang' ? 'C2410C' : mute;
+    const stc = ink;
     rows.push({ h: 400, cells: [
-      wc_(wp_(T(String(n + 1), { sz: 9.5 }), { al: 'center' }), { w: cwid[0], fill: n % 2 ? light : null }),
-      wc_(wp_(T(it.label, { sz: 9.5 })), { w: cwid[1], fill: n % 2 ? light : null }),
-      wc_(wp_((rec ? T('\u2713 ', { sz: 11, b: true, color: ac, font: 'DejaVu Sans' }) + T('Ya', { sz: 9 }) : T('\u2610 ', { sz: 11, color: '9CA3AF', font: 'DejaVu Sans' }) + T('Belum', { sz: 9, color: mute })), { al: 'center' }), { w: cwid[2], fill: n % 2 ? light : null }),
-      wc_(wp_(T(st, { sz: 9.5, b: true, color: stc })), { w: cwid[3], fill: n % 2 ? light : null }),
-      wc_(wp_(T(it.note || '', { sz: 9 })), { w: cwid[4], fill: n % 2 ? light : null })] });
+      wc_(wp_(T(String(n + 1), { sz: 9.5 }), { al: 'center' }), { w: cwid[0] }),
+      wc_(wp_(T(it.label, { sz: 9.5 })), { w: cwid[1] }),
+      wc_(wp_((rec ? T('\u2713 ', { sz: 11, b: true, color: ac, font: 'DejaVu Sans' }) + T('Ya', { sz: 9 }) : T('\u2610 ', { sz: 11, color: '000000', font: 'DejaVu Sans' }) + T('Belum', { sz: 9, color: mute })), { al: 'center' }), { w: cwid[2] }),
+      wc_(wp_(T(st, { sz: 9.5, b: true, color: stc })), { w: cwid[3] }),
+      wc_(wp_(T(it.note || '', { sz: 9 })), { w: cwid[4] })] });
   });
   if (!L.items.length) rows.push([wc_(wp_(T('Tidak ada daftar persyaratan', { i: true, color: mute }), { al: 'center' }), { w: W, span: 5 })]);
-  body += wt_(cwid, rows, { border: 'B8BEC7', mar: [50, 110, 50, 110] });
+  body += wt_(cwid, rows, { border: '000000', mar: [50, 110, 50, 110] });
   body += wp_('', { after: 140 });
   // --- hasil ---
   body += head('HASIL PEMERIKSAAN');
   const third = Math.floor(W / 3);
   body += wt_([third, third, W - 2 * third], [{ h: 520, cells: ['lengkap', 'perbaikan', 'belum'].map(function (k, i) {
     const on = L.result === k;
-    return wc_(wp_(T(on ? '\u2713 ' : '\u2610 ', { sz: 13, b: on, color: on ? ac : '9CA3AF', font: 'DejaVu Sans' }) + T(CHECK_RESULT[k], { b: true, sz: 11.5, color: on ? ink : mute }), { al: 'center' }),
-      { w: i < 2 ? third : W - 2 * third, fill: on ? light : null });
-  }) }], { border: 'B8BEC7', inside: grey });
+    return wc_(wp_(T(on ? '\u2713 ' : '\u2610 ', { sz: 13, b: on, color: on ? ac : '000000', font: 'DejaVu Sans' }) + T(CHECK_RESULT[k], { b: true, sz: 11.5, color: on ? ink : mute }), { al: 'center' }),
+      { w: i < 2 ? third : W - 2 * third, fill: on ? head1 : null });
+  }) }], { border: '000000', inside: grey });
   body += wp_('', { after: 180 });
   // --- catatan (kiri) & tanda tangan pemeriksa (kanan) ---
-  const sw = 3500, gap = 300, nw = W - sw - gap, bd = 'B8BEC7';
-  const noteCell = wt_([3400, nw - 3400], [[wc_(wp_(T('CATATAN PEMERIKSA', { b: true, sz: 10.5, color: 'FFFFFF' })), { w: 3400, fill: ac, mar: [70, 160, 70, 160] }), wc_(wp_(''), { w: nw - 3400, borders: { bottom: bd } })]], { mar: [0, 0, 0, 0] }) +
-    wt_([nw], [{ h: 1500, cells: [wc_(wp_(T(L.note || '-', { i: !!L.note, sz: 10, color: L.note ? ink : mute }), { line: 276 }), { w: nw, vAlign: 'top', mar: [100, 160, 100, 160], borders: { left: bd, right: bd, bottom: bd } })] }]);
+  const sw = 3500, gap = 300, nw = W - sw - gap, bd = '000000';
+  const noteCell = wt_([nw], [[wc_(wp_(T('CATATAN PEMERIKSA', { b: true, sz: 10.5 })), { w: nw, fill: head1 })], { h: 1500, cells: [wc_(wp_(T(L.note || 'Tidak ada catatan', { sz: 10 }), { line: 276 }), { w: nw, vAlign: 'top' })] }], { border: bd, mar: [70, 120, 70, 120] });
   const signCell = wt_([sw], [
-    [wc_(wp_(T('Pemeriksa', { b: true, sz: 10.5 }), { al: 'center' }), { w: sw, fill: 'E5E7EB', borders: { top: bd, left: bd, right: bd, bottom: bd } })],
+    [wc_(wp_(T('Pemeriksa', { b: true, sz: 10.5 }), { al: 'center' }), { w: sw, fill: head1, borders: { top: bd, left: bd, right: bd, bottom: bd } })],
     { h: 1050, cells: [wc_(wp_(''), { w: sw, borders: { left: bd, right: bd } })] },
-    [wc_(wp_(T(L.checker, { b: true, sz: 10.5, u: true }), { al: 'center' }) + wp_(T(L.dateText, { sz: 9.5, color: '374151' }), { al: 'center', before: 30 }),
+    [wc_(wp_(T(L.checker, { b: true, sz: 10.5, u: true }), { al: 'center' }) + wp_(T(L.dateText, { sz: 9.5, color: '000000' }), { al: 'center', before: 30 }),
       { w: sw, borders: { left: bd, right: bd, bottom: bd }, mar: [20, 100, 120, 100] })]
   ], { mar: [60, 100, 60, 100] });
   body += wt_([nw, gap, sw], [[wc_(noteCell + wp_('', { line: 60 }), { w: nw, vAlign: 'top' }), wc_(wp_(''), { w: gap }), wc_(signCell + wp_('', { line: 60 }), { w: sw, vAlign: 'top' })]], { mar: [0, 0, 0, 0] });
-  body += wp_(T('Dokumen ini dibuat otomatis oleh aplikasi ' + L.appName + ' pada ' + L.dateText + '.', { sz: 7.5, color: '9CA3AF' }), { before: 200 });
+  body += wp_(T('Dokumen ini dibuat otomatis oleh aplikasi ' + L.appName + ' pada ' + L.dateText + '.', { sz: 7.5, color: '000000' }), { before: 200 });
 
   // --- footer: kontak + pita ---
   const contacts = [L.phone ? 'Telp. ' + L.phone : '', L.email, L.website].filter(Boolean);
-  let footer = '';
+  let footer = wt_([W], [{ h: 60, cells: [wc_(wp_('', { line: 60 }), { w: W, borders: { top: '000000' }, bsz: 12 })] }], { mar: [0, 0, 0, 0] });
   if (contacts.length) {
     const cw2 = Math.floor(W / contacts.length);
     footer += wt_(contacts.map(function (c, i) { return i < contacts.length - 1 ? cw2 : W - cw2 * (contacts.length - 1); }), [contacts.map(function (c, i) {
-      return wc_(wp_(T(c, { sz: 9, color: '374151' }), { al: 'center' }), { w: i < contacts.length - 1 ? cw2 : W - cw2 * (contacts.length - 1), borders: i ? { left: grey } : null });
+      return wc_(wp_(T(c, { sz: 9, color: '000000' }), { al: 'center' }), { w: i < contacts.length - 1 ? cw2 : W - cw2 * (contacts.length - 1), borders: null });
     })], { mar: [40, 80, 60, 80] });
   }
-  footer += wt_([W - Math.round(W * 0.3) - 400, 140, 260, Math.round(W * 0.3)], [{ h: 110, exact: true, cells: [
-    wc_(wp_('', { line: 120 }), { w: W - Math.round(W * 0.3) - 400, fill: ac }), wc_(wp_('', { line: 120 }), { w: 140 }),
-    wc_(wp_('', { line: 120 }), { w: 260, fill: ac }), wc_(wp_('', { line: 120 }), { w: Math.round(W * 0.3), fill: grey })] }], { mar: [0, 0, 0, 0] });
   footer += wp_('', { line: 120 });
 
   const sect = '<w:sectPr><w:footerReference w:type="default" r:id="rIdFooter"/><w:pgSz w:w="11906" w:h="16838"/>' +
     '<w:pgMar w:top="760" w:right="850" w:bottom="900" w:left="850" w:header="400" w:footer="300" w:gutter="0"/></w:sectPr>';
   return {
+    images: L.unitLogo ? [L.unitLogo] : [],
     document: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document ' + W_NS + '><w:body>' + body + sect + '</w:body></w:document>',
     footer: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:ftr ' + W_NS + '>' + footer + '</w:ftr>'
   };
@@ -259,19 +271,18 @@ function docxToPdf_(docx, folderId, name) {
 
 /** PDF cadangan langsung dari HTML (dipakai bila konversi Google Docs gagal). */
 function checklistHtml_(L) {
-  const ac = '#' + hex_(L.color, '934541');
   const rows = L.items.map(function (i, n) {
     return '<tr><td style="text-align:center">' + (n + 1) + '</td><td>' + esc_(i.label) + '</td><td style="text-align:center">' + (i.received ? '&#9745;' : '&#9744;') + '</td><td>' +
       (i.received ? (CHECK_STATUS[normItemSt_(i.status)] || '-') : 'Belum diterima') + '</td><td>' + esc_(i.note) + '</td></tr>';
   }).join('');
   const ident = L.identity.map(function (p) { return '<tr><td style="width:32%;font-weight:bold">' + esc_(p[0]) + '</td><td>: ' + esc_(p[1]) + '</td></tr>'; }).join('');
-  return '<html><body style="font-family:Arial,sans-serif;font-size:10pt;color:#1f2937">' +
-    '<div style="border-bottom:4px solid ' + ac + ';padding-bottom:6px"><div style="font-size:15pt;font-weight:bold">' + esc_(L.unitName) + '</div><div>' + esc_(L.address) + '</div></div>' +
+  return '<html><body style="font-family:Arial,sans-serif;font-size:10pt;color:#000">' +
+    kopHtml_(L.unitName, L.address, L.phone, L.email, '', { logoDoc: L.unitLogoData }) +
     '<h2 style="text-align:center;margin:16px 0 2px">CHECKLIST PENGAJUAN</h2><div style="text-align:center;font-style:italic">' + esc_(L.subtitle) + '</div>' +
-    '<div style="text-align:center;font-size:8pt;color:#666">No. ' + esc_(L.letterNo) + '</div>' +
-    '<h4 style="background:' + ac + ';color:#fff;padding:4px 8px">IDENTITAS PENGAJUAN</h4><table style="width:100%">' + ident + '</table>' +
-    '<table style="width:100%;border-collapse:collapse;margin-top:10px" border="1" cellpadding="5"><tr style="background:' + ac + ';color:#fff"><th>No</th><th>Persyaratan</th><th>Diterima</th><th>Status</th><th>Catatan</th></tr>' + rows + '</table>' +
-    '<h4 style="background:' + ac + ';color:#fff;padding:4px 8px">HASIL PEMERIKSAAN: ' + esc_(CHECK_RESULT[L.result]) + '</h4><p><i>' + esc_(L.note || '-') + '</i></p>' +
+    '<div style="text-align:center;font-size:8pt;color:#000">No. ' + esc_(L.letterNo) + '</div>' +
+    '<h4 style="background:#e6e6e6;padding:4px 8px">IDENTITAS PENGAJUAN</h4><table style="width:100%">' + ident + '</table>' +
+    '<table style="width:100%;border-collapse:collapse;margin-top:10px" border="1" cellpadding="5"><tr style="background:#e6e6e6"><th>No</th><th>Persyaratan</th><th>Diterima</th><th>Status</th><th>Catatan</th></tr>' + rows + '</table>' +
+    '<h4 style="background:#e6e6e6;padding:4px 8px">HASIL PEMERIKSAAN: ' + esc_(CHECK_RESULT[L.result]) + '</h4><p><i>' + esc_(L.note || 'Tidak ada catatan') + '</i></p>' +
     '<table style="width:100%;margin-top:24px"><tr><td></td><td style="width:38%;text-align:center">Pemeriksa<br><br><br><br><b><u>' + esc_(L.checker) + '</u></b><br>' + esc_(L.dateText) + '</td></tr></table></body></html>';
 }
 
@@ -296,16 +307,10 @@ function createChecklistLetter_(r, det, items, result, note, u) {
     ['Jenis Pengajuan', r.jenis || '-'], ['Diajukan oleh', (r.createdByName || '-') + (requester.name ? ' (' + requester.name + ')' : '')]]
     .concat(extra).concat([['Tanggal Pemeriksaan', idDate_(now)], ['Pemeriksa', u.name]]);
   let logo = null;
-  if (owner.logoDoc && /^data:image\/(png|jpeg);base64,/.test(owner.logoDoc)) {
-    try {
-      const bytes = Utilities.base64Decode(owner.logoDoc.split(',')[1]);
-      const sz = imgSize_(bytes);
-      if (sz && sz.w && sz.h) logo = { bytes: bytes, w: sz.w, h: sz.h, ext: sz.ext };
-    } catch (e) { logo = null; }
-  }
+  try { logo = invoiceLogo_(); } catch (e) { logo = bytesLogo_(B_LOGO); }   // Keuangan belum diatur: logo PSCorp bawaan
   const L = {
     color: owner.color, unitName: owner.name, address: owner.address || '', phone: owner.phone || '', email: owner.email || '', website: owner.website || '',
-    logo: logo, letterNo: letterNo, version: version, subtitle: r.serviceName + ' — ' + r.clientName, identity: identity,
+    logo: logo, unitLogo: unitLogo_(owner, 'rIdLogoUnit'), unitLogoData: owner.logoDoc || '', letterNo: letterNo, version: version, subtitle: r.serviceName + ' — ' + r.clientName, identity: identity,
     items: items, result: result, note: note, checker: u.name, dateText: idDate_(now), appName: getSettings_().appName || 'PSCorp'
   };
   const base = letterNo.replace(/\//g, '-') + '_' + r.code;
