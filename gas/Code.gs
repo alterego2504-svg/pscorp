@@ -69,6 +69,11 @@ function routes_() {
     'theme.list': { roles: R_SUPER, fn: hThemeList_ },
     'theme.save': { roles: R_SUPER, fn: hThemeSave_ },
     'theme.delete': { roles: R_SUPER, fn: hThemeDelete_ },
+    'err.report': { roles: R_ALL, fn: hErrReport_ },
+    'err.list': { roles: R_SUPER, fn: hErrList_ },
+    'err.delete': { roles: R_SUPER, fn: hErrDelete_ },
+    'backup.list': { roles: R_SUPER, fn: hBackupList_ },
+    'backup.run': { roles: R_SUPER, fn: hBackupRun_ },
     'logs.list': { roles: R_SUPER, fn: hLogs_ },
     'archive.list': { roles: R_SUPER, fn: hArchiveList_ },
     'archive.prepare': { roles: R_SUPER, fn: hArchivePrepare_ },
@@ -182,7 +187,7 @@ function runOne_(routes, action, payload, base) {
     const data = route.fn(payload || {}, ctx);
     return { ok: true, data: data === undefined ? null : data };
   } catch (e) {
-    if (!e.code) console.error(e && e.stack ? e.stack : e);
+    if (!e.code) { console.error(e && e.stack ? e.stack : e); errSrv_(action, e, base.auth && base.auth.user); }   // update-95
     return { ok: false, error: (e && e.message) || String(e), code: (e && e.code) || 'ERR', data: (e && e.data) || null };
   }
 }
@@ -211,6 +216,7 @@ function doPost(e) {
     return res;
   } catch (err) {
     console.error('doPost gagal (' + req.action + '): ' + (err && err.stack ? err.stack : err));
+    errSrv_('doPost ' + req.action, err);
     try { return json_({ ok: false, error: 'Server gagal memproses: ' + String((err && err.message) || err).slice(0, 300), code: 'SERVER' }); } catch (e2) { return ContentService.createTextOutput('{"ok":false,"error":"Server gagal memproses"}').setMimeType(ContentService.MimeType.JSON); }
   }
 }
@@ -386,14 +392,15 @@ function daily() {
     deleteRows_('Ops', readAll_('Ops').filter(function (o) { return Number(o.createdAt) < now - 30 * 864e5; }));
     deleteRows_('Uploads', readAll_('Uploads').filter(function (o) { return Number(o.createdAt) < now - 8 * 864e5; }));
   });
-  try { cleanCart_(); } catch (e) { console.warn(e); }
-  try { ensureMailer_(); } catch (e) { console.warn(e); }   // pengingat jatuh tempo memakai pekerjaan yang sama
-  try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); }
-  try { archiveReminder_(); } catch (e) { console.warn(e); }
-  try { remindCycles_(); } catch (e) { console.warn(e); }
-  try { slaDigest_(); } catch (e) { console.warn(e); }
-  try { cleanDaily_(); } catch (e) { console.warn(e); }
-  try { remindMaint_(); } catch (e) { console.warn(e); }
-  try { backupDb_(false); } catch (e) { console.warn(e); }
-  try { withLock_(function () { deleteRows_('MailQueue', readAll_('MailQueue').filter(function (m) { return m.sentAt && Number(m.sentAt) < Date.now() - 30 * 864e5; })); }); } catch (e) { console.warn(e); }
+  try { cleanCart_(); } catch (e) { console.warn(e); errSrv_('harian: cleanCart', e); }
+  try { ensureMailer_(); } catch (e) { console.warn(e); errSrv_('harian: ensureMailer', e); }   // pengingat jatuh tempo memakai pekerjaan yang sama
+  try { archiveLogs_(Date.now() - 180 * 864e5); } catch (e) { console.warn(e); errSrv_('harian: archiveLogs', e); }
+  try { archiveReminder_(); } catch (e) { console.warn(e); errSrv_('harian: archiveReminder', e); }
+  try { remindCycles_(); } catch (e) { console.warn(e); errSrv_('harian: remindCycles', e); }
+  try { slaDigest_(); } catch (e) { console.warn(e); errSrv_('harian: slaDigest', e); }
+  try { cleanDaily_(); } catch (e) { console.warn(e); errSrv_('harian: cleanDaily', e); }
+  try { remindMaint_(); } catch (e) { console.warn(e); errSrv_('harian: remindMaint', e); }
+  try { backupDb_(false); } catch (e) { console.warn(e); errSrv_('harian: backupDb', e); }
+  try { backupWatch_(); withLock_(function () { deleteRows_('Errors', readAll_('Errors').filter(function (x) { return Number(x.lastAt) < Date.now() - ERR_KEEP_DAYS * 864e5; })); }); } catch (e) { console.warn(e); }
+  try { withLock_(function () { deleteRows_('MailQueue', readAll_('MailQueue').filter(function (m) { return m.sentAt && Number(m.sentAt) < Date.now() - 30 * 864e5; })); }); } catch (e) { console.warn(e); errSrv_('harian: withLock', e); }
 }

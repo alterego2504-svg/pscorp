@@ -619,11 +619,12 @@ var PageSettings = {
   keep: true, live: false,
   render: function (v) {
     var st = v._st = v._st || { tab: 'umum' };
-    var tabs = [['umum', 'Umum'], ['tema', 'Tema'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi'], ['log', 'Log']];
+    var tabs = [['umum', 'Umum'], ['tema', 'Tema'], ['libur', 'Hari libur'], ['kat', 'Kategori'], ['sesi', 'Sesi'], ['galat', 'Galat'], ['cadangan', 'Cadangan'], ['log', 'Log']];
     v.innerHTML = '<div class="head"><h2>Pengaturan</h2></div>' + tabBarHtml(tabs, st.tab) + '<div id="sb">' + loadingHtml() + '</div>';
     var sb = $('#sb', v);
+    var on = $('.tk-tabs [aria-selected=true]', v); if (on) on.parentElement.scrollLeft = on.offsetLeft - (on.parentElement.clientWidth - on.offsetWidth) / 2;   // tab terpilih selalu terlihat
     v.onclick = function (e) { var t = e.target.closest('[data-tab]'); if (!t) return; if (t.dataset.tab === 'libur') return Router.go('holidays'); st.tab = t.dataset.tab; PageSettings.render(v); };
-    tabSwipe(v, ['umum', 'tema', 'kat', 'sesi', 'log'], st.tab, function (k) { st.tab = k; PageSettings.render(v); });
+    tabSwipe(v, ['umum', 'tema', 'kat', 'sesi', 'galat', 'cadangan', 'log'], st.tab, function (k) { st.tab = k; PageSettings.render(v); });
     var fail = function (e) { sb.innerHTML = emptyHtml('alert', e.message); };
     if (st.tab === 'umum') API.call('settings.get').then(function (s) {
       var F = [['appName', 'Nama aplikasi', 'text'], ['sessionDays', 'Sesi login berakhir setelah tidak aktif (hari)', 'number'], ['maxSessions', 'Maks. perangkat login per akun (0 = bebas, 1 = satu perangkat)', 'number'],
@@ -680,6 +681,8 @@ var PageSettings = {
       $('#all', sb).onclick = function () { confirmDlg('Keluarkan semua pengguna lain dari semua perangkat?', 'Logout semua').then(function (ok) { if (ok) API.call('session.revoke', { all: true }).then(function (r) { toast(r.revoked + ' sesi dicabut', 'ok'); PageSettings.render(v); }); }); };
       sb.onclick = function (e) { var b = e.target.closest('[data-sid]'); if (b) API.call('session.revoke', { sid: b.dataset.sid }).then(function () { toast('Sesi dicabut', 'ok'); PageSettings.render(v); }); };
     }).catch(fail);
+    if (st.tab === 'galat') return Health.errors(sb, fail);
+    if (st.tab === 'cadangan') return Health.backups(sb, fail);
     if (st.tab === 'log') API.call('logs.list').then(function (list) {
       sb.innerHTML = '<div class="card scroll-x"><table class="tbl"><thead><tr><th>Waktu</th><th>Pengguna</th><th>Aksi</th><th>Detail</th></tr></thead><tbody>' +
         list.map(function (l) { return '<tr><td class="sm">' + fmtDate(l.ts, true) + '</td><td>' + esc(l.user) + '</td><td><code class="k">' + esc(l.action) + '</code></td><td class="sm">' + esc(l.detail) + '</td></tr>'; }).join('') + '</tbody></table></div>';
@@ -689,6 +692,47 @@ var PageSettings = {
 
 
 /* ================= Arsip (backup ke harddisk) — Superadmin ================= */
+/* ================= Galat & Cadangan (update-95, Pengaturan) ================= */
+var Health = {
+  who: function (r) { var x = ROLES.find(function (k) { return k[0] === r; }); return x ? x[1] : r; },
+  ver: function (v) { return /^\d{9,}$/.test(v) ? fmtDate(Number(v) * 1000, true) : v; },
+  errors: function (sb, fail) {
+    return API.call('err.list').then(function (list) {
+      sb.innerHTML = '';
+      var box = el('div', { class: 'tk-body' }); sb.append(box);
+      if (!list.length) { box.innerHTML = emptyHtml('check', 'Tidak ada galat', { tone: 'ok', sub: 'Kerusakan di aplikasi tercatat otomatis di sini' }); return; }
+      box.append(el('div', { class: 'tk-list' }, list.map(function (r) {
+        var info = [r.src === 'server' ? 'Server' : 'Aplikasi', r.page, r.n + ' kali' + (r.users ? ', ' + r.users + ' orang' : '')].filter(Boolean).join(' · ');
+        var text = ['Galat PSCorp: ' + r.msg, 'Sumber: ' + (r.src === 'server' ? 'server' : 'aplikasi') + ', ' + r.page, 'Letak: ' + (r.at || '-'), 'Jumlah: ' + r.n + ' kali, ' + r.users + ' orang', 'Pertama: ' + fmtDate(r.firstAt, true) + ', terakhir: ' + fmtDate(r.lastAt, true), 'Terakhir oleh: ' + (r.role ? Health.who(r.role) : '-'), 'Perangkat: ' + (r.device || '-'), 'Versi: ' + (r.ver ? Health.ver(r.ver) : '-')].join('\n');
+        return el('div', { class: 'tk-card', style: 'cursor:default' }, el('div', { class: 'tk-t', style: 'overflow-wrap:anywhere' }, r.msg), el('div', { class: 'tk-s' }, info), (r.names || []).length ? el('div', { class: 'tk-s' }, 'Dialami ' + r.names.join(', ') + (r.users > r.names.length ? ', dan ' + (r.users - r.names.length) + ' lainnya' : '')) : null,
+          el('div', { class: 'tk-meta' }, 'Terakhir ' + fmtDate(r.lastAt, true) + (r.device ? ' · ' + r.device : '')),
+          el('div', { class: 'row', style: 'gap:8px' }, el('button', { class: 'btn soft sm', type: 'button', onclick: function () { (navigator.clipboard ? navigator.clipboard.writeText(text) : Promise.reject()).then(function () { toast('Rincian galat disalin', 'ok'); }).catch(function () { modal({ title: 'Rincian galat', body: el('textarea', { rows: 9, readonly: true }, text), actions: [{ label: 'Tutup' }] }); }); } }, 'Salin'),
+            el('button', { class: 'btn sm', type: 'button', onclick: function (e) { var b = e.currentTarget; busy(b, true); API.call('err.delete', { ids: [r.id] }).then(function () { b.closest('.tk-card').remove(); if (!box.querySelector('.tk-card')) Health.errors(sb, fail); }).catch(function (x) { busy(b, false); toast(x.network ? 'Butuh sinyal' : x.message, 'err'); }); } }, 'Sudah diperbaiki')));
+      })));
+    }).catch(fail);
+  },
+  backups: function (sb, fail) {
+    return API.call('backup.list').then(function (d) {
+      sb.innerHTML = '';
+      var box = el('div', { class: 'tk-body' }), st = el('div', { class: 'note', hidden: true }); sb.append(box);
+      var go = function (start, b) {
+        if (b) busy(b, true); st.hidden = false; st.textContent = 'Membuat cadangan…';
+        var bad = 0, step = function (s) { return API.call('backup.run', s ? { start: 1 } : {}, 300000).then(function (r) { bad = 0; if (r.done) return; st.textContent = 'Membuat cadangan ' + Math.min(r.i + 1, r.n) + ' dari ' + r.n; return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { return step(); }); }, function (e) { if (e.network && ++bad < 5) return new Promise(function (ok) { setTimeout(ok, 5000); }).then(function () { return step(); }); throw e; }); };
+        step(start).then(function () { toast('Cadangan selesai', 'ok'); }).catch(function (e) { toast(e.network ? 'Sinyal terputus. Cadangan dilanjutkan server.' : e.message, 'err'); }).finally(function () { if (document.body.contains(box)) Health.backups(sb, fail); });
+      };
+      box.append(el('button', { class: 'btn primary block', type: 'button', disabled: !!d.run, onclick: function (e) { go(true, e.currentTarget); } }, 'Cadangkan sekarang'), st);
+      if (d.url) box.append(PageReset.link(d.url, 'Buka folder cadangan'));
+      if (d.run) { st.hidden = false; st.textContent = 'Cadangan sedang dibuat, ' + d.run.i + ' dari ' + d.run.n + ' selesai.'; }
+      if (!d.rows.length) { box.append(el('div', { html: emptyHtml('archive', 'Belum ada catatan cadangan', { sub: 'Cadangan otomatis berjalan setiap Minggu' }) })); return; }
+      box.append(el('div', { class: 'tk-list' }, d.rows.map(function (r) {
+        var bad = r.items.filter(function (x) { return x[1]; }), good = r.items.filter(function (x) { return !x[1]; }).map(function (x) { return x[0]; });
+        return el('div', { class: 'tk-card', style: 'cursor:default' }, el('div', { class: 'tk-top' }, el('div', { class: 'grow' }, el('div', { class: 'tk-t' }, fmtDate(r.at, true)), el('div', { class: 'tk-s' }, r.ok + ' dari ' + r.total + ' berhasil · ' + (r.by || 'Otomatis'))), el('div', { class: 'tk-bd', html: bad.length ? stChip('Gagal', bad.length + ' gagal') : stChip('Selesai', 'Lengkap') })),
+          bad.map(function (x) { return el('div', { class: 'note err' }, el('b', null, x[0]), el('div', { class: 'sm' }, x[1])); }), good.length ? el('div', { class: 'tk-meta' }, good.join(', ')) : null);
+      })));
+    }).catch(fail);
+  }
+};
+
 /* ================= Bersihkan Data (update-93, Superadmin) ================= */
 var WIPE_TYPES = [['req', 'Pengajuan'], ['so', 'Pesanan Support'], ['clean', 'Checklist GA'], ['dmg', 'Laporan kerusakan'], ['info', 'Informasi'], ['event', 'Kegiatan'], ['leave', 'Cuti & izin']];
 var PageWipe = {
@@ -791,7 +835,7 @@ var PageReset = {
     if (d.last) { var c = dtCard('Reset terakhir', null); c.append(dtKv([['Waktu', fmtDate(d.last.at, true)], ['Salinan', d.last.n + ' spreadsheet']])); col.append(c, PageReset.link(d.last.url)); }
     col.append(el('button', { class: 'btn danger block', type: 'button', onclick: function () { if (d.phase) PageReset.run(v, d); else PageReset.ask(v, d); } }, d.phase ? 'Lanjutkan reset' : 'Reset semua data'));
   },
-  link: function (url) { return el('a', { class: 'btn soft block', href: url, target: '_blank', rel: 'noopener', onclick: function (e) { if (Native.available) { e.preventDefault(); Native.call('openExternal', { url: url }); } } }, 'Buka folder salinan'); },
+  link: function (url, label) { return el('a', { class: 'btn soft block', href: url, target: '_blank', rel: 'noopener', onclick: function (e) { if (Native.available) { e.preventDefault(); Native.call('openExternal', { url: url }); } } }, label || 'Buka folder salinan'); },
   ask: function (v, d) {
     var pw = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password Superadmin' }), w = el('input', { type: 'text', autocomplete: 'off', autocapitalize: 'characters', spellcheck: false, 'aria-label': 'Ketik ' + d.word });
     modal({ title: 'Reset semua data?', body: el('div', null, el('div', { class: 'note dz-note' }, icEl('alert', 'sm'), ' Data pekerjaan ', el('b', null, 'semua unit'), ' dihapus permanen. Aplikasi terkunci selama proses. ' + d.sheets + ' spreadsheet disalin dulu, dan reset batal bila ada salinan yang gagal.'),

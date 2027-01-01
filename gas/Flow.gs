@@ -63,10 +63,11 @@ function queueMail_(to, subject, html, logoCompanyId) {
  *  Bila kuota email harian habis, sisa email menunggu dan dikirim esok hari (tidak hilang). */
 function mailer() {
   if (resetTick_()) return 0;   // update-94
-  try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); }   // update-83
-  try { krRemind_(); } catch (e) { console.warn('pengingat Tim Kreatif: ' + e.message); }   // update-86
-  try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); }   // update-68
-  try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); }
+  try { backupTick_(); } catch (e) { errSrv_('cadangan', e); }   // update-95
+  try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); errSrv_('titipan dokumen', e); }   // update-83
+  try { krRemind_(); } catch (e) { console.warn('pengingat Tim Kreatif: ' + e.message); errSrv_('pengingat Tim Kreatif', e); }   // update-86
+  try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); errSrv_('pengingat Messenger', e); }   // update-68
+  try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); errSrv_('jatuh tempo tagihan', e); }
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('MAIL_PENDING')) return 0;
   let quota = 0;
@@ -211,51 +212,7 @@ function slaDigest_() {
   });
 }
 
-/* =================== backup database mingguan =================== */
-function backupDb_(force) {
-  if (!force && Utilities.formatDate(new Date(), tz_(), 'u') !== '7') return 0;   // Minggu
-  const props = PropertiesService.getScriptProperties();
-  let folder = null;
-  const fid = props.getProperty('DB_BACKUP_FOLDER_ID');
-  if (fid) { try { folder = DriveApp.getFolderById(fid); } catch (e) { folder = null; } }
-  if (!folder) {
-    let parent = null;
-    try { const it = DriveApp.getFileById(ss_().getId()).getParents(); if (it.hasNext()) parent = it.next(); } catch (e) { parent = null; }
-    folder = parent ? parent.createFolder('PSCorp - Backup DB') : DriveApp.createFolder('PSCorp - Backup DB');
-    props.setProperty('DB_BACKUP_FOLDER_ID', folder.getId());
-  }
-  const stamp = Utilities.formatDate(new Date(), tz_(), 'yyyy-MM-dd');
-  const sources = [['DB Pusat', ss_().getId()]];
-  if (props.getProperty('MODULE_DB_ID')) sources.push(['DB Modul', props.getProperty('MODULE_DB_ID')]);
-  readAll_('Companies').forEach(function (c) { if (c.sheetId && c.type !== 'pusat') sources.push(['Unit ' + (c.code || c.name), c.sheetId]); });
-  // data keuangan (tagihan & Catatan Unit milik Unit Usaha) dicadangkan ke folder keuangan Unit Pusat, bukan ke folder umum
-  if (pstReady_()) {
-    let fin = null;
-    try { fin = bFolder_('Backup'); } catch (e) { console.warn('backup keuangan: ' + e.message); }
-    if (fin) {
-      sources.push(['Keuangan', pstUnit_().sheetId, fin]);
-      readAll_('Companies').forEach(function (c) { const x = props.getProperty('FIN_SS_' + c.id); if (x) sources.push(['Catatan ' + (c.code || c.name), x, fin]); });
-    }
-  }
-  const general = folder;
-  let n = 0;
-  sources.forEach(function (s) {
-    try {
-      const folder = s[2] || general;
-      const nm = 'Backup ' + s[0] + ' — ' + stamp, pst = s[2] ? storeOf_(pstUnit_().id) : null;
-      let own = false;
-      if (pst) { try { storeCopy_(pst, s[1], nm, 'Backup'); own = true; } catch (e) { console.warn('backup lewat penyimpan: ' + e.message); } }
-      if (!own) DriveApp.getFileById(s[1]).makeCopy(nm, folder);
-      n++;
-      // simpan 8 salinan terakhir per sumber
-      const old = [], it = folder.getFiles();
-      while (it.hasNext()) { const f = it.next(); if (f.getName().indexOf('Backup ' + s[0] + ' — ') === 0) old.push(f); }
-      old.sort(function (a, b) { return b.getName() < a.getName() ? -1 : 1; }).slice(8).forEach(function (f) { trashFile_(f.getId()); });
-    } catch (e) { console.warn('backup ' + s[0] + ': ' + e.message); }
-  });
-  log_('', 'backup_db', n + ' file');
-  return n;
-}
+/* Backup mingguan: Health.gs (update-95) */
 
 /* =================== pindah tangan pekerjaan (karyawan keluar) =================== */
 function hUserTransfer_(p, ctx) {

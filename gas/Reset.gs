@@ -10,7 +10,7 @@
 const RESET_WORD = 'RESET';
 /** Daftar yang dihapus. Tab yang tidak tertulis di sini tidak pernah disentuh. */
 const RESET_TABS = {
-  db: ['Requests', 'Documents', 'DocRequests', 'Cycles', 'SupportOrders', 'Trips', 'Actions', 'Infos', 'Clients', 'Carts', 'Uploads', 'Notifications', 'MailQueue', 'Ops', 'Logs'],
+  db: ['Requests', 'Documents', 'DocRequests', 'Cycles', 'SupportOrders', 'Trips', 'Actions', 'Infos', 'Clients', 'Carts', 'Uploads', 'Notifications', 'MailQueue', 'Ops', 'Logs', 'Errors', 'Backups'],
   modul: ['Chats', 'Leaves', 'Events', 'Attendance', 'CleanLogs', 'Damages'],
   kerja: ['Pengajuan', 'Riwayat', 'Dokumen', 'Checklist', 'PermintaanDokumen', 'Siklus', 'DokumenKeluar', 'Keuangan'],
   support: ['Pesanan', 'LogProgres', 'Dokumen', 'Keuangan'],

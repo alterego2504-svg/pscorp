@@ -100,6 +100,7 @@ var TabDrag = (function () {
 function stChip(s, label) { return '<span class="' + stClass(s) + '">' + esc(label || s) + '</span>'; }
 
 function toast(msg, type) {
+  Bug.text(msg);
   var t = el('div', { class: 'tst ' + (type || '') }, msg);
   $('#toast').append(t);
   setTimeout(function () { t.remove(); }, type === 'err' ? 4800 : 2600);
@@ -160,6 +161,7 @@ function loadingHtml() { return '<div class="loading"><div class="spin"></div></
 var EmSeen = {};
 /** Keadaan kosong. o (opsional): { sub, tone: 'ok', btn: { label, href } | { label, id } }. update-66: ikon dalam lingkaran + judul. */
 function emptyHtml(icon, text, o) {
+  if (icon === 'alert') Bug.text(text);
   o = o || {};
   var b = o.btn ? (o.btn.href ? '<a class="btn primary em-btn" href="' + esc(o.btn.href) + '">' + esc(o.btn.label) + '</a>' : '<button class="btn primary em-btn" type="button" id="' + esc(o.btn.id) + '">' + esc(o.btn.label) + '</button>') : '';
   // animasi muncul hanya sekali per halaman dibuka (bukan tiap gambar ulang, ketikan pencarian, atau sinkron)
@@ -251,6 +253,38 @@ var Demo = {
 };
 if (DEMO_URL && LS.get('demo', null)) { Demo.on = true; CFG.API_URL = DEMO_URL; }
 
+/* ================= Pencatat galat otomatis (update-95) ================= */
+/* Hanya kerusakan teknis: pesan, letaknya di kode, nama halaman, perangkat, versi. Isi formulir & chat tidak pernah ikut. */
+var Bug = {
+  seen: {}, t: null,
+  skip: /ResizeObserver loop|^Script error|AbortError|aborted|NotAllowedError|play\(\)|Failed to fetch|Load failed|NetworkError|Loading chunk|The operation was/i,
+  add: function (e, page) {
+    try {
+      if (!e || e.network || e.code) return;   // tanpa sinyal & pesan biasa dari server bukan kerusakan
+      var m = (e.name && e.name !== 'Error' ? e.name + ': ' : '') + String(e.message || e);
+      if (!m || Bug.skip.test(m)) return;
+      var s = String(e.stack || '').split('\n').filter(function (l) { return /:\d+/.test(l) && l.indexOf(String(e.message)) < 0; }).slice(0, 4).map(function (l) { return l.trim().replace(/https?:\/\/[^/]+\//g, '').replace(/\?[^:)]*/g, ''); }).join('\n');
+      var k = m + '|' + s.split('\n')[0], q = LS.get('errs', []), now = Date.now(), old = q.find(function (x) { return x.m + '|' + x.s.split('\n')[0] === k; });
+      if (old) { old.n++; old.t = now; }
+      else if (Bug.seen[k] && now - Bug.seen[k].t < 300000) { Bug.seen[k].n++; return; }   // baru saja dikirim: dihitung, dikirim nanti
+      else if (q.length < 20) q.push({ m: m.slice(0, 300), s: s.slice(0, 600), p: page || String(location.hash).replace(/^#\/?/, '').split('/')[0] || 'beranda', v: String(CFG.UI_VERSION || ''), d: deviceLabel(), t: now, n: 1 + ((Bug.seen[k] || {}).n || 0) });
+      Bug.seen[k] = { t: now, n: 0 };
+      LS.set('errs', q); Bug.later();
+    } catch (x) { /* pencatat tidak boleh menimbulkan galat baru */ }
+  },
+  /** Galat teknis yang sempat ditampilkan halaman sebagai pesan. */
+  text: function (t) { if (/is not (defined|a function|iterable|an object)|Cannot (read|set) propert|undefined is not|null is not|Unexpected token|Maximum call stack|Invalid (Date|time value|array length)|Assignment to constant/i.test(String(t))) Bug.add({ message: String(t) }); },
+  later: function () { clearTimeout(Bug.t); Bug.t = setTimeout(Bug.flush, 4000); },
+  flush: function () {
+    var q = LS.get('errs', []); if (!q.length || !S.token || Demo.on) return;
+    var part = q.slice(0, 10);
+    API.call('err.report', { list: part }).then(function () { LS.set('errs', LS.get('errs', []).slice(part.length)); if (q.length > 10) Bug.later(); })
+      .catch(function (e) { if (!e.network && e.code !== 'BUSY') LS.set('errs', []); });   // tanpa sinyal: disimpan, dikirim saat tersambung
+  }
+};
+window.addEventListener('error', function (ev) { if (ev.error) Bug.add(ev.error); });
+window.addEventListener('unhandledrejection', function (ev) { if (ev.reason) Bug.add(ev.reason); });
+
 /* ================= API ke GAS ================= */
 var API = {
   /** ms: batas menunggu. Tanpa batas, jawaban yang hilang di jalan membuat tombol berputar terus (update-87). */
@@ -260,7 +294,7 @@ var API = {
     return fetch(CFG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(body), redirect: 'follow', signal: ac ? ac.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
       .then(function (j) { clearTimeout(tm); return j; })
-      .catch(function (e) { clearTimeout(tm); var x = new Error('Tidak ada koneksi ke server'); x.network = true; x.cause = e; throw x; });
+      .catch(function (e) { clearTimeout(tm); if (e instanceof SyntaxError || /^HTTP 5/.test(e.message)) Bug.add({ message: 'Server membalas halaman galat, bukan data' + (/^HTTP/.test(e.message) ? ' (' + e.message + ')' : '') }, 'aksi ' + String((body && body.action) || '')); var x = new Error('Tidak ada koneksi ke server'); x.network = true; x.cause = e; throw x; });
   },
   call: function (action, payload, ms) {
     return API.post({ action: action, token: S.token, payload: payload || {}, meta: meta() }, ms).then(function (r) {
@@ -351,7 +385,7 @@ var Sync = {
     var ids = !full && Date.now() - (Sync.idsAt || 0) > 30 * 60000;
     Sync.running = API.call('sync', { since: full ? 0 : DB.since, ids: ids ? 1 : 0 }, 120000).then(function (d) {
       if (ids) Sync.idsAt = Date.now();
-      Sync.merge(d); Sync.setDot(''); $('#offline').hidden = true; Lock.hide();
+      Sync.merge(d); if (LS.get('errs', []).length) Bug.later(); Sync.setDot(''); $('#offline').hidden = true; Lock.hide();
     }).catch(function (e) {
       Sync.setDot(e.network ? 'err' : '');
       if (e.network) $('#offline').hidden = false;
@@ -401,7 +435,7 @@ var Sync = {
 
 /* ================= Antrean perintah (optimistic UI + coba ulang) ================= */
 /* Outbox (antrean offline) ada di offline.js */
-window.addEventListener('online', function () { $('#offline').hidden = true; Outbox.flush(); Sync.check(); });
+window.addEventListener('online', function () { $('#offline').hidden = true; Bug.later(); Outbox.flush(); Sync.check(); });
 
 /* ================= Keranjang (lokal dulu, disimpan ke server diam-diam) ================= */
 var Cart = {

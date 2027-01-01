@@ -37,6 +37,8 @@ const SHEETS = {
   Notifications: ['id', 'userId', 'title', 'body', 'link', 'read', 'createdAt'],
   Settings: ['key', 'value'],
   Logs: ['ts', 'userId', 'action', 'detail'],
+  Errors: ['id', 'src', 'msg', 'at', 'page', 'n', 'users', 'firstAt', 'lastAt', 'lastBy', 'lastRole', 'ver', 'device'],
+  Backups: ['id', 'at', 'doneAt', 'by', 'total', 'ok', 'items'],
   Holidays: ['id', 'day', 'name', 'type', 'unitIds', 'createdBy', 'createdAt', 'deleted'],
   Themes: ['id', 'name', 'image', 'start', 'end', 'scope', 'text', 'createdBy', 'createdAt', 'updatedAt', 'deleted', 'color'],
   Actions: ['id', 'requestId', 'act', 'userId', 'userName', 'role', 'companyId', 'at'],
