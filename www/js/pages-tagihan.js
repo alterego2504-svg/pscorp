@@ -114,7 +114,7 @@ var Bill = (function () {
     if (keys.indexOf(st.tab) < 0) st.tab = keys[0];
     v.innerHTML = '<div class="tk-head has-tabs"><div class="tk-tabs" role="tablist" aria-label="' + o.label + '">' + o.tabs.map(function (t) {
       return '<button type="button" role="tab" data-t="' + t[0] + '" aria-selected="' + (st.tab === t[0]) + '">' + t[1] + (t[2] ? ' <span class="dt-n">' + t[2] + '</span>' : '') + '</button>';
-    }).join('') + tools(o.cur) + '</div></div>';
+    }).join('') + (o.tools || tools(o.cur)) + '</div></div>';
     var pager = el('div', { class: 'hp tk-pager' });
     var draw = function () { keys.forEach(function (k) { if (o.panel) $('.bl-tiles', panes[k]).innerHTML = o.panel(k); var b = o.body(k); $('.tk-body', panes[k]).className = 'tk-body' + (/^<div class="tk-urg"/.test(b) && /<div class="tk-rest"><div/.test(b) ? ' two' : ''); $('.tk-body', panes[k]).innerHTML = b; }); };
     keys.forEach(function (k) {
@@ -548,6 +548,7 @@ var Bill = (function () {
   var ROUTES = ['ready', 'open', 'bills', 'bill', 'billnew', 'billrev', 'finrep', 'accounts', 'finset', 'keu'];
   return {
     on: on, need: need, tools: tools,
+    kit: { sec: sec, hit: hit, listPage: listPage, money: money, proofFile: proofFile, save: save, shareWa: shareWa, run: run, opId: opId },   // dipakai Pengajuan Keuangan
     /** Tagihan berlaku yang memuat pengajuan ini (hanya akun yang melihat tagihannya). */
     ofReq: function (id) { return on() ? K().bills.find(function (b) { return b.status !== 'batal' && b.jobs.some(function (j) { return j.requestId === id; }); }) || null : null; },
     cancelWho: function (b) { return b.cancelBy === 'pusat' ? 'Unit Pusat' : b.cancelBy === 'owner' ? 'Admin Finance ' + cn(b.ownerId) : 'Direktur ' + cn(b.approverId); },

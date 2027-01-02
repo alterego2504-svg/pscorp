@@ -3,7 +3,7 @@
  * Data & berkas disimpan di Spreadsheet dan folder Drive milik Unit Pusat (diisi Superadmin di Organisasi → Unit Pusat).
  * Selama belum diisi, seluruh modul tersembunyi. Superadmin tidak punya akses, termasuk saat me-remote akun lain.
  */
-const PST_TABLES = ['Paket', 'Tagihan', 'Rekening', 'BukaTagihan', 'FinSettings', 'FinCounters', 'FinSigns'];
+const PST_TABLES = ['Paket', 'Tagihan', 'Rekening', 'BukaTagihan', 'FinSettings', 'FinCounters', 'FinSigns', 'Dana'];
 let _pss = null;
 function pstUnit_() { return readAll_('Companies').find(function (c) { return c.type === 'pusat' && c.status !== 'disabled'; }) || null; }
 function pstReady_() { const c = pstUnit_(); return !!(c && c.sheetId && c.driveFolderId); }
@@ -62,14 +62,14 @@ function hBillSettingsSave_(p, ctx) {
 /* ---------- tanda tangan & stempel (satu gambar per akun, diunggah Superadmin di Organisasi) ----------
  * Muncul di invoice HANYA untuk orang yang benar-benar bertindak: penagih saat mengajukan, Pusat saat memverifikasi, Direktur Unit Usaha saat menyetujui.
  * Gambar yang berlaku saat itu disalin ke FinSigns, jadi invoice lama tidak ikut berubah bila gambarnya diganti. */
-const SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uu', 'dir_pst', 'fin_pst'];
+const SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // dir_uk: Surat Persetujuan (update-98)
 function signRow_(userId) { const r = findBy_('Signs', 'userId', userId); return r && r.data ? r : null; }
 function hSignGet_(p) { const r = signRow_(str_(p.id, 40)); return { data: r ? r.data : '' }; }
 /** Superadmin: pasang / hapus gambar. payload: {id, data: 'data:image/…' | ''} */
 function hSignSave_(p, ctx) {
   const u = getUser_(str_(p.id, 40)), data = String(p.data || '');
   if (!u) throw err_('Akun tidak ditemukan');
-  if (data && SIGN_ROLES.indexOf(u.role) < 0) throw err_('Peran ini tidak menandatangani invoice', 'VALIDATION');
+  if (data && SIGN_ROLES.indexOf(u.role) < 0) throw err_('Peran ini tidak menandatangani surat', 'VALIDATION');
   if (data && (data.length > 45000 || !/^data:image\/(png|jpeg);base64,/.test(data))) throw err_('Gambar tanda tangan tidak valid atau terlalu besar', 'VALIDATION');
   withLock_(function () {
     const r = findBy_('Signs', 'userId', u.id), row = { userId: u.id, data: data, updatedAt: Date.now() };
@@ -77,7 +77,7 @@ function hSignSave_(p, ctx) {
   });
   log_(ctx.user.id, data ? 'sign_save' : 'sign_delete', u.username);
   // pemiliknya tahu bila gambar tanda tangannya dipasang, diganti, atau dihapus
-  notifyUsers_([u.id], data ? 'Tanda tangan Anda diperbarui' : 'Tanda tangan Anda dihapus', 'Dipakai di invoice yang Anda proses. Dipasang oleh ' + ctx.user.name + '. Hubungi Superadmin bila tidak sesuai.', '');
+  notifyUsers_([u.id], data ? 'Tanda tangan Anda diperbarui' : 'Tanda tangan Anda dihapus', 'Dipakai di invoice dan surat yang Anda proses. Dipasang oleh ' + ctx.user.name + '. Hubungi Superadmin bila tidak sesuai.', '');
   return { data: data };
 }
 /** Catat siapa yang bertindak sebagai side ('owner' | 'pusat' | 'payer') beserta gambarnya saat ini. */

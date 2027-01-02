@@ -16,7 +16,7 @@ NAVS.kreatif_us = NAVS.team_us;   // Tim Kreatif (update-86): menu sama dengan T
 NAVS.ga_uk = NAVS.ga_uu = [['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']];
 var NAV_MAIN = 4;
 /** Menu peran ini; modul Keuangan ikut tampil setelah diatur Superadmin di Unit Pusat (update-82). */
-function navOf(r) { var n = NAVS[r]; return n && window.Bill ? Bill.nav(r, n) : n; }
+function navOf(r) { var n = NAVS[r]; if (n && window.Bill) n = Bill.nav(r, n); return n && window.Dana ? Dana.nav(r, n) : n; }
 NAVS.admin_uk = NAVS.dir_uk;
 NAVS.marketing_uk = NAVS.marketing;   // Marketing Unit Kerja: sama seperti Marketing (mengajukan layanan Unit Kerja lain)
 ['admin_uk', 'dir_uk', 'admin_uu', 'dir_uu'].forEach(function (r) {   // update-84: Kebersihan (GA) setelah Inventaris
@@ -80,6 +80,13 @@ Router.add(/^keu$/, guard(PageKeu, ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 
   Router.add(/^accounts$/, guard(P.accounts, PST));
   Router.add(/^finset$/, guard(P.set, PST));
 })(Bill.pages);
+(function (P) {   // update-98: Pengajuan Keuangan
+  Router.add(/^dana$/, guard(P.list, Dana.roles));
+  Router.add(/^dana\/new$/, guard(P.make, ['admin_uu', 'fin_uk', 'admin_us']));
+  Router.add(/^dana\/jenis$/, guard(P.kinds, ['fin_pst']));
+  Router.add(/^dana\/rev\/(.+)$/, guard(P.revise, ['admin_uu', 'fin_uk', 'admin_us', 'dir_uu', 'dir_uk']));
+  Router.add(/^dana\/(.+)$/, guard(P.one, Dana.roles));
+})(Dana.pages);
 Router.add(/^ops$/, guard(PageOps, R.us));
 Router.add(/^res$/, guard(PageResources, R.us));
 Router.add(/^today$/, guard(PageToday, R.team));

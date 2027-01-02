@@ -14,7 +14,7 @@ const RESET_TABS = {
   modul: ['Chats', 'Leaves', 'Events', 'Attendance', 'CleanLogs', 'Damages'],
   kerja: ['Pengajuan', 'Riwayat', 'Dokumen', 'Checklist', 'PermintaanDokumen', 'Siklus', 'DokumenKeluar', 'Keuangan'],
   support: ['Pesanan', 'LogProgres', 'Dokumen', 'Keuangan'],
-  pusat: ['Tagihan', 'Paket', 'BukaTagihan', 'FinCounters', 'FinSigns'],
+  pusat: ['Tagihan', 'Paket', 'BukaTagihan', 'FinCounters', 'FinSigns', 'Dana'],
   catatan: ['Keuangan'],
   arsip: []
 };

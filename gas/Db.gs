@@ -14,6 +14,7 @@ const SHEETS = {
   FinSettings: ['key', 'value'],
   FinCounters: ['key', 'n'],
   FinSigns: ['id', 'data'],
+  Dana: ['id', 'no', 'companyId', 'approverId', 'kind', 'purpose', 'amount', 'status', 'rev', 'files', 'note', 'noteBy', 'createdBy', 'createdByName', 'createdAt', 'updatedAt', 'steps', 'signs', 'doc', 'history'],
   Companies: ['id', 'name', 'code', 'type', 'parentId', 'logo', 'color', 'status', 'driveFolderId', 'sheetId', 'createdAt', 'address', 'phone', 'email', 'website', 'logoDoc', 'location', 'storeUrl', 'storeMail'],
   Users: ['id', 'username', 'name', 'email', 'role', 'subRole', 'companyId', 'status', 'passHash', 'salt', 'createdAt', 'updatedAt', 'remoteBy', 'remoteName', 'remoteUntil', 'remoteToken'],
   Sessions: ['token', 'userId', 'createdAt', 'expiresAt', 'lastSeen', 'platform', 'device', 'ua', 'revoked', 'actorId', 'actorName'],
@@ -158,7 +159,7 @@ function readAll_(name) {
 }
 
 const VERSIONED_TABLES = ['Companies', 'Users', 'Categories', 'Services', 'Requests', 'Documents', 'DocRequests',
-  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes', 'CleanLogs', 'Damages', 'Tagihan', 'Paket', 'Rekening', 'BukaTagihan'];
+  'Cycles', 'SupportOrders', 'Trips', 'Vehicles', 'Notifications', 'Settings', 'Clients', 'Avatars', 'Infos', 'Leaves', 'AssetMaint', 'Holidays', 'Themes', 'CleanLogs', 'Damages', 'Tagihan', 'Paket', 'Rekening', 'BukaTagihan', 'Dana'];
 
 function bust_(name) {
   if (_lockOn) _lockTables[name] = 1;

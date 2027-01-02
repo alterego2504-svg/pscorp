@@ -312,6 +312,7 @@ function myTasks_(u) {
   leaveTasks_(u).concat(maintTasks_(u)).forEach(function (x) { t.push(x); });
   try { t.push.apply(t, krTasks_(u)); } catch (e) { console.warn('tugas Tim Kreatif: ' + e.message); }
   try { t.push.apply(t, cleanTasks_(u)); } catch (e) { console.warn('tugas kebersihan: ' + e.message); }
+  try { t.push.apply(t, danaTasks_(u)); } catch (e) { console.warn('tugas pengajuan keuangan: ' + e.message); }
   try { t.push.apply(t, billTasks_(u)); } catch (e) { console.warn('tugas tagihan: ' + e.message); }
   return t.sort(function (a, b) { return Number(b.at) - Number(a.at); });
 }

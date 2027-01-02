@@ -83,8 +83,8 @@ function hCompanySave_(p, ctx) {
       throw err_('Unit ini sudah punya data. Mengganti Spreadsheet/folder akan memutus data lama — salin data secara manual lalu hubungi pengembang.', 'VALIDATION');
     }
     if (ex && ex.type === 'pusat' && ex.sheetId && ex.sheetId !== sheetId) {
-      let used = false; try { used = readAll_('Tagihan').length > 0; } catch (e) { used = false; }   // lembar lama sudah hilang → boleh diganti
-      if (used) throw err_('Penyimpanan keuangan sudah berisi tagihan. Mengganti Spreadsheet akan memutus data lama. Hubungi pengembang untuk memindahkannya.', 'VALIDATION');
+      let used = false; try { used = readAll_('Tagihan').length + readAll_('Dana').length > 0; } catch (e) { used = false; }   // lembar lama sudah hilang → boleh diganti
+      if (used) throw err_('Penyimpanan keuangan sudah berisi data. Mengganti Spreadsheet akan memutus data lama. Hubungi pengembang untuk memindahkannya.', 'VALIDATION');
     }
     if (ex && ex.type !== p.type && (ex.sheetId || readAll_('Services').some(function (x) { return x.ownerId === ex.id; }))) throw err_('Jenis unit tidak bisa diubah setelah dipakai');
     if (parentId && readAll_('Users').some(function (u) { return u.companyId === obj.id && u.role === 'dir_uu' && u.status === 'active'; })) {

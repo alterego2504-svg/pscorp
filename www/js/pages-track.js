@@ -1379,8 +1379,8 @@ function dashAvg(v, st) {
 }
 
 /* ================= MyTask (update-42) ================= */
-var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', berkas: 'upload', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid', tagihan: 'wallet', bersih: 'broom', rusak: 'wrench', desain: 'brush', hasil: 'image' };
-var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'berkas', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas', 'desain', 'hasil'], 'info'], ['keu', 'Keuangan', ['tagihan'], 'info'], ['ga', 'Kebersihan', ['bersih', 'rusak'], 'warn'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
+var TASK_IC = { kirim: 'send', cuti: 'calendar', rawat: 'wrench', izin: 'check', susulan: 'upload', siklus: 'calendar', berkas: 'upload', periksa: 'clipboard', jadwal: 'clock', terlambat: 'alert', tugas: 'truck', ringkas: 'grid', tagihan: 'wallet', dana: 'send', bersih: 'broom', rusak: 'wrench', desain: 'brush', hasil: 'image' };
+var TASK_CAT = [['req', 'Pengajuan', ['izin', 'periksa', 'berkas', 'susulan', 'siklus', 'kirim'], 'warn'], ['so', 'Support', ['jadwal', 'terlambat', 'tugas', 'desain', 'hasil'], 'info'], ['keu', 'Keuangan', ['tagihan', 'dana'], 'info'], ['ga', 'Kebersihan', ['bersih', 'rusak'], 'warn'], ['hr', 'Cuti & aset', ['cuti', 'rawat'], 'ok'], ['sum', 'Ringkasan', ['ringkas'], 'gray']];
 /** Tombol di kartu MyTask: label + aksi yang langsung dijalankan di halaman tujuan. */
 function taskAct(x) {
   var isReq = /^req\//.test(x.link || ''), isSo = /^so\//.test(x.link || '');
@@ -1398,6 +1398,7 @@ function taskAct(x) {
     case 'cuti': case 'rusak': return { label: 'Tinjau' };
     case 'bersih': return { label: 'Alihkan' };
     case 'tagihan': return { label: /^(\S+)/.exec(x.title)[1].replace('Persetujuan', 'Tinjau') };
+    case 'dana': return { label: /^(\S+)/.exec(x.title)[1].replace('Persetujuan', 'Tinjau') };
     case 'terlambat': case 'rawat': return { label: 'Lihat' };
     default: return { label: 'Buka' };
   }

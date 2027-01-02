@@ -4,7 +4,7 @@ var ROLES = [['superadmin', 'Superadmin', ''], ['dir_uu', 'Direktur Unit Usaha',
   ['dir_uk', 'Direktur Unit Kerja', 'kerja'], ['admin_uk', 'Admin Unit Kerja', 'kerja'], ['fin_uk', 'Admin Finance Unit Kerja', 'kerja'], ['admin_us', 'Admin Unit Support', 'support'], ['team_us', 'Tim Support', 'support'], ['kreatif_us', 'Tim Kreatif', 'support'],
   ['ga_uk', 'GA Unit Kerja', 'kerja'], ['ga_uu', 'GA Unit Usaha', 'usaha'],
   ['dir_pst', 'Direktur Unit Pusat', 'pusat'], ['fin_pst', 'Admin Finance Unit Pusat', 'pusat']];
-var SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // penanda tangan invoice (update-82)
+var SIGN_ROLES = ['fin_uk', 'admin_uk', 'dir_uk', 'dir_uu', 'dir_pst', 'fin_pst'];   // penanda tangan invoice (update-82)
 var CTYPES = [['pusat', 'Unit Pusat'], ['usaha', 'Unit Usaha (pengaju)'], ['kerja', 'Unit Kerja (pemilik layanan)'], ['support', 'Unit Support (antar dokumen, driver)']];
 var COMPANY_LABEL = { usaha: 'Unit Usaha', kerja: 'Unit Kerja', support: 'Unit Support', pusat: 'Unit Pusat' };
 var COLORS = ['blue', 'purple', 'green', 'orange', 'red', 'teal', 'slate', 'maroon', 'indigo', 'gold'];
@@ -507,7 +507,7 @@ var PageOrg = {
       var sign = { old: '', cur: '', ready: !u.id }, signWrap = el('div', { class: 'fld' });
       function signDraw() {
         signWrap.hidden = SIGN_ROLES.indexOf(u.role) < 0; signWrap.innerHTML = '';
-        signWrap.append(el('label', { class: 'lbl' }, 'Tanda tangan & stempel (untuk invoice)'), el('div', { class: 'sg-box' }, sign.cur ? el('img', { src: sign.cur, alt: 'Tanda tangan ' + u.name }) : el('span', { class: 'sm muted' }, sign.ready ? 'Belum ada' : 'Memuat…')),
+        signWrap.append(el('label', { class: 'lbl' }, 'Tanda tangan & stempel (untuk invoice & surat)'), el('div', { class: 'sg-box' }, sign.cur ? el('img', { src: sign.cur, alt: 'Tanda tangan ' + u.name }) : el('span', { class: 'sm muted' }, sign.ready ? 'Belum ada' : 'Memuat…')),
           el('div', { class: 'row', style: 'gap:8px;margin-top:8px' }, el('label', { class: 'btn soft sm', style: 'position:relative' }, sign.cur ? 'Ganti foto' : 'Unggah foto', el('input', { type: 'file', accept: 'image/*', style: 'position:absolute;inset:0;opacity:0', onchange: function (e) {
             var fl = e.target.files[0]; if (fl) compressSign(fl).then(function (d) { sign.cur = d; sign.ready = true; signDraw(); }).catch(function (er) { toast(er.message, 'err'); });
           } })), sign.cur ? el('button', { class: 'btn ghost sm', type: 'button', onclick: function () { sign.cur = ''; signDraw(); } }, 'Hapus') : null));

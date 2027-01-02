@@ -150,6 +150,12 @@ function routes_() {
     'clean.export': { roles: ['admin_uk', 'admin_uu', 'dir_uk', 'dir_uu'], fn: hCleanExport_ },
     'damage.create': { roles: R_GA, fn: hDamageCreate_ },
     'damage.act': { roles: R_CLEAN_ADM.concat(R_GA), fn: hDamageAct_ },
+    'dana.create': { roles: R_DANA, fn: danaFn_(['admin'], hDanaCreate_) },
+    'dana.revise': { roles: R_DANA, fn: danaFn_(['admin', 'direktur'], hDanaRevise_) },
+    'dana.kinds': { roles: R_DANA, fn: danaFn_(['finpst'], hDanaKinds_) },
+    'dana.act': { roles: R_DANA, fn: danaFn_(null, hDanaAct_) },
+    'dana.file': { roles: R_DANA, fn: danaFn_(null, hDanaFile_) },
+    'dana.export': { roles: R_DANA, fn: danaFn_(null, hDanaExport_) },
     'bill.create': { roles: R_FINANCE, fn: billFn_(['admin'], hBillCreate_) },
     'bill.revise': { roles: R_FINANCE, fn: billFn_(['admin'], hBillRevise_) },
     'bill.settle': { roles: R_FINANCE, fn: billFn_(['admin'], hBillSettle_) },
@@ -256,6 +262,7 @@ function hSync_(p, ctx) {
   const changed = function (t) { return !since || tableVersion_(t) >= since; };
   const out = { now: now, v: v, full: !since, me: Object.assign(pubUser_(u), u.actorId ? { name: u.realName, remote: { actorName: u.actorName, until: Number(u.remoteUntil) } } : {}), cfg: publicSettings_() };
   if (spv.RESET_LAST) out.rst = (parseJson_(spv.RESET_LAST, {}) || {}).at || 0;   // update-94: perangkat membuang simpanan sebelum reset
+  out.me.dana = danaOn_(u);
   out.me.keu = billOn_(u);   // modul Keuangan tampil untuk akun ini?
   if (changed('Avatars')) out.photo = avatarOf_(u.id);
   if (changed('Infos')) out.infos = infosFor_(u);
@@ -298,6 +305,9 @@ function hSync_(p, ctx) {
   out.tasks = myTasks_(u);
   if (R_FINANCE.indexOf(u.role) >= 0 && (changed('Requests') || changed('Companies') || changed('Users') || B_TABLES.some(changed))) {
     try { out.keu = billSync_(u); } catch (e) { console.warn('keuangan: ' + e.message); }
+  }
+  if (R_DANA.indexOf(u.role) >= 0 && (changed('Dana') || changed('Companies') || changed('Users'))) {
+    try { out.dana = danaSync_(u); if (out.dana) out.danaKinds = danaKinds_(); } catch (e) { console.warn('pengajuan keuangan: ' + e.message); }
   }
   return out;
 }

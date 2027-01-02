@@ -22,6 +22,7 @@ const SUB_ROLES = ['Messenger', 'Driver', 'Tim Backup'];
 const R_PST = ['dir_pst', 'fin_pst'];   // Unit Pusat: hak keduanya sama, hanya beda jabatan
 const R_FINANCE = ['admin_uu', 'dir_uu', 'fin_uk', 'admin_uk', 'dir_uk', 'dir_pst', 'fin_pst'];   // pemegang data keuangan
 const R_UU = ['dir_uu', 'marketing', 'admin_uu'];
+const R_DANA = ['admin_uu', 'fin_uk', 'admin_us', 'dir_uu', 'dir_uk', 'fin_pst', 'dir_pst'];   // Pengajuan Keuangan (update-98)
 const R_UK = ['dir_uk', 'admin_uk', 'marketing_uk'];
 
 function hashPw_(pw, salt) {
@@ -145,7 +146,7 @@ function hLogin_(p, ctx) {
     }
     if (m.device) { bindDevice_(m.device, u.id, m.platform, m.fcm); CacheService.getScriptCache().remove('pollok_' + str_(m.device, 80)); }
     log_(u.id, 'login', sess.platform + ' ' + sess.device);
-    return { token: sess.token, user: Object.assign(pubUser_(u), { keu: billOn_(u) }) };
+    return { token: sess.token, user: Object.assign(pubUser_(u), { keu: billOn_(u), dana: danaOn_(u) }) };
   });
 }
 
