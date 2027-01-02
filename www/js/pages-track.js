@@ -1649,7 +1649,7 @@ var PageAccount = {
       $('#rwq', v).oninput = drawRw;
       API.call('remote.targets').then(function (l) { all = l; drawRw(); }).catch(function (e) { box.innerHTML = '<p class="muted">' + esc(e.message) + '</p>'; });
     }
-    $('#rs', v).onclick = function () { Sync.run(true).then(function () { toast('Data disinkronkan', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); };
+    $('#rs', v).onclick = function () { UiUpdate.again(); Sync.run(true).then(function () { toast('Data disinkronkan', 'ok'); }).catch(function (e) { toast(e.message, 'err'); }); };
     $('#tn', v).onclick = function () { API.call('notif.test').then(function () { toast('Notifikasi tes dikirim', 'ok'); setTimeout(Sync.check, 1500); }).catch(function (e) { toast(e.message, 'err'); }); };
     if ($('#pf', v)) $('#pf', v).onsubmit = function (e) {
       e.preventDefault(); var b = $('#pb', v); busy(b, true);

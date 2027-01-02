@@ -187,6 +187,7 @@ var PTR = (function () {
     if (!window.scrollY) paint(HOLD, true); else window.scrollTo({ top: 0, behavior: 'smooth' });
     setTimeout(function () { if (busyP) paint(HOLD, true); }, window.scrollY ? 350 : 0);
     var t0 = Date.now();
+    UiUpdate.again();   // update-100
     Sync.run().catch(function () {}).then(function () {
       Outbox.flush(true);
       if (Router.cur) Router.paint(Router.cur);

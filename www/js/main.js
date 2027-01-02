@@ -389,22 +389,32 @@ $('#btnAvatar').onclick = function () { Router.go('account'); };
 /* ---------- Pembaruan tampilan tanpa keluar aplikasi ----------
  * APK/EXE: aplikasi native mengunduh tampilan baru di belakang layar lalu mengirim event "uiUpdate".
  * Web (PWA): cek version.json tiap 30 menit. Tampilan sedang dipakai → tawarkan "Muat ulang" agar isian tidak hilang;
- * tidak terlihat → muat ulang langsung. Data tidak ikut (data selalu dari server lewat sinkron). */
+ * tidak terlihat → muat ulang langsung. Tawaran yang ditutup muncul lagi saat sinkron/segarkan, kembali ke aplikasi, atau 10 menit kemudian (update-100). Data tidak ikut (data selalu dari server lewat sinkron). */
 var UiUpdate = {
-  base: 0, bar: null,
+  base: 0, bar: null, pending: false,
   reload: function () {
     // APK/EXE memuat ulang ke alamat yang sama → WebView bisa mengabaikannya; setelah native mengganti folder tampilan, paksa muat ulang dari sini
     if (Native.available) Native.call('reloadUi').then(function () { setTimeout(function () { location.reload(); }, 1500); }, function () { location.reload(); });
     else location.reload();
   },
   offer: function () {
-    if (document.visibilityState === 'hidden') return UiUpdate.reload();
+    if (document.visibilityState === 'hidden') { if (!UiUpdate.pending) UiUpdate.reload(); return; }   // sudah ditutup pengguna → mungkin sedang mengisi formulir, jangan dimuat ulang
+    UiUpdate.show();
+  },
+  show: function () {
+    UiUpdate.pending = true;
+    clearTimeout(UiUpdate.t);
     if (UiUpdate.bar && UiUpdate.bar.isConnected) return;
     UiUpdate.bar = el('div', { class: 'upd-bar', role: 'status' },
-      icEl('refresh', 'sm'), el('span', null, 'Tampilan baru tersedia'),
+      icEl('refresh', 'sm'), el('span', null, 'Versi baru tersedia'),
       el('button', { type: 'button', class: 'btn primary sm', onclick: UiUpdate.reload }, 'Muat ulang'),
-      el('button', { type: 'button', class: 'upd-x', title: 'Nanti', 'aria-label': 'Nanti', onclick: function () { UiUpdate.bar.remove(); UiUpdate.later = Date.now(); } }, icEl('x', 'sm')));
+      el('button', { type: 'button', class: 'upd-x', title: 'Nanti', 'aria-label': 'Nanti', onclick: function () { UiUpdate.bar.remove(); UiUpdate.t = setTimeout(UiUpdate.again, 10 * 60e3); } }, icEl('x', 'sm')));
     document.body.append(UiUpdate.bar);
+  },
+  /** Pengguna menyinkron, menyegarkan, atau kembali ke aplikasi: tawarkan lagi yang tadi ditutup. Tidak pernah memuat ulang sendiri, isian tetap aman. */
+  again: function () {
+    if (document.visibilityState === 'hidden') return;   // muncul saat aplikasi dibuka lagi
+    if (UiUpdate.pending) UiUpdate.show(); else if (UiUpdate.check) UiUpdate.check();
   },
   ver: function () {
     return fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; })
@@ -413,13 +423,11 @@ var UiUpdate = {
   watchWeb: function () {
     if (Native.available || location.protocol !== 'https:') return;
     UiUpdate.ver().then(function (v) { UiUpdate.base = v; });
-    var check = function () {
+    var check = UiUpdate.check = function () {
       if (!UiUpdate.base || !navigator.onLine) return;
-      if (UiUpdate.later && Date.now() - UiUpdate.later < 30 * 60e3) return;
       UiUpdate.ver().then(function (v) { if (v > UiUpdate.base) UiUpdate.offer(); });
     };
     setInterval(check, 30 * 60e3);
-    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') check(); });
   }
 };
 
@@ -456,11 +464,13 @@ var UiUpdate = {
   document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { Sync.check(); Outbox.flush(); } });
   Bus.on('native', function (m) {
     if (m.event === 'push' || m.event === 'resume') Sync.run().catch(function () {});
+    if (m.event === 'resume') UiUpdate.again();
     if (m.event === 'go' && m.link) Router.go(m.link);
     if (m.event === 'fcm' && m.token) { S.fcm = m.token; Sync.run().catch(function () {}); }
     if (m.event === 'uiUpdate') UiUpdate.offer();
   });
   UiUpdate.watchWeb();
+  document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') UiUpdate.again(); });
   if (!Native.available && 'serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
 })();
 
