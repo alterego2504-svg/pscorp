@@ -58,7 +58,7 @@ function finForm(kind, id, fin, cb) {
     autoLunas();
   }
   body.append(el('div', { class: 'fld' }, el('label', { class: 'lbl' }, kind === 'so' ? 'Catatan rincian biaya' : 'Catatan'), note));
-  modal({ title: 'Catatan keuangan', body: body, sticky: true, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (close, ev) {
+  modal({ title: 'Keuangan Internal', body: body, sticky: true, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (close, ev) {
     var p = { kind: kind, id: id, fee: num(inputs.fee.value), note: note.value.trim() };
     if (!p.fee) return toast('Biaya layanan wajib diisi', 'err');
     if (kind !== 'so') {
@@ -107,7 +107,7 @@ function finBody(kind, res, cancelled) {
 function finCard(kind, d) {
   if (!finCan(kind, d) || d.pending) return null;
   var key = 'fin_' + kind + '_' + d.id, cached = LS.get(key, null);
-  var card = dtCard('Catatan keuangan', null), box = el('div');
+  var card = dtCard('Keuangan Internal', null), box = el('div');
   card.querySelector('.dt-h').append(el('span', { class: 'kf-lock', html: ic('lock', 'sm') + ' hanya unit Anda' }));
   card.append(box);
   var cancelled = d.status === 'Dibatalkan';

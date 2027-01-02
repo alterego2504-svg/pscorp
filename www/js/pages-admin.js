@@ -832,7 +832,7 @@ var PageReset = {
     v.append(el('div', { class: 'head' }, el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Kembali', html: ic('left', 'sm'), onclick: function () { Router.go('wipe'); } }), el('h2', null, 'Reset data')));
     var col = el('div', { class: 'tk-body' }); v.append(col);
     if (d.phase) col.append(el('div', { class: 'note warn' }, 'Reset sebelumnya belum selesai.'));
-    col.append(list('Dihapus', ['Pengajuan, riwayat, checklist, siklus, dokumen keluar', 'Pesanan Support dan perjalanan', 'Chat, notifikasi, informasi, kegiatan, kehadiran', 'Cuti, laporan GA, laporan kerusakan', 'Tagihan, nomor invoice, Catatan Unit', 'Daftar klien, keranjang, log']),
+    col.append(list('Dihapus', ['Pengajuan, riwayat, checklist, siklus, dokumen keluar', 'Pesanan Support dan perjalanan', 'Chat, notifikasi, informasi, kegiatan, kehadiran', 'Cuti, laporan GA, laporan kerusakan', 'Tagihan, nomor invoice, Keuangan Internal', 'Daftar klien, keranjang, log']),
       list('Tetap', ['Organisasi, akun, password, tanda tangan', 'Layanan beserta isian dan syaratnya', 'Pengaturan, tema, hari libur, rekening', 'Kendaraan, form area GA, Inventaris', 'Dokumen dan file di Drive']));
     if (d.last) { var c = dtCard('Reset terakhir', null); c.append(dtKv([['Waktu', fmtDate(d.last.at, true)], ['Salinan', d.last.n + ' spreadsheet']])); col.append(c, PageReset.link(d.last.url)); }
     col.append(el('button', { class: 'btn danger block', type: 'button', onclick: function () { if (d.phase) PageReset.run(v, d); else PageReset.ask(v, d); } }, d.phase ? 'Lanjutkan reset' : 'Reset semua data'));

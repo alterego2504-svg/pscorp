@@ -101,9 +101,9 @@ var Bill = (function () {
   var hit = function (q, parts) { q = String(q || '').toLowerCase().trim(); return !q || q.split(/\s+/).every(function (w) { return parts.join(' ').toLowerCase().indexOf(w) >= 0; }); };
 
   /* ---------- kerangka halaman (sama dengan Tracking) ---------- */
-  var LINKS = { ready: ['Siap ditagih', 'list'], open: ['Buka tagihan', 'lock'], bills: ['Tagihan', 'file'], finrep: ['Laporan', 'grid'], keu: ['Catatan Unit', 'sheet'] };
+  var LINKS = { ready: ['Siap ditagih', 'list'], open: ['Buka tagihan', 'lock'], bills: ['Tagihan', 'file'], finrep: ['Laporan', 'grid'] };
   /** Peran yang punya satu menu "Keuangan": halaman lainnya lewat ikon di ujung tab. */
-  var SOLO = { admin_uk: ['ready', 'bills', 'finrep', 'keu'], dir_uk: ['open', 'bills', 'finrep', 'keu'], admin_uu: ['bills', 'finrep', 'keu'], dir_uu: ['bills', 'finrep', 'keu'] };
+  var SOLO = { admin_uk: ['ready', 'bills', 'finrep'], dir_uk: ['open', 'bills', 'finrep'], admin_uu: ['bills', 'finrep'], dir_uu: ['bills', 'finrep'] };
   function tools(cur) {
     var l = SOLO[role()]; if (!l) return '';
     return '<span class="tk-tools">' + l.filter(function (k) { return k !== cur; }).map(function (k) { return '<a class="iconbtn" href="#/' + k + '" title="' + LINKS[k][0] + '" aria-label="' + LINKS[k][0] + '">' + ic(LINKS[k][1], 'sm') + '</a>'; }).join('') + '</span>';
@@ -543,9 +543,9 @@ var Bill = (function () {
   };
 
   /* ---------- menu ---------- */
-  var MENU = { fin_uk: [['ready', 'Siap Ditagih', 'list'], ['bills', 'Tagihan', 'file'], ['track', 'Tracking', 'clipboard'], ['finrep', 'Laporan', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['keu', 'Catatan Unit', 'wallet'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']] };
+  var MENU = { fin_uk: [['ready', 'Siap Ditagih', 'list'], ['bills', 'Tagihan', 'file'], ['track', 'Tracking', 'clipboard'], ['finrep', 'Laporan', 'grid'], ['tasks', 'MyTask', 'task'], ['info', 'Informasi', 'megaphone'], ['keu', 'Keuangan Internal', 'sheet'], ['leave', 'Cuti', 'calendar'], ['scan', 'Pindai QR', 'qr']] };
   MENU.dir_pst = MENU.fin_pst = [['bills', 'Tagihan', 'file'], ['accounts', 'Rekening', 'wallet'], ['finrep', 'Laporan', 'grid'], ['info', 'Informasi', 'megaphone'], ['tasks', 'MyTask', 'task'], ['leave', 'Cuti', 'calendar'], ['inv', 'Inventaris', 'box'], ['scan', 'Pindai QR', 'qr']];
-  var ROUTES = ['ready', 'open', 'bills', 'bill', 'billnew', 'billrev', 'finrep', 'accounts', 'finset', 'keu'];
+  var ROUTES = ['ready', 'open', 'bills', 'bill', 'billnew', 'billrev', 'finrep', 'accounts', 'finset'];
   return {
     on: on, need: need, tools: tools,
     kit: { sec: sec, hit: hit, listPage: listPage, money: money, proofFile: proofFile, save: save, shareWa: shareWa, run: run, opId: opId },   // dipakai Pengajuan Keuangan
@@ -555,7 +555,10 @@ var Bill = (function () {
     nav: function (r, items) {
       if (!on() || r !== role()) return items;
       if (MENU[r]) return MENU[r];
-      return items.map(function (n) { return n[0] === 'keu' ? [SOLO[r][0], 'Keuangan', 'wallet'] : n; });
+      // update-101: tagihan (Keuangan) dan catatan internal unit = dua menu terpisah
+      if (!SOLO[r]) return items;
+      var out = items.slice(); out.splice(out.findIndex(function (n) { return n[0] === 'keu'; }), 0, [SOLO[r][0], 'Keuangan', 'wallet']);
+      return out;
     },
     alias: function (top) {
       if (!on() || ROUTES.indexOf(top) < 0) return '';
