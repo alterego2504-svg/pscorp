@@ -83,6 +83,7 @@ function detailOf_(r) {
 
 /** Simpan perubahan: indeks pusat + baris lengkap di Spreadsheet unit. */
 function saveRequest_(r, detailPatch) {
+  unitSs_(r.ownerId);   // tidak bisa dibuka → batal sebelum indeks server berubah
   update_('Requests', r);
   const common = {};
   ['status', 'checkDone', 'checkResult', 'dirApproved', 'emergency', 'cycleState', 'updatedAt'].forEach(function (k) { common[k] = r[k]; });
@@ -245,6 +246,7 @@ function hCheckout_(p, ctx) {
         plan.push({ d: d, ks: ks });
       });
       Object.keys(totals).forEach(function (k) { if (totals[k] > maxBytes) throw err_('Total dokumen satu pengajuan melebihi ' + getSettings_().uploadMaxMB + ' MB', 'VALIDATION'); });
+      created.forEach(function (r) { unitSs_(r.ownerId); });   // penyimpanan unit bermasalah → batal sebelum ada yang tercatat
       insertMany_('Requests', created);
       insertMany_('Actions', created.map(function (r) { return { id: uid_('ac'), requestId: r.id, act: 'submit', userId: u.id, userName: u.name, role: u.role, companyId: u.companyId || '', at: now }; }));
       const companyName = (company_(u.companyId) || {}).name || '';
@@ -549,7 +551,7 @@ function expireCycles_(force) {
   if (!force && c.get('expire_checked')) return 0;
   c.put('expire_checked', '1', 600);
   const now = Date.now();
-  const find = function () { return readAll_('Cycles').filter(function (y) { return y.status === 'aktif' && now > dueMs_(y.dueDate) + 86400000; }); };
+  const find = function () { return readAll_('Cycles').filter(function (y) { return y.status === 'aktif' && now > dueMs_(y.dueDate) + 86400000 && unitUp_(y.ownerId); }); };
   let late = find();
   if (!late.length) return 0;
   withLock_(function () {

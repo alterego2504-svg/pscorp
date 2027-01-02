@@ -47,6 +47,7 @@ const SHEETS = {
   Uploads: ['id', 'userId', 'data', 'createdAt'],
   Avatars: ['userId', 'data', 'updatedAt'],
   Signs: ['userId', 'data', 'updatedAt'],
+  Moves: ['id', 'unitId', 'name', 'sub', 'old', 'new', 'st', 'err', 'at'],
   MailQueue: ['id', 'to', 'subject', 'html', 'logoId', 'createdAt', 'sentAt', 'error'],
   Infos: ['id', 'ownerId', 'title', 'body', 'target', 'targetIds', 'createdBy', 'createdByName', 'createdAt', 'deleted'],
   Chats: ['id', 'kind', 'refId', 'ownerId', 'userId', 'userName', 'userRole', 'text', 'docIds', 'mentions', 'createdAt', 'deleted'],
@@ -360,9 +361,16 @@ function unitInfo_(companyId) {
 function unitSs_(companyId) {
   if (_unit['ss_' + companyId]) return _unit['ss_' + companyId];
   const c = unitInfo_(companyId);
-  return (_unit['ss_' + companyId] = SpreadsheetApp.openById(c.sheetId));
+  let ss; try { ss = SpreadsheetApp.openById(c.sheetId); } catch (e) { console.warn('spreadsheet ' + c.code + ': ' + e.message); throw err_('Penyimpanan ' + c.name + ' sedang bermasalah. Hubungi Superadmin.', 'STORE'); }
+  return (_unit['ss_' + companyId] = ss);
 }
 
+/** Spreadsheet unit bisa dibuka? Untuk pekerjaan yang menyentuh banyak unit: yang bermasalah dilewati, unit lain tetap jalan. */
+function unitUp_(companyId) {
+  const k = 'up_' + companyId;
+  if (_unit[k] === undefined) { try { unitSs_(companyId); _unit[k] = true; } catch (e) { _unit[k] = false; } }
+  return _unit[k];
+}
 function unitFolder_(companyId) { return DriveApp.getFolderById(unitInfo_(companyId).driveFolderId); }
 
 function unitCols_(companyId, name) {
@@ -442,8 +450,8 @@ function scriptOwnerEmail_() {
   return 'akun Google pemilik Apps Script';
 }
 
-/** Cek akses & siapkan tab di Spreadsheet unit. Dipanggil saat Superadmin menyimpan unit. */
-function prepareUnitStorage_(type, sheetId, folderId) {
+/** Spreadsheet & folder harus bisa dibuka dan diubah akun server. */
+function unitAccess_(sheetId, folderId) {
   let ss, folder;
   const owner = scriptOwnerEmail_();
   const a = driveAccess_(sheetId), b = driveAccess_(folderId);
@@ -455,6 +463,11 @@ function prepareUnitStorage_(type, sheetId, folderId) {
   if (b.ok && !b.canEdit) throw err_('Folder Drive unit hanya bisa dilihat. Bagikan sebagai Editor ke ' + owner, 'VALIDATION');
   try { ss = SpreadsheetApp.openById(sheetId); } catch (e) { throw err_('Spreadsheet tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
   try { folder = DriveApp.getFolderById(folderId); folder.getName(); } catch (e) { throw err_('Folder Drive tidak bisa dibuka. Pastikan ID benar dan dibagikan sebagai Editor ke ' + owner, 'VALIDATION'); }
+  return { ss: ss, folder: folder };
+}
+/** Cek akses & siapkan tab di Spreadsheet unit. Dipanggil saat Superadmin menyimpan unit. */
+function prepareUnitStorage_(type, sheetId, folderId) {
+  const x = unitAccess_(sheetId, folderId), ss = x.ss, folder = x.folder;
   const tabs = UNIT_SHEETS[type] || {};
   Object.keys(tabs).forEach(function (name) {
     let sh = ss.getSheetByName(name);

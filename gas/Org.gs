@@ -72,6 +72,7 @@ function hCompanySave_(p, ctx) {
     const all = readAll_('Companies');
     if (all.some(function (c) { return c.code === code && c.id !== p.id; })) throw err_('Kode singkat sudah dipakai');
     const ex = p.id ? all.find(function (c) { return c.id === p.id; }) : null;
+    if (ex && (umBusy_() || {}).unit === ex.id && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId || (ex.storeUrl || '') !== sUrl)) throw err_('Dokumen unit ini masih disalin. Tunggu sampai selesai.', 'STATE');
     if (ex && parentId && all.some(function (c) { return c.parentId === ex.id; })) throw err_('Perusahaan ini punya anak, tidak bisa dijadikan anak');
     if (ex && ex.type !== p.type && readAll_('Users').some(function (u) { return u.companyId === ex.id; })) throw err_('Jenis tidak bisa diubah karena sudah ada akun di perusahaan ini');
     const obj = { id: ex ? ex.id : uid_('c'), name: name, code: code, type: p.type, parentId: parentId, logo: p.logo === undefined && ex ? ex.logo : str_(p.logo, 45000),
@@ -80,11 +81,11 @@ function hCompanySave_(p, ctx) {
       logoDoc: p.logoDoc === undefined && ex ? ex.logoDoc : (p.logo === '' ? '' : str_(p.logoDoc, 45000)) };
     if (ex && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId) &&
       (readAll_('Requests').some(function (r) { return r.ownerId === ex.id; }) || readAll_('SupportOrders').some(function (o) { return o.supportId === ex.id; }))) {
-      throw err_('Unit ini sudah punya data. Mengganti Spreadsheet/folder akan memutus data lama — salin data secara manual lalu hubungi pengembang.', 'VALIDATION');
+      throw err_('Unit ini sudah punya data. Gunakan Pindah penyimpanan supaya datanya ikut.', 'VALIDATION');
     }
-    if (ex && ex.type === 'pusat' && ex.sheetId && ex.sheetId !== sheetId) {
+    if (ex && ex.type === 'pusat' && ex.sheetId && (ex.sheetId !== sheetId || ex.driveFolderId !== driveFolderId)) {
       let used = false; try { used = readAll_('Tagihan').length + readAll_('Dana').length > 0; } catch (e) { used = false; }   // lembar lama sudah hilang → boleh diganti
-      if (used) throw err_('Penyimpanan keuangan sudah berisi data. Mengganti Spreadsheet akan memutus data lama. Hubungi pengembang untuk memindahkannya.', 'VALIDATION');
+      if (used) throw err_('Penyimpanan keuangan sudah berisi data. Gunakan Pindah penyimpanan supaya datanya ikut.', 'VALIDATION');
     }
     if (ex && ex.type !== p.type && (ex.sheetId || readAll_('Services').some(function (x) { return x.ownerId === ex.id; }))) throw err_('Jenis unit tidak bisa diubah setelah dipakai');
     if (parentId && readAll_('Users').some(function (u) { return u.companyId === obj.id && u.role === 'dir_uu' && u.status === 'active'; })) {

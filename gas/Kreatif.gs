@@ -81,6 +81,7 @@ function krCreate_(p, u, s, owner) {
     status: SO.WAIT, assigneeId: '', assigneeName: '', vehicleId: '', schedDate: p.needDate, schedTime: '', stage: '', createdAt: now, updatedAt: now,
     optEst: JSON.stringify({ kr: 1, assignAt: krDeadline_(now, owner.id), rev: 0, ver: 0 }) };
   withLock_(function () {
+    unitSs_(owner.id);   // penyimpanan bermasalah → batal sebelum tercatat
     insert_('SupportOrders', o);
     uInsert_(owner.id, 'Pesanan', o);
     addSoLog_(o, u, 'Permintaan dibuat', '');

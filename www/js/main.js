@@ -98,6 +98,7 @@ Router.add(/^settings$/, guard(PageSettings, R.sup));
 Router.add(/^archive$/, guard(PageArchive, R.sup));
 Router.add(/^wipe$/, guard(PageWipe, R.sup));
 Router.add(/^reset$/, guard(PageReset, R.sup));
+Router.add(/^pindah\/(.+)$/, guard(PageMove, R.sup));
 
 /** Tema latar header Beranda (HP): dipilih otomatis menurut tanggal; tema Unit Usaha mengalahkan tema seluruh perusahaan. */
 var Theme = {
@@ -179,7 +180,7 @@ var App = {
     var u = DB.me;
     if (!u) return;
     var top = path.split('/')[0], items = navOf(u.role) || [];
-    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' || u.role === 'kreatif_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean', reset: 'wipe' };
+    var alias = { svc: 'home', cart: 'home', checkout: 'home', req: 'track', cyc: 'mon', so: u.role === 'admin_us' ? 'ops' : u.role === 'team_us' || u.role === 'kreatif_us' ? 'today' : 'track', trip: u.role === 'team_us' ? 'today' : 'ops', damage: 'clean', cleanarea: 'clean', reset: 'wipe', pindah: 'org' };
     if (isGA()) alias.clean = alias.damage = 'tasks';
     var cur = Bill.alias(top) || alias[top] || top;
     if (top === 'svc' && (u.role === 'admin_uk' || u.role === 'dir_uk')) cur = 'layanan';

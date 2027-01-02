@@ -130,6 +130,7 @@ function hTripCreate_(p, ctx) {
       schedDate: p.schedDate, schedTime: p.schedTime, stops: JSON.stringify(stops), status: TRIP.SCHED, estLegs: '', createdBy: u.id, createdByName: u.name, createdAt: now, updatedAt: now };
     const legs = tripEst_(u.companyId, stops);
     if (legs) trip.estLegs = JSON.stringify(legs);
+    unitSs_(u.companyId);   // penyimpanan bermasalah → batal sebelum tercatat
     insert_('Trips', trip);
     bustTrips_();
     orders.forEach(function (o) {

@@ -89,6 +89,11 @@ function routes_() {
     'req.purge': { roles: R_SUPER, fn: hRequestPurge_ },
     'req.fix': { roles: R_SUPER, fn: hRequestFix_ },
     'so.purge': { roles: R_SUPER, fn: hOrderPurge_ },
+    'pindah.info': { roles: R_SUPER, fn: hMoveInfo_ },
+    'pindah.start': { roles: R_SUPER, fn: hMoveStart_ },
+    'pindah.step': { roles: R_SUPER, fn: hMoveStep_ },
+    'pindah.retry': { roles: R_SUPER, fn: hMoveRetry_ },
+    'pindah.skip': { roles: R_SUPER, fn: hMoveSkip_ },
     'reset.info': { roles: R_SUPER, fn: hResetInfo_ },
     'reset.start': { roles: R_SUPER, fn: hResetStart_ },
     'reset.step': { roles: R_SUPER, fn: hResetStep_ },
@@ -397,7 +402,7 @@ function archiveLogs_(before) {
 
 function daily() {
   if (resetTick_()) return;
-  expireCycles_(true);
+  try { expireCycles_(true); } catch (e) { console.warn(e); errSrv_('harian: expireCycles', e); }
   withLock_(function () {
     const now = Date.now();
     deleteRows_('Sessions', readAll_('Sessions').filter(function (s) { return isTrue_(s.revoked) || Number(s.expiresAt) < now - 864e5; }));

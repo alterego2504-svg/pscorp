@@ -603,7 +603,9 @@ var PageOrg = {
         storage,
         el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Status'), el('select', { onchange: function (e) { c.status = e.target.value; } }, el('option', { value: 'active', selected: c.status !== 'disabled' }, 'Aktif'), el('option', { value: 'disabled', selected: c.status === 'disabled' }, 'Nonaktif'))));
       drawExtra();
-      modal({ title: c.id ? 'Ubah perusahaan' : 'Perusahaan / unit baru', body: f, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (close, ev) {
+      var closeEd = null;
+      if (c.id && c.sheetId && c.driveFolderId && c.type !== 'usaha') storage.after(el('button', { class: 'btn soft block mb', type: 'button', onclick: function () { if (closeEd) closeEd(); Router.go('pindah/' + c.id); } }, icEl('refresh', 'sm'), ' Pindah penyimpanan'));   // update-99
+      closeEd = modal({ title: c.id ? 'Ubah perusahaan' : 'Perusahaan / unit baru', body: f, actions: [{ label: 'Batal' }, { label: 'Simpan', cls: 'primary', onClick: function (close, ev) {
         var b = ev.currentTarget; busy(b, true);
         API.call('company.save', c).then(function (r) {
           close(); toast(r.storage ? (c.type === 'pusat' ? 'Tersimpan. Penyimpanan keuangan terhubung.' : 'Tersimpan. Tab disiapkan di Spreadsheet unit.') : 'Tersimpan', 'ok'); load(); Sync.run(true).catch(function () {});
@@ -863,6 +865,74 @@ var PageReset = {
       close(); toast('Reset selesai', 'ok'); Sync.run(true).catch(function () {}); PageReset.render(v);
       modal({ title: 'Reset selesai', body: el('div', null, el('p', { class: 'cmsg' }, x.last.n + ' spreadsheet sudah disalin. Data mulai dari awal.'), PageReset.link(x.last.url)), actions: [{ label: 'Tutup', cls: 'primary' }] });
     }).catch(function (e) { close(); PageReset.render(v); modal({ title: 'Reset belum berhasil', body: el('p', { class: 'cmsg' }, e.network ? 'Sinyal terputus. Buka halaman ini lagi lalu tekan Lanjutkan.' : e.message), actions: [{ label: 'Tutup', cls: 'primary' }] }); });
+  }
+};
+
+/* ================= Pindah penyimpanan unit (update-99, khusus Superadmin) ================= */
+var PageMove = {
+  live: false,
+  render: function (v, params) {
+    var id = params[0]; v.innerHTML = loadingHtml();
+    return API.call('pindah.info', { id: id }, 120000).then(function (d) { PageMove.draw(v, d); }).catch(function (e) { v.innerHTML = emptyHtml('alert', e.network ? 'Butuh sinyal untuk membuka menu ini' : e.message); });
+  },
+  draw: function (v, d) {
+    var j = d.job, mine = j.unit === d.id, col = el('div', { class: 'dt-col bl-form' });
+    v.innerHTML = '';
+    v.append(el('div', { class: 'head' }, el('button', { class: 'iconbtn', type: 'button', 'aria-label': 'Kembali', html: ic('left', 'sm'), onclick: function () { Router.go('org'); } }), el('h2', null, 'Pindah penyimpanan')), col);
+    if (mine && j.phase) { var box = el('div', { class: 'dt-col' }); col.append(box); PageMove.status(v, box, d, j); if (j.phase === 'berkas') return; }
+    if (j.phase === 'berkas') return col.append(el('div', { class: 'note warn' }, 'Dokumen ' + j.name + ' masih disalin. Unit lain bisa dipindah setelah selesai.'));
+    if (j.phase === 'gagal') { if (!mine) col.append(el('div', { class: 'note warn' }, 'Masih ada dokumen ' + j.name + ' yang gagal disalin. Selesaikan dulu di unit itu.')); return; }
+    var src = (d.old ? [['lama', 'Spreadsheet lama']] : []).concat(d.backups.map(function (b) { return [b.id, 'Cadangan ' + fmtDate(new Date(b.day + 'T00:00:00').getTime())]; }));
+    if (!src.length) src = [['server', d.type === 'pusat' ? 'Mulai dari kosong' : 'Data di server']];
+    if (!d.old) col.append(el('div', { class: 'note warn' }, 'Spreadsheet lama tidak bisa dibuka.' + (src[0][0] === 'server' ? (d.type === 'pusat' ? ' Cadangannya juga tidak ada, jadi data keuangan mulai dari kosong.' : ' Belum ada cadangan, jadi isian dan riwayatnya tidak ikut.') : ' Perubahan setelah tanggal cadangan bisa tidak lengkap.')));
+    var val = { id: d.id, src: d.old ? '' : src[0][0] }, inp = function (k, label, ph) { return el('div', { class: 'fld' }, el('label', { class: 'lbl' }, label), el('input', { type: 'url', autocomplete: 'off', placeholder: ph, 'aria-label': label, oninput: function (e) { val[k] = e.target.value.trim(); } })); };
+    col.append(el('div', { class: 'card' }, el('div', { class: 'between mb' }, el('h3', { style: 'margin:0' }, d.name), el('span', { class: 'sm muted' }, d.mail || '')),
+      inp('sheetId', 'Spreadsheet baru (kosong)', 'https://docs.google.com/spreadsheets/d/…'), inp('driveFolderId', 'Folder Google Drive baru', 'https://drive.google.com/drive/folders/…'), inp('storeUrl', 'Tautan Penyimpan Unit baru', 'https://script.google.com/macros/s/…/exec'),
+      el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Salin data dari'), el('select', { 'aria-label': 'Salin data dari', onchange: function (e) { val.src = e.target.value === 'lama' ? '' : e.target.value; } }, src.map(function (x) { return el('option', { value: x[0] }, x[1]); }))),
+      el('div', { class: 'help' }, 'Bagikan Spreadsheet dan folder baru sebagai Editor ke ' + d.owner + '.')),
+      el('button', { class: 'btn primary block', type: 'button', onclick: function () {
+        if (!val.sheetId || !val.driveFolderId || (d.store && !val.storeUrl)) return toast('Isi tautan yang baru', 'err');
+        PageMove.ask(v, d, val);
+      } }, 'Pindahkan'));
+  },
+  ask: function (v, d, val) {
+    var pw = el('input', { type: 'password', autocomplete: 'current-password', 'aria-label': 'Password Superadmin' });
+    modal({ title: 'Pindahkan ' + d.name + '?', body: el('div', null, el('p', { class: 'cmsg', style: 'margin-top:0' }, (!val.src ? '' : val.src !== 'server' ? 'Data unit kembali ke isi cadangan' + (d.type === 'pusat' ? '. ' : ', lalu dilengkapi dari data server. ') : d.type === 'pusat' ? 'Data keuangan mulai dari kosong. ' : 'Data unit disusun dari data server. ') + 'Aplikasi terkunci sebentar selama Spreadsheet disalin. Dokumennya menyusul di belakang layar. Yang lama tidak dihapus.'), el('div', { class: 'fld' }, el('label', { class: 'lbl' }, 'Password Superadmin'), pw)),
+      actions: [{ label: 'Batal' }, { label: 'Pindahkan', cls: 'primary', onClick: function (c) {
+        if (!pw.value) return toast('Isi password', 'err');
+        val.password = pw.value; c(); PageMove.start(v, d, val);
+      } }] });
+  },
+  start: function (v, d, val) {
+    var close = modal({ mini: true, sticky: true, title: 'Menyalin Spreadsheet…', body: el('div', null, el('p', { class: 'cmsg' }, 'Jangan tutup aplikasi.'), el('div', { html: loadingHtml() })) });
+    API.call('pindah.start', val, 360000).then(function () { toast('Spreadsheet sudah dipindah', 'ok'); }, function (e) {
+      if (!e.network) throw e;   // sinyal putus: server tetap bekerja, periksa hasilnya
+      return new Promise(function (r) { setTimeout(r, 5000); }).then(function () { return API.call('pindah.info', { id: d.id }, 120000); }).then(function (x) { if (x.job.unit !== d.id || Date.now() - x.job.at > 6e5) throw e; });
+    }).then(function () { close(); PageMove.render(v, [d.id]); Sync.run(true).catch(function () {}); })
+      .catch(function (e) { close(); modal({ title: 'Belum dipindahkan', body: el('p', { class: 'cmsg' }, e.network ? 'Sinyal terputus. Buka halaman ini lagi untuk melihat hasilnya.' : e.message), actions: [{ label: 'Tutup', cls: 'primary' }] }); });
+  },
+  status: function (v, box, d, j) {
+    var n = j.n, done = j.total - n.antre, run = j.phase === 'berkas', c = dtCard(run ? 'Menyalin dokumen' : 'Pemindahan terakhir', done + ' dari ' + j.total), safe = j.phase === 'selesai' && !n.hilang;
+    box.innerHTML = '';
+    c.append(el('div', { class: 'dt-pad', style: 'padding-top:10px' }, el('div', { class: 'progress', role: 'progressbar', 'aria-valuemin': 0, 'aria-valuemax': j.total, 'aria-valuenow': done }, el('i', { style: 'width:' + (j.total ? Math.round(done * 100 / j.total) : 100) + '%' }))),
+      dtKv([['Mulai', fmtDate(j.at, true)], ['Selesai', j.doneAt && !run ? fmtDate(j.doneAt, true) : '-'], ['Data dari', !j.src ? 'Spreadsheet lama' : j.src === 'server' ? (d.type === 'pusat' ? 'Mulai dari kosong' : 'Data di server') : 'Cadangan ' + fmtDate(new Date(j.src + 'T00:00:00').getTime())], ['Baris Spreadsheet', String(j.rows)], ['Dokumen tersalin', String(n.ok)], ['Akun lama', j.mail || '-'], ['Akun baru', j.newMail || '-']]));
+    box.append(c);
+    if (run) box.append(el('div', { class: 'note' + (j.warn ? ' warn' : '') }, j.warn ? 'Tertahan: ' + String(j.warn).replace(/\.\s*$/, '') + '. Dicoba lagi otomatis.' : 'Halaman ini boleh ditutup. Penyalinan berlanjut sendiri. Jangan tutup akun lama dulu.'));
+    else box.append(el('div', { class: 'note ' + (safe ? 'ok' : 'warn') }, safe ? 'Semua dokumen sudah tersalin. Akun lama aman ditutup.' : n.gagal ? 'Jangan tutup akun lama. Ada dokumen yang gagal disalin.' : n.hilang + ' dokumen tidak ikut tersalin. Periksa dulu sebelum menutup akun lama.'));
+    if (j.bad.length) { var b = dtCard('Perlu diperiksa', String(n.gagal + n.hilang)); b.append(el('div', { class: 'dt-docs' }, j.bad.map(function (x) { return el('div', { class: 'dt-file' }, el('span', { class: 'dt-fi', html: ic('file', 'sm') }), el('div', { class: 'grow' }, el('b', null, x.name), el('small', null, x.err))); }))); box.append(b); }
+    if (!run && j.bad.length) box.append(el('button', { class: 'btn soft block', type: 'button', onclick: function (e) { var t = e.currentTarget; busy(t, true); API.call('pindah.retry').then(function () { return PageMove.render(v, [d.id]); }).catch(function (er) { busy(t, false); toast(er.message, 'err'); }); } }, icEl('refresh', 'sm'), ' Ulangi yang gagal'));
+    if (run ? j.warn : n.gagal) box.append(el('button', { class: 'btn ghost block', type: 'button', onclick: function () {
+      modal({ title: 'Lewati sisanya?', body: el('p', { class: 'cmsg' }, (n.antre + n.gagal) + ' dokumen tidak disalin dan hanya ada di akun lama. Unit ini bisa dipindah lagi setelahnya.'), actions: [{ label: 'Batal' }, { label: 'Lewati', cls: 'danger', onClick: function (c) {
+        c(); API.call('pindah.skip').then(function () { return PageMove.render(v, [d.id]); }).catch(function (e) { toast(e.message, 'err'); });
+      } }] });
+    } }, 'Lewati sisanya'));
+    if (!run) return;
+    setTimeout(function next() {
+      if (!box.isConnected || v.hidden) return;
+      if (document.hidden) return setTimeout(next, 5000);
+      API.call('pindah.step', {}, 300000).then(function (x) { if (!box.isConnected) return; if (x.phase === 'berkas') PageMove.status(v, box, d, x); else PageMove.render(v, [d.id]); })
+        .catch(function (e) { if (box.isConnected && (e.network || e.code === 'BUSY')) PageMove.status(v, box, d, j); });
+    }, j.warn ? 20000 : 1500);
   }
 };
 

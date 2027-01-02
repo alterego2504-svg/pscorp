@@ -125,6 +125,7 @@ function hSupportCreate_(p, ctx) {
       stops: stops.length ? JSON.stringify(stops) : '', estLegs: legs ? JSON.stringify(legs) : '', optEst: '', reqId: dk ? dk.r.id : ''
     };
     withLock_(function () {
+      unitSs_(owner.id);   // penyimpanan bermasalah → batal sebelum tercatat
       insert_('SupportOrders', o);
       uInsert_(owner.id, 'Pesanan', o);
       addSoLog_(o, u, 'Pesanan dibuat', '');

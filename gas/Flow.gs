@@ -67,6 +67,7 @@ function mailer() {
   try { storeSettle_(); } catch (e) { console.warn('titipan dokumen: ' + e.message); errSrv_('titipan dokumen', e); }   // update-83
   try { krRemind_(); } catch (e) { console.warn('pengingat Tim Kreatif: ' + e.message); errSrv_('pengingat Tim Kreatif', e); }   // update-86
   try { soPoolRemind_(); } catch (e) { console.warn('pengingat Messenger: ' + e.message); errSrv_('pengingat Messenger', e); }   // update-68
+  try { umStep_(100); } catch (e) { console.warn('pindah penyimpanan: ' + e.message); errSrv_('pindah penyimpanan', e); }   // update-99
   try { billDueTick_(); } catch (e) { console.warn('jatuh tempo tagihan: ' + e.message); errSrv_('jatuh tempo tagihan', e); }
   const props = PropertiesService.getScriptProperties();
   if (!props.getProperty('MAIL_PENDING')) return 0;
@@ -231,7 +232,7 @@ function hUserTransfer_(p, ctx) {
       r.createdBy = to.id; r.createdByName = to.name; r.updatedAt = Math.max(Number(r.updatedAt) || 0, now);
       update_('Requests', r);
       try { uPatch_(r.ownerId, 'Pengajuan', r.id, { createdBy: to.id, createdByName: to.name }); } catch (e) { /* abaikan */ }
-      addHistory_(r, ctx.user, 'Penanggung jawab dialihkan', 'Dari ' + from.name + ' ke ' + to.name);
+      if (unitUp_(r.ownerId)) addHistory_(r, ctx.user, 'Penanggung jawab dialihkan', 'Dari ' + from.name + ' ke ' + to.name);
       nReq++;
     });
     readAll_('SupportOrders').filter(function (o) { return o.requesterId === from.id; }).forEach(function (o) {

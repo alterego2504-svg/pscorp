@@ -10,7 +10,7 @@
 const RESET_WORD = 'RESET';
 /** Daftar yang dihapus. Tab yang tidak tertulis di sini tidak pernah disentuh. */
 const RESET_TABS = {
-  db: ['Requests', 'Documents', 'DocRequests', 'Cycles', 'SupportOrders', 'Trips', 'Actions', 'Infos', 'Clients', 'Carts', 'Uploads', 'Notifications', 'MailQueue', 'Ops', 'Logs', 'Errors', 'Backups'],
+  db: ['Requests', 'Documents', 'DocRequests', 'Cycles', 'SupportOrders', 'Trips', 'Actions', 'Infos', 'Clients', 'Carts', 'Uploads', 'Notifications', 'MailQueue', 'Ops', 'Logs', 'Errors', 'Backups', 'Moves'],
   modul: ['Chats', 'Leaves', 'Events', 'Attendance', 'CleanLogs', 'Damages'],
   kerja: ['Pengajuan', 'Riwayat', 'Dokumen', 'Checklist', 'PermintaanDokumen', 'Siklus', 'DokumenKeluar', 'Keuangan'],
   support: ['Pesanan', 'LogProgres', 'Dokumen', 'Keuangan'],
@@ -24,7 +24,7 @@ let _resetRun = false;
 /** Aplikasi sedang direset? Dibaca dari cache supaya tidak memperlambat permintaan biasa. */
 function resetOn_() { return !_resetRun && !!CacheService.getScriptCache().get('reset_on'); }
 function resetFreeze_(on) { const c = CacheService.getScriptCache(); if (on) c.put('reset_on', '1', on); else c.remove('reset_on'); }
-function resetCheck_() { if (resetOn_()) throw err_('Data sedang direset. Coba lagi beberapa menit lagi.', 'BUSY'); }
+function resetCheck_() { if (resetOn_()) throw err_(CacheService.getScriptCache().get('reset_on') === '2' ? 'Penyimpanan unit sedang dipindahkan. Coba lagi sebentar lagi.' : 'Data sedang direset. Coba lagi beberapa menit lagi.', 'BUSY'); }
 function resetGuard_(ctx) { if (ctx.user.role !== 'superadmin' || ctx.session.actorId) throw err_('Hanya Superadmin yang bisa mereset data', 'FORBIDDEN'); }
 
 function resetJob_() { return parseJson_(PropertiesService.getScriptProperties().getProperty('RESET_JOB') || '', null); }
@@ -61,6 +61,7 @@ function hResetStart_(p, ctx) {
   const u = getUser_(ctx.user.id);
   if (String(p.word || '').trim().toUpperCase() !== RESET_WORD) throw err_('Ketik ' + RESET_WORD + ' untuk konfirmasi', 'VALIDATION');
   if (hashPw_(p.password || '', u.salt) !== u.passHash) throw err_('Password salah', 'VALIDATION');
+  if (umBusy_()) throw err_('Dokumen unit masih disalin ke penyimpanan baru. Tunggu sampai selesai.', 'STATE');
   const old = resetJob_();
   if (old && (old.phase === 'hapus' || Date.now() - old.at < RESET_IDLE * 1000)) return resetView_(old);
   if (old) resetCancel_(old);
